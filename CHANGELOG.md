@@ -4,6 +4,9 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Complete project guide (16 Nov)
+- `docs/SUNROOOF-PROJECT-GUIDE.md`: architecture, folders, database, sign-in and permissions, the 20 stages, every business rule, tasks and bell, API, screens, integrations, configuration, running, tests, Git status, decisions with their sources, open questions.
+
 ### Sunrooof: Design Head's rules, tasks, bell and views (14 Nov)
 - Allocation: skill matrix decides who can take an order (each needed skill ≥ 4), then the most room under the monthly revenue target (₹40 lakh default, editable per designer).
 - Measurement: Delhi NCR → Rahul and Amit, Mumbai → Sohail and Anas, other cities → Installation Managers.
