@@ -8,7 +8,7 @@
 |---|---|---|
 | Screens (Next.js) | Vercel project | `sunrooof-web` |
 | Backend (FastAPI) | Vercel project | `sunrooof-api` |
-| Database + private file storage | Supabase project (this one is in **Sydney, ap-southeast-2**; the backend runs in Vercel's Sydney region `syd1` to stay close) | `sunrooof` |
+| Database + private file storage | Supabase project, region **South Asia (Mumbai, ap-south-1)**; the backend runs in Vercel's Mumbai region `bom1` | `sunrooof` |
 
 After this your Mac can be off. People open the `sunrooof-web` address.
 
