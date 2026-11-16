@@ -8,6 +8,8 @@ Baseline: `pytest backend/tests` 140 passed, 25 skipped, 4 failed (`test_identit
 
 **Phase 2 (16 Nov) fixed A-04, A-05, A-06, A-07 (backend side), A-11, A-21, A-22, A-23, A-26** with 8 new tests; full suite 152 passed, 25 skipped, 0 failed. **Phase 3 (16 Nov) fixed A-07 (proxy side), A-12, A-13, A-14 (upload types), A-15/A-16 (data layer and schemas ready; screens adopt them in Phase 4), A-17, A-19 (design system), A-24, A-27, A-28** — see [SUNROOOF-DESIGN-SYSTEM](SUNROOOF-DESIGN-SYSTEM.md).
 
+**Phase 4a (16 Nov):** A-18 shell part done (one navigation, bell, tasks and profile in the shell, phone tab bar); A-20 `tasks` and `settings` are real pages now.
+
 Still open for later phases: the UI parts of A-04 and A-05 (show all six dates; a Resolve button), A-07's proxy header (now ignored by the backend), and everything in packages P, DS, L, D, M, AC, F, C.
 
 ## P0

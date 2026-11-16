@@ -1,10 +1,7 @@
+import { TasksScreen } from "@/components/tasks/tasks-screen";
+
+export const metadata = { title: "Sunrooof · Tasks" };
+
 export default function Page() {
-  return (
-    <section>
-      <h1 className="text-2xl font-semibold">Tasks & calendar</h1>
-      <p className="mt-4 text-slate-500">
-        This section will be connected when its backend contract is available.
-      </p>
-    </section>
-  );
+  return <TasksScreen />;
 }

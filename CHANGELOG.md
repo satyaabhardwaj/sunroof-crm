@@ -4,6 +4,15 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4a: shell, navigation, bell and tasks (16 Nov, branch `sunrooof-upgrade`)
+- New frame for every signed-in page (`src/components/layout/app-shell.tsx`): a glass sidebar on desktop (collapsible to icons, remembered), a top bar with the bell and the account menu, and a bottom tab bar on phones and tablets. It shows only the workspaces this login may open; admins get a workspace switcher on phones. "Skip to content" link; 44 px targets.
+- Bell (`notification-bell.tsx`): Work and Payments tabs, red unseen count that clears on opening, a cross per line and Clear all per column (both shown at once, saved per person), and a click opens that order in its workspace.
+- Account menu: who is signed in, appearance (match device, light, dark), Account security, Sign out. Settings page with the same.
+- Tasks page (`/tasks`): For me, Given by me, Done; due and overdue labels in India time; search; Report done / not done (reason required for not done) in a dialog; Open goes to the order.
+- Dark mode is live on rebuilt pages; the department workspaces stay light until they are rebuilt.
+- The old department screens lose their own bell and task buttons (now in the shell) and open an order when the bell or Tasks asks them to. `Inbox.tsx` removed.
+- Checked in the browser as designer, Accounts and admin, at desktop and phone width, light and dark. Typecheck, lint (0 errors), 31 frontend tests and the build pass.
+
 ### Sunrooof upgrade, Phase 3: design system and data layer (16 Nov, branch `sunrooof-upgrade`)
 See `docs/SUNROOOF-DESIGN-SYSTEM.md`; components shown at `/ui-kit`.
 - Colour tokens for light and dark, every pair measured at WCAG AA; system type scale; radius, elevation, z-index and motion tokens; 44 px touch controls; a glass material for floating chrome with solid fallbacks (reduced transparency, forced colours) and no motion under reduced motion.

@@ -18,7 +18,7 @@ import {
 import { Dashboard, menus, needs } from "./Dashboard";
 import { PaymentWindow } from "./PaymentWindow";
 import { DesignFlow } from "./DesignFlow";
-import { Inbox } from "./Inbox";
+import { useUi } from "@/hooks/use-ui-store";
 
 const blank: Workspace = {
   revision: 0,
@@ -149,6 +149,16 @@ export function DepartmentApp() {
     setItemId(item);
     setError("");
   };
+  // The new shell's bell and Tasks page ask for an order to be opened here.
+  const wanted = useUi((s) => s.openOrderId);
+  const clearWanted = useUi((s) => s.openOrder);
+  useEffect(() => {
+    if (!wanted || !ready) return;
+    const o = data.orders.find((x) => x.id === wanted);
+    if (o) open(o);
+    clearWanted(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, ready, data.orders]);
   function navigate(id: string) {
     setTab(id);
     location.hash = id;
@@ -205,16 +215,6 @@ export function DepartmentApp() {
             placeholder="Find a client"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-          />
-        }
-        actions={
-          <Inbox
-            data={data}
-            busy={busy}
-            save={save}
-            openOrder={(o) =>
-              open(o, dept === "accounts" ? "payments" : "work")
-            }
           />
         }
       />

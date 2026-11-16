@@ -17,6 +17,7 @@ Facts already confirmed in the code: the Magppie rules in `CLAUDE.md` (GST on th
 - Phase 1 (audit): done, `docs/SUNROOOF-AUDIT.md`.
 - Phase 2 (backend): done; 152 passed, 25 skipped, 0 failed.
 - Phase 3 (design system and data layer): done, `docs/SUNROOOF-DESIGN-SYSTEM.md`, `/ui-kit`. Phase 4 prompts should also say: read docs/SUNROOOF-DESIGN-SYSTEM.md.
+- Phase 4a (shell, navigation, bell, tasks, settings): done. Next: the Design workspace. New workspace pages replace `<WorkflowEntry />` in `src/app/(dashboard)/<workspace>/page.tsx`, read `useUi().openOrderId` to open the order the bell or Tasks asked for, and remove the route from `LEGACY_ROUTES` in `src/components/layout/nav.ts` so dark mode applies. Note for browser checks: when the Browser pane is hidden, React's streamed page swap does not run on a direct page load; navigate by clicking links inside the app instead.
 
 ## Cheaper plan: one phase per session
 
