@@ -499,3 +499,106 @@ def test_bell_counts_hides_clears_and_skips_repeats(api):
     sign_in(c, 'designer')
     texts = [n['text'] for n in workspace(c)['notifications'] if n['orderId'] == 'one']
     assert texts.count('Designer assigned: Designer') == 1  # the same line twice for one client shows once
+
+
+# ---------------------------------------------------------------- upgrade Phase 2 (audit A-04 ... A-23)
+
+def test_saving_some_dates_keeps_the_others(api):
+    # A-04: the dates form used to clear every date it did not send.
+    c = prepare(api); sign_in(c, 'designer')
+    assert post(c, 'orders/one/dates', requiredDispatch='2026-12-20', rafterDispatch='2026-12-10', consoleDispatch='2026-12-18').status_code == 200
+    assert post(c, 'orders/one/dates', inauguration='2027-01-05').status_code == 200
+    dates = one(c)['dates']
+    assert dates['rafterDispatch'] == '2026-12-10' and dates['consoleDispatch'] == '2026-12-18' and dates['requiredDispatch'] == '2026-12-20'
+    assert post(c, 'orders/one/dates', rafterDispatch=None).status_code == 200  # sent as null clears it
+    assert one(c)['dates']['rafterDispatch'] is None and one(c)['dates']['consoleDispatch'] == '2026-12-18'
+    assert post(c, 'orders/one/dates').status_code == 422  # nothing sent, nothing changed
+
+
+def test_factory_issue_blocks_until_resolved_by_factory_or_design_head(api):
+    # A-05, owner 16 Nov: an open issue blocks production; Factory or the Design Head resolves it with a note.
+    c = prepare(api); sign_in(c, 'factory')
+    assert post(c, 'orders/fac/factory', action='accept').status_code == 200
+    assert post(c, 'orders/fac/factory', action='issue', reason='Glass size mismatch').status_code == 200
+    assert post(c, 'orders/fac/factory', action='start').status_code == 422
+    issue = one(c, 'fac')['issues'][0]
+    sign_in(c, 'designer')
+    assert post(c, 'orders/fac/factory', action='resolve', issueId=issue['id'], reason='Fixed').status_code == 403
+    sign_in(c, 'head')
+    assert post(c, 'orders/fac/factory', action='start').status_code == 403  # the Design Head only resolves
+    assert post(c, 'orders/fac/factory', action='resolve', issueId=issue['id']).status_code == 422  # note required
+    assert post(c, 'orders/fac/factory', action='resolve', issueId=issue['id'], reason='Size confirmed with client').status_code == 200
+    assert post(c, 'orders/fac/factory', action='resolve', issueId=issue['id'], reason='again').status_code == 422
+    sign_in(c, 'factory')
+    resolved = one(c, 'fac')['issues'][0]
+    assert resolved['status'] == 'resolved' and resolved['resolution'] == 'Size confirmed with client'
+    assert post(c, 'orders/fac/factory', action='start').status_code == 200
+
+
+def test_unrelated_saves_and_the_bell_do_not_cause_conflicts(api):
+    # A-06: one global revision used to turn any save anywhere into a 409 for everyone else.
+    c = prepare(api); sign_in(c, 'designer')
+    old = workspace(c)['revision']
+    sign_in(c, 'other')
+    assert post(c, 'orders/two/profile', clientType='hni').status_code == 200   # another order changes
+    assert post(c, 'notifications/seen').status_code == 200                     # someone opens the bell
+    sign_in(c, 'designer')
+    r = c.post('/api/sunroof/orders/one/profile', json={'revision': old, 'clientType': 'celebrity'})
+    assert r.status_code == 200, r.text                                         # own order untouched: accepted
+    r = c.post('/api/sunroof/orders/one/profile', json={'revision': old, 'projectType': 'commercial'})
+    assert r.status_code == 409                                                 # same order changed since: refused
+    assert c.post('/api/sunroof/notifications/seen', json={'revision': old}).status_code == 200  # personal: always fine
+    assert c.post('/api/sunroof/allocation', json={'revision': old, 'monthlyTarget': 1, 'minimumSkill': 4}).status_code == 403
+
+
+def test_client_link_ignores_forwarded_host(api, monkeypatch):
+    # A-07: a client link must never take its address from request headers.
+    monkeypatch.delenv('CRM_PUBLIC_URL', raising=False)
+    c = drawings_order(api, designStartedAt='2026-11-14T00:00:00+00:00'); sign_in(c, 'designer')
+    cad, pdf = upload_drawings(c)
+    post(c, 'orders/one/drawings', cad=cad, pdf=pdf)
+    r = c.post('/api/sunroof/orders/one/drawings/1/send', json={'revision': workspace(c)['revision']}, headers={'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https'})
+    assert r.status_code == 200, r.text
+    link = one(c)['drawings'][0]['share']['link']
+    assert 'evil.example' not in link and '/client/' in link
+
+
+def test_only_the_design_head_sees_designer_revenue(api):
+    # A-11: Measurement sees no money; designer revenue against target is allocation data.
+    c = prepare(api)
+    for who, visible in (('head', True), ('a', True), ('designer', False), ('worker', False), ('factory', False), ('accounts', False)):
+        sign_in(c, who)
+        d = workspace(c)['designers'][0]
+        assert ('monthAssigned' in d) is visible and ('monthTarget' in d) is visible, who
+
+
+def test_area_models_are_validated(api):
+    # A-22: area model lines were stored as any JSON.
+    c = prepare(api); sign_in(c, 'designer')
+    assert post(c, 'orders/one/areas', name='Terrace', models=[{'code': 'A', 'quantity': 0}]).status_code == 422
+    assert post(c, 'orders/one/areas', name='Terrace', models=[{'code': 'A', 'quantity': 1, 'price': 5}]).status_code == 422
+    r = post(c, 'orders/one/areas', name='Terrace', models=[{'code': 'A', 'quantity': 2}]); assert r.status_code == 200, r.text
+    area = next(o for o in r.json()['orders'] if o.get('parentId') == 'one')
+    assert area['models'] == [{'code': 'A', 'quantity': 2}]
+
+
+def test_visit_whose_person_was_removed_gives_a_clear_error(api):
+    # A-23: used to raise StopIteration (500).
+    c = prepare(api)
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    edit(api[1], 'one', visits=[{'id': 'v-gone', 'kind': 'measurement', 'workerId': 'gone', 'start': start.isoformat(),
+                                 'end': (start + timedelta(hours=2)).isoformat(), 'status': 'confirmed', 'checklist': [], 'documents': []}])
+    sign_in(c)
+    r = post(c, 'orders/one/visits/v-gone', action='depart'); assert r.status_code == 422 and 'no longer' in r.json()['error']
+
+
+def test_audit_rows_name_the_action(api):
+    # A-21: audit rows used to say only "sunroof.department.update".
+    from backend.models import audit
+    c = prepare(api); sign_in(c, 'designer')
+    rid = post(c, 'orders/one/receipts', amount=100, milestone='production', reference='AUD-1').json()['orders']
+    rid = next(o for o in rid if o['id'] == 'one')['receipts'][0]['id']
+    sign_in(c, 'accounts'); post(c, f'orders/one/receipts/{rid}/review', approve=False, reason='Not in statement')
+    with api[1].connect() as db:
+        actions = [r.action for r in db.execute(select(audit.c.action, audit.c.resource)) if r.resource == 'one']
+    assert 'sunroof.orders.receipts' in actions and 'sunroof.orders.receipts.review.reject' in actions

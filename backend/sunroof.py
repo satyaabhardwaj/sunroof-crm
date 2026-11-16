@@ -135,16 +135,21 @@ class KeyDates(Input):
 class Handover(Input):
     pdiRequired: bool = False  # the pop-up defaults to No (owner, 14 Nov)
 class FactoryAction(Input):
-    action: Literal['accept', 'issue', 'start', 'complete', 'qc_pass', 'qc_fail', 'packed']
+    action: Literal['accept', 'issue', 'resolve', 'start', 'complete', 'qc_pass', 'qc_fail', 'packed']
     reason: str = Field(default='', max_length=2000)
     remedy: Literal['repair', 'replace', 'reproduce'] | None = None
+    issueId: str = Field(default='', max_length=80)  # for 'resolve'
 class DispatchAction(Input):
     part: Literal['rafter', 'console']
     action: Literal['request', 'ready', 'dispatched']
     note: str = Field(default='', max_length=2000)
+class ModelLine(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    code: str = Field(min_length=1, max_length=80)
+    quantity: int = Field(ge=1, le=10000)
 class Area(Input):
     name: str = Field(min_length=1, max_length=120)
-    models: list[dict] = Field(default_factory=list, max_length=100)
+    models: list[ModelLine] = Field(default_factory=list, max_length=100)
     value: int | None = Field(default=None, ge=0, le=100000000000)
     shipWithParent: bool = True
 class Seen(Input):
@@ -302,7 +307,7 @@ def register(app, engine, who, settings=None):
                 o['balances'] = {s: R.balance(o, s) for s in R.MILESTONES}
             if dept in ('measurement', 'factory'):
                 o.pop('receipts', None); o.pop('dues', None); o.pop('value', None); o.pop('receivedBeforeDesign', None)
-                o['history'] = [h for h in o.get('history', []) if not h['text'].startswith('Payment')]
+                o['history'] = [h for h in o.get('history', []) if not h['text'].startswith('Payment') and '₹' not in h['text']]
             if dept not in DESIGN:  # client approval links are for Design only
                 for d in o.get('drawings', []): d.pop('share', None)
             if user['department'] == 'measurement':
@@ -311,6 +316,9 @@ def register(app, engine, who, settings=None):
         target = {**R.DEFAULT_ALLOCATION, **data.get('allocation', {})}['monthlyTarget']
         designers = [{**d, 'available': R.available(d), 'load': R.active_load(data['orders'], d['id']),
                       'monthAssigned': R.month_revenue(data['orders'], d['id']), 'monthTarget': d.get('target') or target} for d in data['designers']]
+        if dept != 'design-head' and user['department'] not in ('admin', 'observer'):
+            # Revenue against target is the Design Head's allocation data; other teams see no designer money.
+            designers = [{k: v for k, v in d.items() if k not in ('monthAssigned', 'monthTarget', 'target')} for d in designers]
         workers = [{**w, 'available': R.available(w)} for w in data['workers']]
         return {'orders': orders, 'designers': designers, 'workers': workers, 'availability': availability,
                 'revision': revision, 'writable': user['role'] != 'reader', 'department': dept,
@@ -338,11 +346,29 @@ def register(app, engine, who, settings=None):
         if owner != before_owner and owner not in ('design', user['department']):
             notify(data, 'dept:' + owner, order, R.journey(order)['label'] + ': ' + order.get('client', ''))
 
-    def change(request, revision, roles, operation, order_id=None):
+    def action_name(request):
+        # Audit action from the route, e.g. sunroof.orders.receipts.review (max 80 characters).
+        route = getattr(request.scope.get('route'), 'path', '') or request.url.path
+        parts = [p for p in route.split('/')[3:] if p and not p.startswith('{')]
+        return ('sunroof.' + '.'.join(parts or ['update']))[:80]
+
+    def change(request, revision, roles, operation, order_id=None, personal=False, detail=''):
+        """Apply one change under the workspace revision lock.
+
+        A stale revision is accepted when nothing the change depends on moved since the caller's copy:
+        for an order action, that order is unchanged since `revision` (each order carries the revision of
+        its last change in `rev`); for personal actions (bell, presence), always. Otherwise 409.
+        """
         with engine.begin() as db:
-            _, _, initial = read(db); user = identity(db, request, initial); permitted(user, roles)
-            changed = db.execute(update(state).where(state.c.id == 1, state.c.rev == revision).values(rev=revision + 1))
+            current, _, initial = read(db); user = identity(db, request, initial); permitted(user, roles)
+            if revision != current:
+                target = next((o for o in initial['orders'] if o['id'] == order_id), None) if order_id else None
+                untouched = target is not None and revision < current and target.get('rev', 0) <= revision
+                if not (personal or untouched):
+                    raise HTTPException(409, 'Another team updated this order. Refresh and review before retrying; your form is retained.')
+            changed = db.execute(update(state).where(state.c.id == 1, state.c.rev == current).values(rev=current + 1))
             if changed.rowcount != 1: raise HTTPException(409, 'Another team updated this order. Refresh and review before retrying; your form is retained.')
+            revision = current
             _, payload, data = read(db)
             order = None
             if order_id:
@@ -351,8 +377,11 @@ def register(app, engine, who, settings=None):
             before_owner, history_from = (R.journey(order)['owner'], len(order.get('history', []))) if order else (None, 0)
             operation(data, user, order, db)
             if order: tell_owners(data, user, order, before_owner, history_from)
+            before = {o['id']: o for o in initial['orders']}
+            for o in data['orders']:  # stamp every order this change touched (areas also touch their project)
+                if before.get(o['id']) != o: o['rev'] = revision + 1
             db.execute(update(state).where(state.c.id == 1).values(payload=payload))
-            event(db, user['id'], 'sunroof.department.update', order_id)
+            event(db, user['id'], (action_name(request) + ('.' + detail if detail else ''))[:80], order_id)
             return project(data, revision + 1, user, request)
 
     @app.get('/api/sunroof/workspace')
@@ -421,7 +450,7 @@ def register(app, engine, who, settings=None):
             person = next((p for p in data['designers'] + data['workers'] if p['id'] == target), None)
             if not person: raise HTTPException(422, 'No staff record is linked to this login.')
             person['presence'] = {'date': R.today(), 'available': body.available, 'at': now()}
-        return change(request, body.revision, ['design', 'design-head', 'measurement'], op)
+        return change(request, body.revision, ['design', 'design-head', 'measurement'], op, personal=True)
 
     @app.post('/api/sunroof/allocation')
     def allocation(body: Allocation, request: Request):
@@ -529,7 +558,7 @@ def register(app, engine, who, settings=None):
             area = {k: root.get(k) for k in ('client', 'location', 'city', 'state', 'country', 'phone', 'email', 'shippingAddress', 'designerId',
                                              'plan', 'celebrity', 'projectType', 'architect', 'poc', 'pocPhone', 'billingName', 'customerId', 'projectId') if root.get(k) is not None}
             area.update({'id': str(uuid4()), 'reference': f"{root['reference']}/{len(siblings) + 2}", 'parentId': root['id'], 'area': body.name,
-                         'models': body.models, 'value': body.value, 'shipWithParent': body.shipWithParent, 'squareFeet': 0,
+                         'models': [m.model_dump() for m in body.models], 'value': body.value, 'shipWithParent': body.shipWithParent, 'squareFeet': 0,
                          'stage': 'measurement' if root.get('designerId') else 'assignment', 'createdAt': now(), 'history': [],
                          'assignedAt': now()})
             if body.value is None: area.pop('value')
@@ -599,7 +628,8 @@ def register(app, engine, who, settings=None):
         def op(data, user, order, db):
             visit = next((v for v in order.get('visits', []) if v['id'] == visit_id), None)
             if not visit or (user['department'] == 'measurement' and visit['workerId'] != user['staffId']): raise HTTPException(404, 'Visit not found.')
-            worker = next(w for w in data['workers'] if w['id'] == visit['workerId'])
+            worker = next((w for w in data['workers'] if w['id'] == visit['workerId']), None)
+            if not worker: raise HTTPException(422, 'The person on this visit is no longer in the measurement team. Ask the designer to rebook it.')
             a = body.action
             if a in ('accept', 'reject'):
                 if worker['kind'] != 'installation_manager': raise HTTPException(422, 'Measurement Executive bookings are confirmed directly and cannot be changed by the executive.')
@@ -636,7 +666,7 @@ def register(app, engine, who, settings=None):
             words = {'depart': 'on the way', 'arrive': 'reached site' + (f" ({visit.get('lateMinutes')} min late)" if visit.get('lateMinutes') else ''),
                      'submit': 'done, sent for review', 'reschedule': f"rescheduled after speaking to {body.contact}"}
             record(order, user, 'Visit ' + words.get(a, a) + (' · ' + body.reason if body.reason and a != 'submit' else ''))
-        return change(request, body.revision, ['measurement'], op, order_id)
+        return change(request, body.revision, ['measurement'], op, order_id, detail=body.action)
 
     @app.post('/api/sunroof/orders/{order_id}/visits/{visit_id}/review')
     def review_visit(order_id: str, visit_id: str, body: Review, request: Request):
@@ -681,7 +711,7 @@ def register(app, engine, who, settings=None):
             receipt.update(status='confirmed' if body.approve else 'rejected', reason=body.reason, notes=body.notes, reviewedAt=now(), reviewedBy=user['id'])
             record(order, user, 'Payment confirmed by Accounts' if body.approve else 'Payment rejected by Accounts: ' + body.reason)
             if body.approve: auto_request(order, user)
-        return change(request, body.revision, ['accounts'], op, order_id)
+        return change(request, body.revision, ['accounts'], op, order_id, detail='confirm' if body.approve else 'reject')
 
     # ------------------------------------------------------------ design and client approval
 
@@ -732,10 +762,10 @@ def register(app, engine, who, settings=None):
         return change(request, body.revision, ['design-head'], op, order_id)
 
     def public_base(request):
+        # Client links are built only from configuration, never from request headers (Host / X-Forwarded-Host
+        # can be chosen by whoever sends the request, which would let a link point at another site).
         configured = os.environ.get('CRM_PUBLIC_URL', '').rstrip('/')
         if configured: return configured
-        host = request.headers.get('x-forwarded-host')
-        if host: return f"{request.headers.get('x-forwarded-proto', 'http')}://{host}"
         return (settings.origin if settings else str(request.base_url)).rstrip('/')
 
     @app.post('/api/sunroof/orders/{order_id}/drawings/{version}/send')
@@ -828,6 +858,7 @@ def register(app, engine, who, settings=None):
             decide(order, d['version'], body.approve, body.reason, 'client-link')
             order['history'].append({'at': now(), 'by': 'client-link', 'text': (f"Client approved V{d['version']} by link" if body.approve else f"Client asked for changes on V{d['version']}: {body.reason}")})
             tell_owners(data, {'id': 'client-link', 'department': 'client', 'staffId': ''}, order, before, start)
+            order['rev'] = rev + 1
             changed = db.execute(update(state).where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
             if changed.rowcount != 1: raise HTTPException(409, 'Please try again in a moment.')
             event(db, 'client-link', 'sunroof.client.decision', order['id'])
@@ -839,9 +870,10 @@ def register(app, engine, who, settings=None):
     def key_dates(order_id: str, body: KeyDates, request: Request):
         def op(data, user, order, db):
             dates = order.setdefault('dates', {})
-            new = body.model_dump(mode='json', exclude={'revision'})
+            # Only the dates sent are changed; a date sent as null is cleared. Unsent dates are kept.
+            new = body.model_dump(mode='json', exclude={'revision'}, exclude_unset=True)
             if user['department'] == 'factory':  # the factory may move only the required date (owner, 14 Nov)
-                new = {'requiredDispatch': new['requiredDispatch']}
+                new = {'requiredDispatch': new.get('requiredDispatch')}
                 if not new['requiredDispatch']: raise HTTPException(422, 'Enter the new required date.')
             changed = [k for k, v in new.items() if dates.get(k) != v]
             if not changed: raise HTTPException(422, 'No date changed.')
@@ -881,16 +913,25 @@ def register(app, engine, who, settings=None):
         def op(data, user, order, db):
             if order['stage'] not in FACTORY_STAGES: raise HTTPException(422, 'This order has not been handed to the factory.')
             action = body.action
+            # The Design Head may only resolve issues; every other step belongs to the factory (owner, 16 Nov).
+            if action != 'resolve' and user['department'] not in ('factory', 'admin'): raise HTTPException(403, 'This action belongs to the factory.')
             if action == 'issue':
                 if not body.reason: raise HTTPException(422, 'Describe the issue.')
                 order.setdefault('issues', []).append({'id': str(uuid4()), 'text': body.reason, 'at': now(), 'status': 'open'})
-                # No automatic stage change: blocking policy is explicitly undecided.
+                notify(data, 'dept:design-head', order, f"Factory issue: {order.get('client', '')} · {body.reason[:120]}")
+            elif action == 'resolve':
+                # Resolved by Factory or the Design Head with a note; only open issues block production (owner, 16 Nov).
+                issue = next((i for i in order.get('issues', []) if i['id'] == body.issueId), None)
+                if not issue or issue.get('status') != 'open': raise HTTPException(422, 'This issue is not open.')
+                if not body.reason: raise HTTPException(422, 'Say how the issue was resolved.')
+                issue.update(status='resolved', resolution=body.reason, resolvedAt=now(), resolvedBy=person_name(data, user))
             elif action == 'accept':
                 if order['stage'] != 'handover' or order.get('factoryAccepted'): raise HTTPException(422, 'Handover is not awaiting acceptance.')
                 order['factoryAccepted'] = now()
             elif action == 'start':
                 if order['stage'] != 'handover' or not order.get('factoryAccepted'): raise HTTPException(422, 'Accept the handover first.')
-                if order.get('issues'): raise HTTPException(422, 'Issue-handling policy is flagged. Starting an order with reported issues is not implemented yet.')
+                if any(i.get('status', 'open') == 'open' for i in order.get('issues', [])):
+                    raise HTTPException(422, 'Resolve the open factory issue before starting production.')
                 order.update(stage='production', productionStartedAt=now())
             elif action == 'complete':
                 if order['stage'] not in ('production', 'repair', 'reproduce'): raise HTTPException(422, 'Production has not started.')
@@ -909,9 +950,10 @@ def register(app, engine, who, settings=None):
                 order.update(packedAt=now(), stage='dispatch')
                 auto_request(order, user)
             words = {'accept': 'accepted the handover', 'start': 'production started', 'complete': 'production complete, QC next',
-                     'qc_pass': 'QC passed', 'qc_fail': f"QC failed, {('replace' if body.remedy == 'reproduce' else body.remedy)}", 'packed': 'ready & packed', 'issue': 'issue reported'}
-            record(order, user, 'Factory: ' + words[action] + (' · ' + body.reason if body.reason else ''))
-        return change(request, body.revision, ['factory'], op, order_id)
+                     'qc_pass': 'QC passed', 'qc_fail': f"QC failed, {('replace' if body.remedy == 'reproduce' else body.remedy)}", 'packed': 'ready & packed',
+                     'issue': 'issue reported', 'resolve': 'issue resolved'}
+            record(order, user, ('Factory: ' if action != 'resolve' else 'Factory issue: ') + words[action] + (' · ' + body.reason if body.reason else ''))
+        return change(request, body.revision, ['factory', 'design-head'], op, order_id, detail=body.action)
 
     @app.post('/api/sunroof/orders/{order_id}/dispatch')
     def dispatch(order_id: str, body: DispatchAction, request: Request):
@@ -939,14 +981,14 @@ def register(app, engine, who, settings=None):
                 if body.action == 'dispatched' and body.part == 'rafter': auto_request(order, user)
             words = {'request': 'requested for dispatch', 'ready': 'ready to dispatch', 'dispatched': 'dispatched'}
             record(order, user, f"{body.part.capitalize()}s {words[body.action]}" + (' · ' + body.note if body.note else ''))
-        return change(request, body.revision, DESIGN + ['factory'], op, order_id)
+        return change(request, body.revision, DESIGN + ['factory'], op, order_id, detail=f'{body.part}.{body.action}')
 
     @app.post('/api/sunroof/notifications/seen')
     def seen(body: Input, request: Request):
         # Opening the bell clears the red count (per person).
         def op(data, user, order, db):
             data.setdefault('seen', {}).setdefault(user['id'], {})['at'] = now()
-        return change(request, body.revision, DEPARTMENTS, op)
+        return change(request, body.revision, DEPARTMENTS, op, personal=True)
 
     @app.post('/api/sunroof/notifications/hide')
     def hide(body: Seen, request: Request):
@@ -960,7 +1002,7 @@ def register(app, engine, who, settings=None):
             chosen += [n['id'] for n in data['notifications'] if (n.get('orderId'), n['text']) in same]
             mine = data.setdefault('seen', {}).setdefault(user['id'], {})
             mine['hidden'] = list(dict.fromkeys(mine.get('hidden', []) + chosen))[-2000:]
-        return change(request, body.revision, DEPARTMENTS, op)
+        return change(request, body.revision, DEPARTMENTS, op, personal=True)
 
     @app.post('/api/sunroof/tasks/{order_id}/report')
     def report_task(order_id: str, body: TaskReport, request: Request):
