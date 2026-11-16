@@ -21,9 +21,11 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { cn } from "@/lib/utils";
 import type { Department } from "@/types/sunroof";
 
+const todayLong = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
+
 /**
  * The frame every signed-in page shares.
- * Desktop (≥1024 px): glass sidebar (collapsible) + top bar. Phone and tablet: top bar + bottom tab bar.
+ * Desktop (≥1024 px): powder-blue sidebar as on the sign-in screen (collapsible) + glass top bar. Phone and tablet: top bar + bottom tab bar.
  * Navigation shows only the workspaces the server says this login may open.
  */
 export function AppShell({ email, role, children }: { email: string; role: string; children: React.ReactNode }) {
@@ -77,8 +79,7 @@ export function AppShell({ email, role, children }: { email: string; role: strin
         href={item.href}
         aria-current={on ? "page" : undefined}
         className={cn(
-          "flex min-h-10 items-center gap-3 rounded-sm px-3 text-callout transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
-          on ? "bg-primary font-medium text-primary-foreground shadow-1" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+          "side-link flex min-h-10 items-center gap-3 rounded-sm px-3 text-callout transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
           collapsed && "justify-center px-0",
         )}
       >
@@ -128,28 +129,28 @@ export function AppShell({ email, role, children }: { email: string; role: strin
         {/* Desktop sidebar */}
         <aside
           className={cn(
-            "material-glass sticky top-0 z-nav hidden h-dvh shrink-0 flex-col border-r lg:flex",
+            "sidebar-brand sticky top-0 z-nav hidden h-dvh shrink-0 flex-col border-r lg:flex",
             collapsed ? "w-[72px]" : "w-60",
           )}
           aria-label="Main"
         >
           <div className={cn("flex h-16 items-center px-4", collapsed && "justify-center px-0")}>
             <Link href={own ? DEPARTMENT_NAV[own].href : "/"} aria-label="Sunrooof home" className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-              {collapsed ? <span className="text-title font-black text-primary">S</span> : <SunrooofBrand />}
+              {collapsed ? <span className="text-title font-black">S</span> : <SunrooofBrand />}
             </Link>
           </div>
           <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3" aria-label="Workspaces">
-            {!collapsed && workspaces.length > 0 && <p className="px-3 pb-1 pt-2 text-caption font-semibold uppercase tracking-wider text-muted-foreground">Workspaces</p>}
+            {!collapsed && workspaces.length > 0 && <p className="side-label px-3 pb-1 pt-2 text-caption font-semibold uppercase tracking-wider">Workspaces</p>}
             {workspaces.map((w) => sideLink(w))}
-            {!collapsed && <p className="px-3 pb-1 pt-4 text-caption font-semibold uppercase tracking-wider text-muted-foreground">You</p>}
+            {!collapsed && <p className="side-label px-3 pb-1 pt-4 text-caption font-semibold uppercase tracking-wider">You</p>}
             {sideLink(TASKS_NAV, taskBadge)}
             {sideLink(SETTINGS_NAV)}
           </nav>
-          <div className={cn("border-t border-border p-3", collapsed && "flex justify-center")}>
+          <div className={cn("p-3", collapsed && "flex justify-center")}>
             <Button
               variant="ghost"
               size={collapsed ? "icon" : "sm"}
-              className={cn(!collapsed && "w-full justify-start text-muted-foreground")}
+              className={cn("side-link", !collapsed && "w-full justify-start")}
               onClick={() => setCollapsed(!collapsed)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
@@ -166,7 +167,10 @@ export function AppShell({ email, role, children }: { email: string; role: strin
               <SunrooofBrand />
             </Link>
             <div className="hidden min-w-0 lg:block">
-              <p className="truncate text-headline">{current?.label ?? (active("/tasks") ? "Tasks" : active("/settings") ? "Settings" : "Sunrooof")}</p>
+              {/* The page shows its own title; the bar only says where you are and the day, quietly. */}
+              <p className="truncate text-footnote text-muted-foreground" suppressHydrationWarning>
+                <span className="font-medium text-foreground">{current?.label ?? (active("/tasks") ? "Tasks" : active("/settings") ? "Settings" : "Sunrooof")}</span> · {todayLong.format(new Date())}
+              </p>
             </div>
             <div className="ml-auto flex items-center gap-1">
               {data?.demo && (

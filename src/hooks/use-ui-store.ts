@@ -2,9 +2,9 @@
 import { create } from "zustand";
 
 export type ViewId = "cards" | "table" | "kanban" | "calendar" | "agenda" | "status" | "timeline";
-/** The order filter bar: scope, "What's due" (any of) and "Where it is" (one). Keys are defined in lib/order-due. */
-export type OrderFilters = { scope: "all" | "needs"; due: string[]; where: string | null };
-export const NO_FILTERS: OrderFilters = { scope: "all", due: [], where: null };
+/** The order filter bar: scope, urgency (the Overdue and Due soon tiles), "What's due" (any of) and "Where it is" (one). Keys are defined in lib/order-due. */
+export type OrderFilters = { scope: "all" | "needs"; due: string[]; where: string | null; when?: "overdue" | "soon" | null };
+export const NO_FILTERS: OrderFilters = { scope: "all", due: [], where: null, when: null };
 export type Theme = "system" | "light" | "dark";
 
 /**

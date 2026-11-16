@@ -18,12 +18,12 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-12 text-center", className)}>
-      <span className="flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
-        <Icon className="size-6" />
+    <div className={cn("flex flex-col items-center gap-4 rounded-xl border border-border/70 bg-surface px-6 py-14 text-center shadow-1", className)}>
+      <span className="flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-sky/50 to-sky text-sky-foreground shadow-1">
+        <Icon className="size-7" />
       </span>
       <div className="grid max-w-sm gap-1">
-        <p className="text-headline">{title}</p>
+        <p className="text-title tracking-tight">{title}</p>
         {description && <p className="text-callout text-muted-foreground">{description}</p>}
       </div>
       {action}

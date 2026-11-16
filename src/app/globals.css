@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 /*
- * Sunrooof design tokens (Phase 3, 16 Nov 2026; colour split 45 / 45 / 10, 17 Nov 2026:
- * about 45% lavender-white canvas, 45% white surfaces, 10% violet accent; peach and sky only as small highlights).
+ * Sunrooof design tokens (17 Nov 2026). Same palette as the sign-in screen: lavender-white canvas (about 45%),
+ * white surfaces (about 45%), and powder blue with a deep-blue accent and navy ink (about 10%).
  * Colours are RGB channels so Tailwind opacity works: bg-primary/10.
  * Every text/background pair meets WCAG AA (4.5:1 text, 3:1 control borders and focus ring);
  * ratios are listed in docs/SUNROOOF-DESIGN-SYSTEM.md.
@@ -13,18 +13,18 @@
 @layer base {
   :root {
     color-scheme: light;
-  --background: 239 237 251;
+  --background: 233 232 248;
   --surface: 255 255 255;
-  --surface-2: 230 227 247;
-  --foreground: 29 27 41;
-  --muted-foreground: 92 88 112;
-  --border: 217 214 236;
-  --input: 138 134 162;
-  --primary: 94 74 176;
+  --surface-2: 241 242 251;
+  --foreground: 37 44 64;
+  --muted-foreground: 91 99 120;
+  --border: 217 221 234;
+  --input: 122 130 154;
+  --primary: 59 88 145;
   --primary-foreground: 255 255 255;
-  --accent: 232 229 250;
-  --accent-foreground: 62 46 128;
-  --ring: 94 74 176;
+  --accent: 226 236 251;
+  --accent-foreground: 36 62 112;
+  --ring: 59 88 145;
   --success: 30 122 76;
   --success-soft: 228 243 234;
   --warning: 138 90 0;
@@ -37,10 +37,10 @@
   --peach-foreground: 110 46 18;
   --sky: 141 185 240;
   --sky-foreground: 22 62 110;
-    --radius-sm: 8px;
-    --radius: 12px;
-    --radius-lg: 16px;
-    --radius-xl: 22px;
+    --radius-sm: 10px;
+    --radius: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 26px;
     --shadow-1: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px rgb(0 0 0 / 0.03);
     --shadow-2: 0 4px 12px rgb(0 0 0 / 0.07), 0 1px 3px rgb(0 0 0 / 0.05);
     --shadow-3: 0 16px 40px rgb(0 0 0 / 0.12), 0 4px 12px rgb(0 0 0 / 0.06);
@@ -53,22 +53,29 @@
     --glass-alpha: 0.66;
     --glass-border: 255 255 255;
     --tap: 44px;
-    --wash: 0.38;
+    --wash: 0.55;
+    /* Sidebar: the sign-in screen's powder-blue panel. */
+    --side-from: 190 216 248;
+    --side-to: 152 192 242;
+    --side-ink: 37 44 64;
+    --side-pill: 0.78;
+    --side-hover: 0.32;
+    --side-ring: 0.35;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-  --background: 17 16 24;
-  --surface: 27 25 37;
-  --surface-2: 38 35 51;
-  --foreground: 243 241 250;
-  --muted-foreground: 172 167 193;
-  --border: 54 50 74;
-  --input: 125 120 153;
-  --primary: 185 173 242;
-  --primary-foreground: 27 21 48;
-  --accent: 44 39 68;
-  --accent-foreground: 220 214 255;
-  --ring: 185 173 242;
+  --background: 22 28 39;
+  --surface: 40 51 68;
+  --surface-2: 52 66 87;
+  --foreground: 236 240 248;
+  --muted-foreground: 168 178 198;
+  --border: 66 80 104;
+  --input: 124 138 164;
+  --primary: 167 200 245;
+  --primary-foreground: 20 32 56;
+  --accent: 46 62 92;
+  --accent-foreground: 208 226 252;
+  --ring: 167 200 245;
   --success: 98 207 150;
   --success-soft: 23 50 38;
   --warning: 240 180 76;
@@ -84,26 +91,32 @@
     --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-2: 0 4px 14px rgb(0 0 0 / 0.45);
     --shadow-3: 0 18px 44px rgb(0 0 0 / 0.55);
-    --glass-bg: 27 25 37;
+    --glass-bg: 34 43 58;
     --glass-alpha: 0.7;
-    --glass-border: 120 112 160;
-    --wash: 0.12;
+    --glass-border: 150 170 205;
+    --wash: 0.14;
+    --side-from: 32 44 70;
+    --side-to: 22 30 50;
+    --side-ink: 226 236 252;
+    --side-pill: 0.14;
+    --side-hover: 0.07;
+    --side-ring: 0.08;
   }
   @media (prefers-color-scheme: dark) {
     :root[data-theme="system"] {
       color-scheme: dark;
-    --background: 17 16 24;
-    --surface: 27 25 37;
-    --surface-2: 38 35 51;
-    --foreground: 243 241 250;
-    --muted-foreground: 172 167 193;
-    --border: 54 50 74;
-    --input: 125 120 153;
-    --primary: 185 173 242;
-    --primary-foreground: 27 21 48;
-    --accent: 44 39 68;
-    --accent-foreground: 220 214 255;
-    --ring: 185 173 242;
+    --background: 22 28 39;
+    --surface: 40 51 68;
+    --surface-2: 52 66 87;
+    --foreground: 236 240 248;
+    --muted-foreground: 168 178 198;
+    --border: 66 80 104;
+    --input: 124 138 164;
+    --primary: 167 200 245;
+    --primary-foreground: 20 32 56;
+    --accent: 46 62 92;
+    --accent-foreground: 208 226 252;
+    --ring: 167 200 245;
     --success: 98 207 150;
     --success-soft: 23 50 38;
     --warning: 240 180 76;
@@ -119,10 +132,16 @@
       --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
       --shadow-2: 0 4px 14px rgb(0 0 0 / 0.45);
       --shadow-3: 0 18px 44px rgb(0 0 0 / 0.55);
-      --glass-bg: 27 25 37;
+      --glass-bg: 34 43 58;
       --glass-alpha: 0.7;
-      --glass-border: 120 112 160;
-      --wash: 0.12;
+      --glass-border: 150 170 205;
+      --wash: 0.14;
+    --side-from: 32 44 70;
+    --side-to: 22 30 50;
+    --side-ink: 226 236 252;
+    --side-pill: 0.14;
+    --side-hover: 0.07;
+    --side-ring: 0.08;
     }
   }
 
@@ -131,10 +150,10 @@
   }
   body {
     margin: 0;
-    /* A quiet wash of the brand's sky and peach over the lavender canvas. Content always sits on solid surfaces. */
+    /* The sign-in screen's canvas with a quiet powder-blue glow. Content always sits on solid surfaces. */
     background:
-      radial-gradient(60rem 38rem at 105% -8%, rgb(var(--sky) / var(--wash)), transparent 62%),
-      radial-gradient(52rem 34rem at -8% 108%, rgb(var(--peach) / var(--wash)), transparent 62%),
+      radial-gradient(64rem 40rem at 104% -10%, rgb(var(--sky) / var(--wash)), transparent 62%),
+      radial-gradient(44rem 30rem at 30% 118%, rgb(var(--sky) / calc(var(--wash) * 0.5)), transparent 64%),
       rgb(var(--background));
     background-attachment: fixed;
     color: rgb(var(--foreground));
@@ -219,4 +238,38 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * Sidebar in the sign-in screen's powder blue, with its two soft rings. Unlayered so it wins over utilities.
+ */
+.sidebar-brand {
+  background: linear-gradient(165deg, rgb(var(--side-from)), rgb(var(--side-to)));
+  color: rgb(var(--side-ink));
+  border-color: rgb(var(--side-ink) / 0.08);
+  overflow: hidden;
+}
+.sidebar-brand::before,
+.sidebar-brand::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / var(--side-ring));
+  background: rgb(255 255 255 / calc(var(--side-ring) * 0.25));
+  pointer-events: none;
+  z-index: -1; /* behind the links; the sidebar is its own stacking context, so the logo can still blend with the blue */
+}
+.sidebar-brand::before { width: 34rem; height: 34rem; left: -15rem; bottom: -19rem; }
+.sidebar-brand::after { width: 22rem; height: 22rem; left: -9rem; bottom: -14rem; }
+.sidebar-brand .side-label { color: rgb(var(--side-ink) / 0.8); }
+.sidebar-brand .side-link { color: rgb(var(--side-ink) / 0.84); background: transparent; }
+.sidebar-brand .side-link:hover { background: rgb(255 255 255 / var(--side-hover)); color: rgb(var(--side-ink)); }
+.sidebar-brand .side-link[aria-current="page"] {
+  background: rgb(255 255 255 / var(--side-pill));
+  color: rgb(var(--side-ink));
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(23 43 77 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+@media (forced-colors: active) {
+  .sidebar-brand { background: Canvas; }
 }

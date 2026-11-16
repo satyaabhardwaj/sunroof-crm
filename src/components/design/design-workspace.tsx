@@ -25,7 +25,7 @@ import type { Order } from "@/types/sunroof";
 
 const VIEWS = [
   ["cards", "Cards", LayoutGrid],
-  ["kanban", "Board", Columns3],
+  ["kanban", "Kanban", Columns3],
   ["table", "List", List],
   ["calendar", "Calendar", CalendarDays],
   ["timeline", "Timeline", GanttChart],
@@ -61,26 +61,26 @@ export function DesignWorkspace() {
     const today = todayIST();
     return shown.filter((o) => urgencyOf(nextDue(o, today)?.date, today) === "overdue").length;
   }, [shown]);
-  const filtered = filters.scope !== "all" || filters.due.length > 0 || !!filters.where;
+  const filtered = filters.scope !== "all" || filters.due.length > 0 || !!filters.where || !!filters.when;
   const open = (o: Order) => openOrder(o.id);
 
   const header = (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="text-title-lg">Design</h1>
-          <p className="tabular whitespace-nowrap text-footnote text-muted-foreground" aria-live="polite">
-            {isPending ? "Loading…" : isError ? "" : <>{shown.length} order{shown.length === 1 ? "" : "s"}{overdue > 0 && <> · <span className="font-medium text-danger">{overdue} overdue</span></>}</>}
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+        <div className="grid gap-0.5">
+          <h1 className="text-display tracking-tight">Design</h1>
+          <p className="tabular whitespace-nowrap text-callout text-muted-foreground" aria-live="polite">
+            {isPending ? "Loading your orders…" : isError ? "" : !orders.length && !search ? "Your orders will show here" : <>{shown.length} order{shown.length === 1 ? "" : "s"}{overdue > 0 && <> · <span className="font-medium text-danger">{overdue} overdue</span></>}</>}
           </p>
         </div>
         <div className="order-last flex w-full min-w-0 items-center gap-2 sm:order-none sm:ml-auto sm:w-auto">
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+          <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Find a client" placeholder="Search client, phone, reference…" className="h-9 pl-9 [@media(pointer:coarse)]:h-tap" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input type="search" aria-label="Find a client" placeholder="Search client, phone, reference…" className="rounded-full border-border bg-surface pl-9 shadow-1" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           {data && data.access !== "design" && data.designers.length > 0 && (
-            <div className="w-40 shrink-0">
-              <Select aria-label="Designer" className="h-9 [@media(pointer:coarse)]:h-tap" value={person} onChange={(e) => setPerson(e.target.value)}>
+            <div className="w-44 shrink-0">
+              <Select aria-label="Designer" className="rounded-full border-border bg-surface shadow-1" value={person} onChange={(e) => setPerson(e.target.value)}>
                 <option value="">All designers</option>
                 {data.designers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </Select>
@@ -90,7 +90,7 @@ export function DesignWorkspace() {
         <div className="ml-auto flex items-center gap-1 sm:ml-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" aria-label={`View: ${viewLabel}. Change view`}>
+              <Button variant="outline" aria-label={`View: ${viewLabel}. Change view`} className="rounded-full border-border shadow-1">
                 <ViewIcon aria-hidden />
                 {viewLabel}
                 <ChevronDown aria-hidden className="text-muted-foreground" />
@@ -110,19 +110,19 @@ export function DesignWorkspace() {
           <ViewPin screen="design" view={view} label={viewLabel} screenLabel="Design" />
         </div>
       </div>
-      {!isPending && !isError && <OrderFilterBar orders={orders} filters={filters} onChange={(f) => setFilters("design", f)} shown={shown.length} />}
+      {!isPending && !isError && (orders.length > 0 || !!search) && <OrderFilterBar orders={orders} filters={filters} onChange={(f) => setFilters("design", f)} shown={shown.length} />}
     </div>
   );
 
-  if (isPending) return <div className="grid gap-4">{header}{view === "kanban" ? <SkeletonBoard label="Loading your orders" /> : <SkeletonList label="Loading your orders" />}</div>;
-  if (isError) return <div className="grid gap-4">{header}<ErrorState message={error.message} onRetry={() => void refetch()} retrying={isRefetching} /></div>;
+  if (isPending) return <div className="grid gap-5">{header}{view === "kanban" ? <SkeletonBoard label="Loading your orders" /> : <SkeletonList label="Loading your orders" />}</div>;
+  if (isError) return <div className="grid gap-5">{header}<ErrorState message={error.message} onRetry={() => void refetch()} retrying={isRefetching} /></div>;
 
   const empty = (
     <EmptyState
       title={search ? "No orders match your search" : filtered ? "No orders match these filters" : "No orders yet"}
       description={
         search ? "Search covers client, phone, email, architect, contact person, billing name, IDs and old names."
-        : filters.scope === "needs" && !filters.due.length && !filters.where ? "Nothing needs you right now. Orders come back here when it is your move."
+        : filters.scope === "needs" && !filters.due.length && !filters.where && !filters.when ? "Nothing needs you right now. Orders come back here when it is your move."
         : filtered ? "Try fewer filters, or clear them to see every order."
         : "Orders reach Design once Sales books them and a designer is assigned."
       }
@@ -135,7 +135,7 @@ export function DesignWorkspace() {
   );
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       {header}
       {!shown.length ? empty
         : view === "table" ? <OrderList orders={shown} ws={data} onOpen={open} />
@@ -152,9 +152,9 @@ function OrderCard({ order: o, onOpen }: { order: Order; onOpen: () => void }) {
   const due = dueLabel(o.task?.due);
   const last = o.history?.at(-1);
   return (
-    <li>
-      <Card className={cn("h-full transition-shadow duration-fast hover:shadow-2", due?.tone === "danger" && "border-danger/40")}>
-        <button type="button" onClick={onOpen} className="grid h-full w-full gap-3 rounded-lg p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+    <li className="min-w-0">
+      <Card className={cn("h-full min-w-0 transition-shadow duration-fast hover:shadow-2", due?.tone === "danger" && "border-danger/40")}>
+        <button type="button" onClick={onOpen} className="grid h-full w-full min-w-0 gap-3 rounded-lg p-4 text-left [&>*]:min-w-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate text-headline">{o.client}</p>
@@ -182,7 +182,7 @@ function OrderCard({ order: o, onOpen }: { order: Order; onOpen: () => void }) {
           <div className="flex flex-wrap items-center gap-2 text-footnote text-muted-foreground">
             {(o.gaps ?? []).length > 0 && <Badge tone="warning">{o.gaps!.length} missing from Sales</Badge>}
             {(o.visits ?? []).some((v) => v.flagged) && <Badge tone="danger">Rescheduled 3+ times</Badge>}
-            {last && <span className="truncate">{last.text} · {formatRelative(last.at)}</span>}
+            {last && <span className="min-w-0 truncate">{last.text} · {formatRelative(last.at)}</span>}
           </div>
         </button>
       </Card>
@@ -200,7 +200,7 @@ function Board({ orders, onOpen }: { orders: Order[]; onOpen: (o: Order) => void
     <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
       <div className="flex gap-2.5" role="list" aria-label="Orders by stage">
         {columns.map((c) => (
-          <section key={c.key} role="listitem" aria-label={`${c.label}, ${c.items.length}`} className={cn("flex min-w-60 max-w-80 flex-1 shrink-0 flex-col gap-1.5 rounded-lg border-t-[3px] bg-surface-2/80 p-1.5", STRIPE[OWNER_TONE[stageOwner(c.key)]])}>
+          <section key={c.key} role="listitem" aria-label={`${c.label}, ${c.items.length}`} className={cn("flex min-w-60 max-w-80 flex-1 shrink-0 flex-col gap-1.5 rounded-lg border border-t-[3px] border-surface/70 bg-surface/50 p-1.5", STRIPE[OWNER_TONE[stageOwner(c.key)]])}>
             <div className="flex items-center justify-between gap-2 px-1 py-0.5">
               <StagePill stageKey={c.key} label={c.label} showOwner />
               <span className="tabular text-footnote text-muted-foreground">{c.items.length}</span>

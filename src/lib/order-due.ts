@@ -23,7 +23,7 @@ export const WHERE_KEYS = [
 ] as const;
 export type WhereKey = (typeof WHERE_KEYS)[number][0];
 
-export type Filters = { scope: "all" | "needs"; due: string[]; where: string | null };
+export type Filters = { scope: "all" | "needs"; due: string[]; where: string | null; when?: "overdue" | "soon" | null };
 export type DueItem = { kind: "task" | "measurement" | "pdi" | "dispatch" | "install" | "handover"; label: string; date: string };
 export type Urgency = "overdue" | "soon" | null;
 
@@ -126,10 +126,11 @@ export function amountDue(o: Order): number | null {
 }
 
 /** Rows combine with AND; "What's due" chips combine with OR. */
-export function applyFilters(orders: Order[], f: Filters): Order[] {
+export function applyFilters(orders: Order[], f: Filters, today = todayIST()): Order[] {
   return orders.filter(
     (o) =>
       (f.scope === "all" || needsMe(o)) &&
+      (!f.when || urgencyOf(nextDue(o, today)?.date, today) === f.when) &&
       (!f.due.length || dueKinds(o).some((k) => f.due.includes(k))) &&
       (!f.where || whereOf(o) === f.where),
   );

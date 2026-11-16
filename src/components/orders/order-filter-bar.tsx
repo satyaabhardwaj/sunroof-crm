@@ -1,11 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Clock3, Layers, SlidersHorizontal, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NO_FILTERS, type OrderFilters } from "@/hooks/use-ui-store";
-import { DUE_KINDS, WHERE_KEYS, chipStats, needsMe, type Urgency } from "@/lib/order-due";
+import { todayIST } from "@/lib/dates";
+import { DUE_KINDS, WHERE_KEYS, chipStats, needsMe, nextDue, urgencyOf, type Urgency } from "@/lib/order-due";
 import { cn } from "@/lib/utils";
 import type { Order } from "@/types/sunroof";
 
@@ -13,9 +13,39 @@ import type { Order } from "@/types/sunroof";
 export function UrgencyDot({ urgency, className }: { urgency: Urgency; className?: string }) {
   if (!urgency) return null;
   return (
-    <span className={cn("inline-block size-2 shrink-0 rounded-full", urgency === "overdue" ? "bg-danger" : "bg-warning", "ring-2 ring-surface", className)}>
+    <span className={cn("inline-block size-2 shrink-0 rounded-full", urgency === "overdue" ? "bg-danger" : "bg-warning", className)}>
       <span className="sr-only">{urgency === "overdue" ? "Overdue" : "Due within 3 days"}</span>
     </span>
+  );
+}
+
+/** A summary tile that is also a filter: the number first, then what it counts. */
+function Tile({ icon: Icon, label, count, tone, selected, onClick }: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  count: number;
+  tone: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "flex min-h-tap items-center gap-3 rounded-lg border bg-surface p-3 text-left shadow-1 transition-[box-shadow,transform,border-color] duration-fast ease-out hover:shadow-2 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-3.5",
+        selected ? "border-primary ring-1 ring-primary" : "border-border/70",
+      )}
+    >
+      <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full sm:size-10", tone)}>
+        <Icon className="size-[18px]" aria-hidden />
+      </span>
+      <span className="grid min-w-0">
+        <span className="tabular text-title leading-6 tracking-tight">{count}</span>
+        <span className="truncate text-footnote text-muted-foreground">{label}</span>
+      </span>
+    </button>
   );
 }
 
@@ -28,20 +58,21 @@ function Chip({ label, name, count, urgency, selected, onClick }: { label: strin
       onClick={onClick}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-footnote transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-tap",
-        selected ? "border-primary bg-primary font-medium text-primary-foreground shadow-1" : "border-border bg-surface text-foreground hover:bg-surface-2",
-        !count && !selected && "text-muted-foreground",
+        selected ? "border-primary bg-primary font-medium text-primary-foreground shadow-1" : "border-border/80 bg-surface text-foreground hover:border-input",
+        !count && !selected && "bg-surface/50 text-muted-foreground",
       )}
     >
-      <UrgencyDot urgency={urgency} />
+      <UrgencyDot urgency={urgency} className={selected ? "ring-2 ring-primary-foreground/70" : undefined} />
       {label}
-      <span className={cn("tabular text-caption", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>{count}</span>
+      {count > 0 && <span className={cn("tabular text-caption", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>{count}</span>}
     </button>
   );
 }
 
 /**
- * One filter bar for every view, in one compact panel: All / Needs me, then What's due (any of), then Where it is (one).
- * The groups wrap onto their own lines when the screen is narrow; on phones they live in a bottom sheet behind Filter.
+ * One filter bar for every view.
+ * Tiles: All / Needs me (scope), Overdue and Due soon (urgency). Chips: What's due (any of), Where it is (one).
+ * Everything combines with AND; the "What's due" chips combine with OR. On phones the chips live in a bottom sheet.
  */
 export function OrderFilterBar({
   orders,
@@ -57,12 +88,23 @@ export function OrderFilterBar({
 }) {
   const [sheet, setSheet] = useState(false);
   const stats = useMemo(() => chipStats(orders, filters.scope), [orders, filters.scope]);
-  const needs = useMemo(() => orders.filter(needsMe).length, [orders]);
+  const totals = useMemo(() => {
+    const today = todayIST();
+    let needs = 0, overdue = 0, soon = 0;
+    for (const o of orders) {
+      if (needsMe(o)) needs++;
+      const u = urgencyOf(nextDue(o, today)?.date, today);
+      if (u === "overdue") overdue++;
+      else if (u === "soon") soon++;
+    }
+    return { needs, overdue, soon };
+  }, [orders]);
   const active = filters.due.length + (filters.where ? 1 : 0);
-  const filtered = active > 0 || filters.scope !== "all";
+  const filtered = active > 0 || filters.scope !== "all" || !!filters.when;
 
   const toggleDue = (k: string) => onChange({ ...filters, due: filters.due.includes(k) ? filters.due.filter((d) => d !== k) : [...filters.due, k] });
-  const label = "shrink-0 text-caption font-semibold uppercase tracking-wider text-muted-foreground";
+  const toggleWhen = (w: "overdue" | "soon") => onChange({ ...filters, when: filters.when === w ? null : w });
+  const label = "shrink-0 text-footnote font-medium text-muted-foreground";
   /** `short` drops the words the group label already says ("Payment due" -> "Payment"); the full name stays the accessible name. */
   const dueChips = (short: boolean) => (
     <div role="group" aria-label="What’s due (any of)" className="flex flex-wrap items-center gap-1.5">
@@ -80,36 +122,37 @@ export function OrderFilterBar({
       ))}
     </div>
   );
-  const clear = filtered && (
-    <button type="button" onClick={() => onChange(NO_FILTERS)} className="ml-auto shrink-0 rounded-sm px-1 text-footnote font-medium text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-      Clear filters
-    </button>
-  );
 
   return (
-    <section aria-label="Filters" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-surface px-2.5 py-2 shadow-1">
-      <Tabs value={filters.scope} onValueChange={(v) => onChange({ ...filters, scope: v as OrderFilters["scope"] })}>
-        <TabsList aria-label="Show">
-          <TabsTrigger value="all">All <span className="tabular font-normal text-muted-foreground">{orders.length}</span></TabsTrigger>
-          <TabsTrigger value="needs">Needs me <span className="tabular font-normal text-muted-foreground">{needs}</span></TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <Button variant="outline" size="sm" className="sm:hidden" onClick={() => setSheet(true)}>
-        <SlidersHorizontal aria-hidden />
-        Filter{active ? ` · ${active}` : ""}
-      </Button>
-      <div className="hidden sm:contents">
-        {dueChips(true)}
-        {whereChips(true)}
+    <section aria-label="Filters" className="grid gap-3">
+      <div role="group" aria-label="Show" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Tile icon={Layers} label="All orders" count={orders.length} tone="bg-accent text-accent-foreground" selected={filters.scope === "all" && !filters.when} onClick={() => onChange({ ...filters, scope: "all", when: null })} />
+        <Tile icon={UserCheck} label="Needs me" count={totals.needs} tone="bg-sky/60 text-sky-foreground" selected={filters.scope === "needs"} onClick={() => onChange({ ...filters, scope: filters.scope === "needs" ? "all" : "needs" })} />
+        <Tile icon={AlertTriangle} label="Overdue" count={totals.overdue} tone="bg-danger-soft text-danger" selected={filters.when === "overdue"} onClick={() => toggleWhen("overdue")} />
+        <Tile icon={Clock3} label="Due in 3 days" count={totals.soon} tone="bg-warning-soft text-warning" selected={filters.when === "soon"} onClick={() => toggleWhen("soon")} />
       </div>
-      {clear}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <Button variant="outline" size="sm" className="rounded-full sm:hidden" onClick={() => setSheet(true)}>
+          <SlidersHorizontal aria-hidden />
+          Filter{active ? ` · ${active}` : ""}
+        </Button>
+        <div className="hidden sm:contents">
+          {dueChips(true)}
+          {whereChips(true)}
+        </div>
+        {filtered && (
+          <button type="button" onClick={() => onChange(NO_FILTERS)} className="ml-auto shrink-0 rounded-sm px-1 text-footnote font-medium text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+            Clear filters
+          </button>
+        )}
+      </div>
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent side="bottom" header={<SheetTitle className="text-headline">Filter</SheetTitle>} aria-describedby={undefined}>
           <div className="grid gap-5 [&_[role=group]>span]:w-full">
             {dueChips(false)}
             {whereChips(false)}
             <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => onChange({ ...NO_FILTERS, scope: filters.scope })} disabled={!active}>Clear</Button>
+              <Button variant="outline" className="flex-1" onClick={() => onChange({ ...filters, due: [], where: null })} disabled={!active}>Clear</Button>
               <Button className="flex-1" onClick={() => setSheet(false)}>Show {shown} order{shown === 1 ? "" : "s"}</Button>
             </div>
           </div>
