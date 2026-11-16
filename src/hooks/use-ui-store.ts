@@ -55,7 +55,9 @@ export const useUi = create<UiState>((set, get) => {
     theme: "system",
     sidebarCollapsed: false,
     hydrated: false,
-    hydrate: () => !get().hydrated && set({ ...load(), hydrated: true }),
+    hydrate: () => {
+      if (!get().hydrated) set({ ...load(), hydrated: true });
+    },
     openOrderId: null,
     openOrder: (openOrderId) => set({ openOrderId }),
     search: "",

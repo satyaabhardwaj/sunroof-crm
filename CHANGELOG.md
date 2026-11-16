@@ -4,6 +4,19 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4b: the Design workspace (16 Nov, branch `sunrooof-upgrade`)
+`/design` is rebuilt on the design system (`src/components/design`, shared order pieces in `src/components/orders` for the Design Head workspace to reuse).
+- **Work list:** Needs me / With others / All (decided by the open task, so a V4 waiting on the Design Head is not "yours"), search across every name and ID, Cards, a sortable virtualised Table and a Board by stage; overdue first. Admins and the Design Head can filter by designer.
+- **Order sheet** (side sheet; full screen on phones) opens on the tab of the current step and highlights it: stage, progress (step N of 20), next task and due date, missing-from-Sales count. Tabs: Work, Client, Money, Activity.
+- **Measurement:** a week-by-week slot calendar (the people who cover the site first, "Show everyone", busy and past slots disabled), "Earliest" suggestion, automatic booking, visit progress (booked → confirmed → on the way → reached → submitted → approved), lateness, reschedule log and the third-reschedule flag, visit files, approve or ask for corrections (reason required). PDI booking after client approval.
+- **Design:** Start design, upload a new CAD (DWG or PDF) and client PDF with progress, submit versions (V4+ to the Design Head), email the client, copy the link, WhatsApp desktop and web links, email status, and record the client's answer (reason required for changes). (Audit A-03.)
+- **Money:** the three gates (Production, Rafter dispatch, Console dispatch) with what is due, confirmed and with Accounts; the payments list with rejection reasons; record a payment with a rupee box that stores whole paise. (A-09, A-10, A-16.)
+- **Send to factory:** checklist of what is still needed, then a dialog asking "PDI required" (default No; Yes needs an approved PDI).
+- **Factory and dispatch:** factory progress, QC failures, open factory issues, rafters then consoles with part codes, planned dates and Request dispatch when the payment is met. (A-01, Design side.)
+- **Client:** client details (only changed fields are sent), all six key dates (only changed dates are sent; A-04), project profile, and Add an area. (A-08, Design side.)
+- **Fixes found while testing:** the theme setup returned a value from a React effect (console error); version file links were 26 px tall on touch.
+- **Checked in the browser** as a designer on the QA copy: booked a measurement from the calendar, reviewed the submitted visit, started design, uploaded a `.dwg` with no browser file type, submitted V1, sent it, approved it through the client's own link, recorded ₹3,00,000, set dates (a 409 after Accounts' change refreshed and kept the form), and sent the order to the factory without PDI: stages 2 to 10 from the new screens. Typecheck, lint (0 errors), 40 frontend tests and the build pass.
+
 ### Sunrooof upgrade, Phase 4a: shell, navigation, bell and tasks (16 Nov, branch `sunrooof-upgrade`)
 - New frame for every signed-in page (`src/components/layout/app-shell.tsx`): a glass sidebar on desktop (collapsible to icons, remembered), a top bar with the bell and the account menu, and a bottom tab bar on phones and tablets. It shows only the workspaces this login may open; admins get a workspace switcher on phones. "Skip to content" link; 44 px targets.
 - Bell (`notification-bell.tsx`): Work and Payments tabs, red unseen count that clears on opening, a cross per line and Clear all per column (both shown at once, saved per person), and a click opens that order in its workspace.

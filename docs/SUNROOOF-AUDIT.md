@@ -10,6 +10,8 @@ Baseline: `pytest backend/tests` 140 passed, 25 skipped, 4 failed (`test_identit
 
 **Phase 4a (16 Nov):** A-18 shell part done (one navigation, bell, tasks and profile in the shell, phone tab bar); A-20 `tasks` and `settings` are real pages now.
 
+**Phase 4b (16 Nov):** A-03 done; A-04 UI done; A-09, A-10, A-16 done for Design; A-01 and A-08 done on the Design side (dispatch request, calendar booking, auto-book, contact, profile, areas). Left: A-02 (Accounts value and plan form), the Factory dispatch buttons, the Design Head screens (A-05 Resolve, assignment, skill matrix, allocation), Measurement's phone screens.
+
 Still open for later phases: the UI parts of A-04 and A-05 (show all six dates; a Resolve button), A-07's proxy header (now ignored by the backend), and everything in packages P, DS, L, D, M, AC, F, C.
 
 ## P0

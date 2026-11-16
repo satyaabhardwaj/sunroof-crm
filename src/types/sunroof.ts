@@ -286,12 +286,23 @@ export type Workspace = {
   tasks?: { toMe: TaskRow[]; byMe: TaskRow[]; done: TaskRow[] };
 };
 
-/** GET /api/sunroof/calendar */
-export type CalendarSlot = { date: string; slot: number; start: string; end: string; status: "free" | "busy" | "past" | (string & {}) };
-export type CalendarPerson = { workerId: string; name: string; kind: Worker["kind"]; location?: string; region?: string; preferred?: boolean; days: unknown[] };
+/** GET /api/sunroof/calendar: every visit person's three daily slots; the people who should go come first. */
+export type SlotState = "free" | "busy" | "past";
+export type CalendarPerson = {
+  workerId: string;
+  name: string;
+  kind: Worker["kind"];
+  location: string;
+  region: string;
+  /** In the order's region team (or the nearest Installation Managers). */
+  suggested: boolean;
+  nearby: boolean;
+  available: boolean;
+  days: { date: string; slots: SlotState[] }[];
+};
 export type Calendar = {
   slots: [string, string][];
-  people: Record<string, unknown>[];
+  people: CalendarPerson[];
   suggestion: { workerId: string; date: string; slot: number } | null;
 };
 
