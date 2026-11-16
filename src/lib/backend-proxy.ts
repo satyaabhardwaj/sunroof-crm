@@ -24,12 +24,18 @@ export async function proxy(request: Request, path: string) {
   const write = !["GET", "HEAD", "OPTIONS"].includes(request.method);
   const site = request.headers.get("host");
   const origin = request.headers.get("origin");
+  let originHost = "";
+  try {
+    originHost = origin ? new URL(origin).host : "";
+  } catch {
+    originHost = ""; // a malformed Origin is refused below, not a 500
+  }
   if (
     write &&
     (request.headers.get("sec-fetch-site") === "cross-site" ||
-      !origin ||
+      !originHost ||
       !site ||
-      new URL(origin).host !== site)
+      originHost !== site)
   )
     return Response.json(
       { error: "Same-origin request required." },
@@ -41,9 +47,7 @@ export async function proxy(request: Request, path: string) {
     if (value) headers.set(name, value);
   }
   if (write) headers.set("origin", BACKEND_URL);
-  // Lets the backend build client links on this public address.
-  if (site) headers.set("x-forwarded-host", site);
-  headers.set("x-forwarded-proto", incoming.protocol.replace(":", ""));
+  // No X-Forwarded-Host: client links come from CRM_PUBLIC_URL on the backend, never from request headers.
   const upstream = await fetch(BACKEND_URL + path + incoming.search, {
     method: request.method,
     headers,

@@ -4,6 +4,17 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 3: design system and data layer (16 Nov, branch `sunrooof-upgrade`)
+See `docs/SUNROOOF-DESIGN-SYSTEM.md`; components shown at `/ui-kit`.
+- Colour tokens for light and dark, every pair measured at WCAG AA; system type scale; radius, elevation, z-index and motion tokens; 44 px touch controls; a glass material for floating chrome with solid fallbacks (reduced transparency, forced colours) and no motion under reduced motion.
+- Components in `src/components/ui`: buttons, inputs, select, checkbox, labelled field, rupee input (integer paise), card, badge, stage pill coloured by owner, dialog (bottom sheet on phones), order sheet, menu, popover, tooltip, tabs, table and a virtualised sortable data table, skeleton, empty, error and notice states, toasts.
+- Data layer: complete backend types, a Zod schema for every backend input, one workspace query per department, a mutation helper (revision, 409 refresh that keeps the form, toasts), and one hook file per domain.
+- API client: errors show the backend's reason (403s no longer say "permission to view this department"); uploads have no 15 s timeout and report progress; `.dwg` gets an accepted content type. Proxy: a malformed Origin is refused instead of crashing; no `X-Forwarded-Host`.
+- The 270 KB logo is a static file instead of base64 in the JavaScript bundle; it inverts on dark backgrounds.
+- Legacy field CSS scoped to the old screens so it no longer overrides new components.
+- `error.tsx`, `loading.tsx`, `not-found.tsx` for the dashboard. ESLint (`npm run lint`) and Vitest (`npm test`, 27 tests).
+- Checks: typecheck, lint (0 errors), 27 frontend tests and `npm run build` pass; the old screens look unchanged.
+
 ### Sunrooof upgrade, Phase 2: backend fixes (16 Nov, branch `sunrooof-upgrade`)
 From the audit in `docs/SUNROOOF-AUDIT.md`:
 - Saving some dates no longer clears the others (rafter and console dispatch dates were wiped).

@@ -60,8 +60,7 @@ export function DepartmentApp() {
     generation = useRef(0);
   const dept = ready ? data.department : department(),
     can = data.writable,
-    admin = data.access === "admin",
-    head = dept === "design-head";
+    admin = data.access === "admin";
   async function load(background = false) {
     const g = generation.current;
     try {

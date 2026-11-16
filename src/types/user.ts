@@ -1,6 +1,1 @@
-export type Department =
-  | "design"
-  | "design-head"
-  | "measurement"
-  | "accounts"
-  | "factory";
+export type { Department } from "./sunroof";

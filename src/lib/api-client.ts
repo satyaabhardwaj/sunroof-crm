@@ -1,27 +1,72 @@
-import axios from "axios";
-/** Same-origin calls; the CRM session cookie travels with them through the Next.js proxy. */
-export function createApiClient() {
-  const client = axios.create({ timeout: 15000 });
+import axios, { type AxiosInstance } from "axios";
+
+/**
+ * The only way the browser talks to the CRM: same-origin calls to /api, which the Next.js proxy forwards to
+ * FastAPI with the session cookie. Errors carry the backend's own words ({"error": "..."}).
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+  /** Another team saved first (stale revision). Refresh and keep the form. */
+  get conflict() {
+    return this.status === 409;
+  }
+}
+
+let shared: AxiosInstance | null = null;
+
+export function createApiClient(): AxiosInstance {
+  if (shared) return shared;
+  const client = axios.create({ timeout: 20000, headers: { Accept: "application/json" } });
   client.interceptors.response.use(undefined, (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401)
+    const status = axios.isAxiosError(error) ? (error.response?.status ?? 0) : 0;
+    if (status === 401 && typeof location !== "undefined" && !location.pathname.startsWith("/login"))
       location.assign("/login?expired=1");
-    return Promise.reject(new Error(apiError(error)));
+    return Promise.reject(new ApiError(apiError(error), status));
   });
+  shared = client;
   return client;
 }
-export function apiError(error: unknown) {
+
+export function apiError(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
   if (axios.isAxiosError(error)) {
-    if (error.response?.status === 401)
-      return "Your backend session is unavailable. Please sign in again or contact your administrator.";
-    if (error.response?.status === 403)
-      return "You do not have permission to view this department.";
-    const data = error.response?.data;
+    const status = error.response?.status;
+    const data = error.response?.data as { error?: unknown; detail?: unknown } | undefined;
     const reason = data?.error ?? data?.detail;
-    return typeof reason === "string"
-      ? reason
-      : "Could not reach the CRM. Please try again.";
+    if (typeof reason === "string" && reason) return reason;
+    if (status === 401) return "Your session has ended. Please sign in again.";
+    if (status === 403) return "This action belongs to another team.";
+    if (status === 409) return "Another team updated this order. Refresh and review before retrying; your form is retained.";
+    if (status === 413) return "That file is too large.";
+    if (status === 503) return "The CRM backend is not running. Try again in a moment.";
+    if (error.code === "ECONNABORTED") return "The CRM took too long to answer. Check your connection and try again.";
+    if (!error.response) return "No connection. Check your network and try again.";
+    return "Something went wrong. Please try again.";
   }
-  return error instanceof Error
-    ? error.message
-    : "Could not load the workspace.";
+  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+}
+
+/**
+ * Upload one file. No timeout (phones on site can be slow; files are up to 20 MB) and progress from 0 to 1.
+ */
+export async function uploadFile<T>(
+  path: string,
+  file: Blob,
+  contentType: string,
+  params: Record<string, string | number>,
+  onProgress?: (fraction: number) => void,
+): Promise<T> {
+  const response = await createApiClient().put<T>(path, file, {
+    params,
+    timeout: 0,
+    headers: { "Content-Type": contentType },
+    onUploadProgress: (e) => onProgress?.(e.total ? e.loaded / e.total : 0),
+  });
+  return response.data;
 }

@@ -1063,20 +1063,21 @@ button.row.on,
   color: #d2d2d7;
 }
 
-/* ---------- Fields: one height, label above ---------- */
-input:not([type]),
-input[type="text"],
-input[type="date"],
-input[type="datetime-local"],
-input[type="time"],
-input[type="month"],
-input[type="search"],
-input[type="tel"],
-input[type="number"],
-input[type="email"],
-input[type="password"],
-select,
-textarea {
+/* ---------- Fields: one height, label above ----------
+   Scoped to the legacy screens so they do not style the new design-system controls. */
+#workflow-root input:not([type]),
+#workflow-root input[type="text"],
+#workflow-root input[type="date"],
+#workflow-root input[type="datetime-local"],
+#workflow-root input[type="time"],
+#workflow-root input[type="month"],
+#workflow-root input[type="search"],
+#workflow-root input[type="tel"],
+#workflow-root input[type="number"],
+#workflow-root input[type="email"],
+#workflow-root input[type="password"],
+#workflow-root select,
+#workflow-root textarea {
   width: 100%;
   min-width: 0;
   min-height: var(--tap);
@@ -1086,10 +1087,10 @@ textarea {
   background-color: var(--color-surface);
   font-size: var(--text-13);
 }
-textarea {
+#workflow-root textarea {
   padding: var(--space-2) 10px;
 }
-select {
+#workflow-root select {
   padding-right: 28px;
   -webkit-appearance: none;
   appearance: none;
@@ -1097,19 +1098,19 @@ select {
   background-repeat: no-repeat;
   background-position: right 10px center;
 }
-input[type="checkbox"],
-input[type="radio"] {
+#workflow-root input[type="checkbox"],
+#workflow-root input[type="radio"] {
   width: 18px;
   height: 18px;
   margin: 0;
   accent-color: var(--color-accent);
 }
-label:has(> input[type="checkbox"]),
-label:has(> input[type="radio"]) {
+#workflow-root label:has(> input[type="checkbox"]),
+#workflow-root label:has(> input[type="radio"]) {
   min-height: var(--tap);
   cursor: pointer;
 }
-input[type="file"] {
+#workflow-root input[type="file"] {
   min-height: var(--tap);
   max-width: 100%;
   padding: var(--space-2) 0;

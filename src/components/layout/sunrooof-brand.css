@@ -31,3 +31,15 @@ html[data-crm-view="phone"] .app-header .sunrooof-brand {
 .sunroof-auth-logo {
   mix-blend-mode: multiply;
 }
+
+/* Dark backgrounds: multiply would hide the dark wordmark, so invert it instead. */
+:root[data-theme="dark"] .sunrooof-brand {
+  mix-blend-mode: normal;
+  filter: invert(1) hue-rotate(180deg) brightness(1.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .sunrooof-brand {
+    mix-blend-mode: normal;
+    filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  }
+}

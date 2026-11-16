@@ -12,6 +12,12 @@
 
 Facts already confirmed in the code: the Magppie rules in `CLAUDE.md` (GST on the bank part, the 50/80/80+PDI/100 Accounts gates, the 30/21-day timeline) do not exist in Sunrooof, which uses cumulative plan gates for production, rafter and console dispatch. Keep both as they are. The current UI (`src/components/deals/workflow/`) uses hand-written CSS, hash tabs and a manual 4-second poll, not the standard stack; the generic pages (contacts, companies, deals, activities, reports, settings, tasks) are placeholders. Many backend actions have no screen (calendar booking, skill matrix, allocation, presence, areas, dispatch, send to client).
 
+## Progress
+
+- Phase 1 (audit): done, `docs/SUNROOOF-AUDIT.md`.
+- Phase 2 (backend): done; 152 passed, 25 skipped, 0 failed.
+- Phase 3 (design system and data layer): done, `docs/SUNROOOF-DESIGN-SYSTEM.md`, `/ui-kit`. Phase 4 prompts should also say: read docs/SUNROOOF-DESIGN-SYSTEM.md.
+
 ## Cheaper plan: one phase per session
 
 Run each phase in its own session, at most 2 agents at a time, and commit at the end of each. Paste the prompt as written.
