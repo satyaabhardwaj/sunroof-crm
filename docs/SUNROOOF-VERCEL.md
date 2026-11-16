@@ -134,28 +134,28 @@ It should print `{"status":"ok","backend":"fastapi"}`.
 
 ## 7. Create the logins and link each to its department
 
-One per person. It asks for the password at a hidden prompt (16+ characters). Admins use `--role admin` and must set up an authenticator app at first sign-in.
+One per person. These commands connect through `DATABASE_URL`, so the target is the **pooler** host from that line (for the current project `aws-0-ap-southeast-2.pooler.supabase.com/postgres`), not the direct `db.…` host. It asks for the password at a hidden prompt (16+ characters). Admins use `--role admin` and must set up an authenticator app at first sign-in.
 
 ```bash
-.venv/bin/python -m backend.provision_user --email you@company.com --role admin --confirm-target "HOST/DATABASE"
+.venv/bin/python -m backend.provision_user --email you@company.com --role admin --confirm-target "POOLER-HOST/postgres"
 ```
 
 ```bash
-.venv/bin/python -m backend.provision_user --email accounts@company.com --role assigned --confirm-target "HOST/DATABASE"
+.venv/bin/python -m backend.provision_user --email accounts@company.com --role assigned --confirm-target "POOLER-HOST/postgres"
 ```
 
 Sign in at the `sunrooof-web` address as the admin, set up the authenticator, then as Design Head add the designers and visit people (Design Head → Team, or Rules → Read staff from Zoho). Then link each login (designers and visit people need their staff id):
 
 ```bash
-.venv/bin/python -m backend.sunroof_member --list --confirm-target "HOST/DATABASE"
+.venv/bin/python -m backend.sunroof_member --list --confirm-target "POOLER-HOST/postgres"
 ```
 
 ```bash
-.venv/bin/python -m backend.sunroof_member --email designer@company.com --department design --staff-id STAFF-ID --confirm-target "HOST/DATABASE"
+.venv/bin/python -m backend.sunroof_member --email designer@company.com --department design --staff-id STAFF-ID --confirm-target "POOLER-HOST/postgres"
 ```
 
 ```bash
-.venv/bin/python -m backend.sunroof_member --email accounts@company.com --department accounts --confirm-target "HOST/DATABASE"
+.venv/bin/python -m backend.sunroof_member --email accounts@company.com --department accounts --confirm-target "POOLER-HOST/postgres"
 ```
 
 Departments: `design`, `design-head`, `measurement`, `accounts`, `factory`.
