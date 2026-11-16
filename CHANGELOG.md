@@ -4,6 +4,16 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4d: the Accounts workspace (16 Nov, branch `sunrooof-upgrade`)
+`/accounts` is rebuilt (`src/components/accounts`).
+- **Summary:** payments to verify (count and amount), orders with no value or plan, money still due before the factory (production gates) and before dispatch (orders at the factory).
+- **To verify:** every payment Design sent, oldest first, with amount, gate, reference, mode, where it was received, dates, and a warning when the order has no value or plan yet. **Verify** opens the details with "still due at this gate", Confirm received, or Reject with a reason (Not received, Information incomplete, Reference does not match, or Other typed) and an optional Accounts note.
+- **Orders:** sortable, virtualised table with plan, value, confirmed (including Sales' booking money), with Accounts, and the amount still due at each gate (production, rafters, consoles).
+- **Decided:** the last 100 confirmations and rejections with reasons and notes.
+- **Order money sheet:** a form for the order value, the payment plan (with each plan's shares shown) and the money Sales collected before Design; only changed fields are sent (audit A-02). Below it the three gates and the payments, each waiting one with a Verify button. Accounts never records payments; the designer's form is hidden here.
+- The designer now also sees Accounts' note on a payment.
+- Checked in the browser as Accounts: rejected a payment (refused without a reason, then saved with reason and note), confirmed ₹1,50,000 (the production gate moved from ₹3,00,000 to ₹1,50,000 due, matching SM 80% of ₹10 lakh minus ₹5 lakh from Sales and ₹1.5 lakh confirmed), and changed the Sales amount so the gate was met and the order moved to Approved. Phone width: no overflow, nothing under 44 px. Typecheck, lint (0 errors), 43 frontend tests and the build pass.
+
 ### Sunrooof upgrade, Phase 4c: the Measurement workspace, phone first (16 Nov, branch `sunrooof-upgrade`)
 `/measurement` is rebuilt (`src/components/measurement`).
 - **Visits list:** Today (including visits whose date has passed), Coming up and Done; opens on the first list that has visits. A banner lists visits an installation manager still has to confirm; another lists corrections asked by designers. Each card: day and slot, client, address (city not repeated), status, moves count, and one big next step (Confirm or decline, I'm on the way, Reached site, Add results / Fix and resubmit) plus Call and Maps buttons. Punch in for today. Admins can filter by visit person.

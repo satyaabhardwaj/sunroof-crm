@@ -1,4 +1,5 @@
 "use client";
+import type * as React from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
@@ -19,8 +20,8 @@ import { todayIST } from "@/lib/dates";
 import type { Gate, Milestone, Order, Workspace } from "@/types/sunroof";
 import { Section } from "./parts";
 
-const GATES: Milestone[] = ["production", "rafter", "dispatch"];
-const GATE_HINT: Record<Milestone, string> = {
+export const GATES: Milestone[] = ["production", "rafter", "dispatch"];
+export const GATE_HINT: Record<Milestone, string> = {
   production: "Needed before sending to the factory",
   rafter: "Needed before rafters are dispatched",
   dispatch: "Needed before consoles are dispatched (100%)",
@@ -30,7 +31,20 @@ const GATE_HINT: Record<Milestone, string> = {
  * Money on this order. Gates are cumulative: what must be confirmed by each gate, minus everything confirmed so far
  * (including what Sales collected before Design). Only confirmed money counts; the designer records, Accounts confirms.
  */
-export function PaymentsPanel({ order: o, ws, highlight }: { order: Order; ws: Workspace; highlight?: boolean }) {
+export function PaymentsPanel({
+  order: o,
+  ws,
+  highlight,
+  canRecord = true,
+  renderReceiptAction,
+}: {
+  order: Order;
+  ws: Workspace;
+  highlight?: boolean;
+  /** Only Design records payments; Accounts reviews them. */
+  canRecord?: boolean;
+  renderReceiptAction?: (r: NonNullable<Order["receipts"]>[number]) => React.ReactNode;
+}) {
   const c = o.cashFlow;
   const [adding, setAdding] = useState(false);
   const plan = o.plan ? `${o.plan} plan` : "No plan yet";
@@ -60,11 +74,13 @@ export function PaymentsPanel({ order: o, ws, highlight }: { order: Order; ws: W
                 {r.status === "confirmed" ? "Confirmed" : r.status === "rejected" ? "Rejected" : "With Accounts"}
               </Badge>
               {r.status === "rejected" && r.reason && <p className="basis-full text-footnote text-danger">Accounts: {r.reason}</p>}
+              {r.notes && <p className="basis-full text-footnote text-muted-foreground">Note: {r.notes}</p>}
+              {renderReceiptAction?.(r)}
             </li>
           ))}
         </ul>
       )}
-      {ws.writable && (adding ? <ReceiptForm order={o} onDone={() => setAdding(false)} /> : (
+      {ws.writable && canRecord && (adding ? <ReceiptForm order={o} onDone={() => setAdding(false)} /> : (
         <Button variant="outline" className="justify-self-start" onClick={() => setAdding(true)}>
           <Plus aria-hidden /> Record a payment
         </Button>
@@ -73,7 +89,7 @@ export function PaymentsPanel({ order: o, ws, highlight }: { order: Order; ws: W
   );
 }
 
-function GateCard({ name, hint, gate }: { name: string; hint: string; gate?: Gate }) {
+export function GateCard({ name, hint, gate }: { name: string; hint: string; gate?: Gate }) {
   const paid = gate?.balance === 0;
   return (
     <div className="grid gap-1 rounded border border-border p-3">

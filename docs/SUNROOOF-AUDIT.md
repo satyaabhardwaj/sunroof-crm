@@ -14,6 +14,8 @@ Baseline: `pytest backend/tests` 140 passed, 25 skipped, 4 failed (`test_identit
 
 **Phase 4c (16 Nov):** Measurement's phone screens done (visits, confirm/decline, move with who and why, on the way, reached, camera uploads, submit). Open business input unchanged: measurement and PDI checklist templates.
 
+**Phase 4d (16 Nov):** A-02 done (Accounts value, plan and before-Design form); A-09/A-10 done for Accounts.
+
 Still open for later phases: the UI parts of A-04 and A-05 (show all six dates; a Resolve button), A-07's proxy header (now ignored by the backend), and everything in packages P, DS, L, D, M, AC, F, C.
 
 ## P0
