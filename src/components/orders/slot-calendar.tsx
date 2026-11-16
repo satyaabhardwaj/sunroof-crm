@@ -25,16 +25,27 @@ function addDays(day: string, n: number) {
  * The people who should go (region team or nearest installation managers) come first; others are behind "Show everyone".
  * Keyboard: each free slot is a button; the chosen one is announced.
  */
-export function SlotCalendar({ orderId, value, onChange }: { orderId: string; value: SlotChoice | null; onChange: (c: SlotChoice) => void }) {
+export function SlotCalendar({
+  orderId,
+  value,
+  onChange,
+  onlyWorker,
+}: {
+  orderId: string;
+  value: SlotChoice | null;
+  onChange: (c: SlotChoice) => void;
+  /** Show one person's slots only (a visit person moving their own visit). */
+  onlyWorker?: string;
+}) {
   const [start, setStart] = useState(todayIST());
   const [everyone, setEveryone] = useState(false);
   const cal = useCalendar(orderId, start, DAYS);
   if (cal.isPending) return <Skeleton className="h-48 w-full" />;
   if (cal.isError) return <ErrorState message={cal.error.message} onRetry={() => void cal.refetch()} />;
   const slots = cal.data.slots;
-  const people = cal.data.people.filter((p) => everyone || p.suggested);
-  const shown = people.length ? people : cal.data.people;
-  const suggestion = cal.data.suggestion;
+  const people = onlyWorker ? cal.data.people.filter((p) => p.workerId === onlyWorker) : cal.data.people.filter((p) => everyone || p.suggested);
+  const shown = people.length || onlyWorker ? people : cal.data.people;
+  const suggestion = onlyWorker ? null : cal.data.suggestion;
   const name = (id: string) => cal.data.people.find((p) => p.workerId === id)?.name ?? "";
 
   return (
@@ -63,7 +74,7 @@ export function SlotCalendar({ orderId, value, onChange }: { orderId: string; va
           <PersonRow key={p.workerId} person={p} value={value} onChange={onChange} />
         ))}
       </div>
-      {cal.data.people.some((p) => !p.suggested) && people.length > 0 && (
+      {!onlyWorker && cal.data.people.some((p) => !p.suggested) && people.length > 0 && (
         <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setEveryone(!everyone)}>
           {everyone ? "Show only the people who cover this site" : `Show everyone (${cal.data.people.length})`}
         </Button>

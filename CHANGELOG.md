@@ -4,6 +4,15 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4c: the Measurement workspace, phone first (16 Nov, branch `sunrooof-upgrade`)
+`/measurement` is rebuilt (`src/components/measurement`).
+- **Visits list:** Today (including visits whose date has passed), Coming up and Done; opens on the first list that has visits. A banner lists visits an installation manager still has to confirm; another lists corrections asked by designers. Each card: day and slot, client, address (city not repeated), status, moves count, and one big next step (Confirm or decline, I'm on the way, Reached site, Add results / Fix and resubmit) plus Call and Maps buttons. Punch in for today. Admins can filter by visit person.
+- **Visit sheet:** progress steps, the designer's correction note, the three-moves flag, Confirm / Move it / Decline (installation managers), I'm on the way, Reached site (sends the location only if the phone allows it within six seconds; never blocks), site and client facts with Call client, Call contact person and Open in Maps, the move history.
+- **Move a visit:** the person's own free slots only, plus who they spoke to and why (both required); warns that the third move alerts the designer.
+- **Results:** upload measurement drawings and site photos (the camera opens on phones) with progress, write what was checked one item per line (the checklist templates are still to come from Manish), then Send to the designer; refuses to send without a drawing, a photo and at least one line.
+- No money anywhere: checked that the Measurement workspace response has no amounts and no designer revenue.
+- Checked on a 375 px phone as the installation manager: confirm banner, move (third move flagged and logged), on the way, reached, uploads, checklist, submit; no control under 44 px, no sideways scroll. Typecheck, lint (0 errors), 43 frontend tests and the build pass.
+
 ### Sunrooof upgrade, Phase 4b: the Design workspace (16 Nov, branch `sunrooof-upgrade`)
 `/design` is rebuilt on the design system (`src/components/design`, shared order pieces in `src/components/orders` for the Design Head workspace to reuse).
 - **Work list:** Needs me / With others / All (decided by the open task, so a V4 waiting on the Design Head is not "yours"), search across every name and ID, Cards, a sortable virtualised Table and a Board by stage; overdue first. Admins and the Design Head can filter by designer.
