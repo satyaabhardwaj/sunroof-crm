@@ -2,8 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "fastapi",
   "regions": ["syd1"],
-  "functions": {
-    "backend/server.py": { "maxDuration": 60 }
-  },
   "git": { "deploymentEnabled": false }
 }

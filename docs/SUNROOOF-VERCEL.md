@@ -112,10 +112,10 @@ In the browser, open **Vercel → sunrooof-api → Settings → Environment Vari
 |---|---|
 | `CRM_BACKEND_URL` | the sunrooof-api address, e.g. `https://sunrooof-api.vercel.app` |
 
-Deploy the backend, then the screens:
+Deploy the backend, then the screens. The backend script copies only the backend code into `.vercel-api-build/` (no `.env` files, no Next.js) and deploys that, so Vercel builds it as FastAPI:
 
 ```bash
-vercel deploy --prod --project sunrooof-api --local-config vercel.api.json
+sh scripts/deploy_api.sh
 ```
 
 ```bash
@@ -169,7 +169,7 @@ Sign in as each person once on a phone and a laptop. Upload a photo as a visit p
 After any code change:
 
 ```bash
-vercel deploy --prod --project sunrooof-api --local-config vercel.api.json
+sh scripts/deploy_api.sh
 ```
 
 ```bash

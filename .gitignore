@@ -53,3 +53,6 @@ backend/web/assets/
 .next/
 out/
 *.tsbuildinfo
+
+# Clean copy of the backend made by scripts/deploy_api.sh
+.vercel-api-build/
