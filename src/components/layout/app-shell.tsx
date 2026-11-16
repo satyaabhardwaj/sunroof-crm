@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftRight, Check, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { SunrooofBrand } from "./SunrooofBrand";
 import { NotificationBell } from "./notification-bell";
 import { ProfileMenu } from "./profile-menu";
-import { ThemeSync, } from "./theme";
-import { DEPARTMENT_NAV, SETTINGS_NAV, TASKS_NAV, isLegacyRoute, type NavItem } from "./nav";
+import { ThemeSync } from "./theme";
+import { DEPARTMENT_NAV, SETTINGS_NAV, TASKS_NAV, type NavItem } from "./nav";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -40,6 +41,16 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   const active = (href: string) => path === href || path.startsWith(href + "/");
   const current = workspaces.find((w) => active(w.href));
   const many = workspaces.length > 1;
+  const router = useRouter();
+
+  // A department login only ever sees its own workspace: /design typed by Accounts goes to /accounts.
+  // (The server already scopes the data; this keeps the screen and the data in step.) Admins and readers may open any.
+  const section = path.split("/")[1] as Department;
+  useEffect(() => {
+    const access = data?.access as Department | undefined;
+    if (access && DEPARTMENTS.includes(access) && (path === "/" || (DEPARTMENTS.includes(section) && section !== access)))
+      router.replace(DEPARTMENT_NAV[access].href);
+  }, [data?.access, path, section, router]);
 
   const taskBadge = tasksDue > 0 && (
     <span
@@ -100,7 +111,7 @@ export function AppShell({ email, role, children }: { email: string; role: strin
 
   return (
     <>
-      <ThemeSync forceLight={isLegacyRoute(path)} />
+      <ThemeSync />
       <a
         href="#main"
         className="sr-only z-toast rounded-sm bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"

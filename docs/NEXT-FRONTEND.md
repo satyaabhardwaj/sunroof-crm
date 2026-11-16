@@ -1,6 +1,17 @@
 # Sunrooof frontend
 
-Next.js 15 App Router and TypeScript at the repository root (`src/`). Five department routes: `/design`, `/design-head`, `/measurement`, `/accounts`, `/factory`. The FastAPI backend keeps all business rules and permissions.
+Next.js 15 App Router and TypeScript at the repository root (`src/`). The FastAPI backend keeps all business rules and permissions.
+
+## Structure (16 November 2026 upgrade)
+
+- Routes: `/design`, `/design-head`, `/measurement`, `/accounts`, `/factory` (each login is sent to its own; admins and readers can open all), `/tasks`, `/settings`, `/ui-kit` (component showcase), plus the proxied sign-in pages and `/client/*`.
+- `src/app/(dashboard)/layout.tsx` checks the session on the server and renders `AppShell` (sidebar, top bar, bell, account menu, phone tab bar).
+- `src/components/ui` design system; `layout` shell; `kanban` drag-and-drop board; `orders` shared order sheet (Design and Design Head); `design`, `design-head`, `measurement`, `accounts`, `factory`, `tasks` feature folders.
+- `src/hooks`: one TanStack Query workspace query per department and one hook file per domain (`use-staff`, `use-visits`, `use-drawings`, `use-payments`, `use-factory`, `use-order-details`, `use-tasks`, `use-notifications`, `use-uploads`, `use-orders`); `use-ui-store` (Zustand).
+- `src/lib`: `api-client.ts` (only HTTP client), `backend-proxy.ts`, `schemas/sunroof.ts` (Zod), `money.ts`, `dates.ts`, `stages.ts`. `src/types/sunroof.ts` matches the backend.
+- Rules for new screens: [SUNROOOF-DESIGN-SYSTEM](SUNROOOF-DESIGN-SYSTEM.md). Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` (never while `npm run dev` runs in the same folder).
+
+The earlier single-component workflow screens (`src/components/deals/workflow`) and the generic CRM pages (contacts, companies, deals, activities, reports, settings sub-pages) were removed in the cleanup; their history is in git.
 
 ## Sign-in: the CRM's own login (14 November 2026)
 

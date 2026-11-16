@@ -24,8 +24,6 @@ export default {
         info: { DEFAULT: token("info"), soft: token("info-soft") },
         peach: { DEFAULT: token("peach"), foreground: token("peach-foreground") },
         sky: { DEFAULT: token("sky"), foreground: token("sky-foreground") },
-        // Kept for the legacy screens until Phase 4.
-        canvas: "#f6f5fa",
       },
       borderRadius: {
         sm: "var(--radius-sm)",

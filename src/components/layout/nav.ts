@@ -12,7 +12,3 @@ export const DEPARTMENT_NAV: Record<Department, NavItem> = {
 };
 export const TASKS_NAV: NavItem = { href: "/tasks", label: "Tasks", icon: ListChecks };
 export const SETTINGS_NAV: NavItem = { href: "/settings", label: "Settings", icon: Settings };
-
-/** Routes still drawn by the legacy screens (light only until each is rebuilt). */
-export const LEGACY_ROUTES: string[] = [];
-export const isLegacyRoute = (path: string) => LEGACY_ROUTES.some((r) => path === r || path.startsWith(r + "/"));

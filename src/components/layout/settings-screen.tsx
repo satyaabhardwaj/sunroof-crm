@@ -21,7 +21,7 @@ export function SettingsScreen() {
       <Card>
         <CardHeader>
           <CardTitle>Appearance</CardTitle>
-          <CardDescription>Dark mode applies to rebuilt screens; department workspaces switch over as they are redone.</CardDescription>
+          <CardDescription>Match device follows your phone or computer setting.</CardDescription>
         </CardHeader>
         <CardContent>
           <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-2">

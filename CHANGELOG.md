@@ -4,6 +4,12 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4g: cleanup (16 Nov, branch `sunrooof-upgrade`)
+- Removed the old workflow screens (`src/components/deals`, 4,000+ lines and six stylesheets of about 80 KB), the generic CRM pages that were never part of Sunrooof (contacts, companies, deals, activities, reports, settings/organization, pipelines, members, custom fields), and the hooks and types only they used. The app's CSS is now about 7 KB.
+- A department login is sent to its own workspace (an Accounts login opening `/design` goes to `/accounts`; `/` goes to your workspace). Admins and readers can still open every workspace. Before, the new screens would have shown one department's layout with another department's data.
+- Dark mode now applies everywhere (no light-only screens remain). Lint has no warnings left.
+- `docs/NEXT-FRONTEND.md` describes the new structure.
+
 ### Sunrooof upgrade, Phase 4f: the Design Head workspace (16 Nov, branch `sunrooof-upgrade`)
 `/design-head` is rebuilt (`src/components/design-head`); no department route uses the legacy screens any more.
 - **To do:** orders to assign (Assign automatically, Assign all automatically, or See ranking: best match first, the skills the order needs, each designer's lowest needed skill, this month's revenue against target with a bar, open orders, punched in; assign anyone by hand), V4+ drawings to approve (client PDF and CAD, last feedback, Approve for the client or Return with a required reason), and open factory issues (Resolve with a required note).

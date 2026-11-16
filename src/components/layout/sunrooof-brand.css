@@ -24,9 +24,6 @@
     width: 148px;
   }
 }
-html[data-crm-view="phone"] .app-header .sunrooof-brand {
-  width: 148px;
-}
 
 .sunroof-auth-logo {
   mix-blend-mode: multiply;
