@@ -78,7 +78,7 @@ export function AppShell({ email, role, children }: { email: string; role: strin
         aria-current={on ? "page" : undefined}
         className={cn(
           "flex min-h-10 items-center gap-3 rounded-sm px-3 text-callout transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
-          on ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+          on ? "bg-primary font-medium text-primary-foreground shadow-1" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
           collapsed && "justify-center px-0",
         )}
       >

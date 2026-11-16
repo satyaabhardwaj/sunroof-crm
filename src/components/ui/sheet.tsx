@@ -4,7 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Side sheet for an order's details (desktop: from the right; phone: full screen). Glass chrome, solid content. */
+/** Side sheet for an order's details (desktop: from the right; phone: full screen); side="bottom" for short phone sheets such as filters. Glass chrome, solid content. */
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetClose = DialogPrimitive.Close;
@@ -13,15 +13,17 @@ export const SheetDescription = DialogPrimitive.Description;
 
 export const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { header?: React.ReactNode; width?: string }
->(({ className, children, header, width = "sm:max-w-2xl", ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { header?: React.ReactNode; width?: string; side?: "right" | "bottom" }
+>(({ className, children, header, width = "sm:max-w-2xl", side = "right", ...props }, ref) => (
   <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay className="fixed inset-0 z-overlay bg-foreground/25 data-[state=open]:animate-fade-in dark:bg-black/55" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-y-0 right-0 z-modal flex w-full flex-col bg-background shadow-3 focus:outline-none data-[state=open]:animate-sheet-in sm:border-l sm:border-border",
-        width,
+        "fixed z-modal flex w-full flex-col bg-background shadow-3 focus:outline-none",
+        side === "bottom"
+          ? "inset-x-0 bottom-0 max-h-[85dvh] overflow-hidden rounded-t-xl data-[state=open]:animate-sheet-up"
+          : cn("inset-y-0 right-0 data-[state=open]:animate-sheet-in sm:border-l sm:border-border", width),
         className,
       )}
       {...props}

@@ -3,7 +3,7 @@ import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cn } from "@/lib/utils";
 
-/** Segmented tabs. Arrow keys move between tabs. */
+/** Segmented control (also used as tabs). Arrow keys move between segments. */
 export const Tabs = TabsPrimitive.Root;
 
 export const TabsList = React.forwardRef<
@@ -12,7 +12,7 @@ export const TabsList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn("inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-md bg-surface-2 p-1", className)}
+    className={cn("inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[10px] bg-surface-2 p-0.5", className)}
     {...props}
   />
 ));
@@ -25,7 +25,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-3 text-callout font-medium text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:bg-surface data-[state=active]:text-foreground data-[state=active]:shadow-1 [@media(pointer:coarse)]:h-tap [&_svg]:size-4",
+      "inline-flex h-8 min-w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 text-callout font-medium text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-1 [@media(pointer:coarse)]:h-tap [&_svg]:size-4",
       className,
     )}
     {...props}

@@ -1,16 +1,26 @@
 "use client";
 import { create } from "zustand";
 
-export type ViewId = "cards" | "table" | "kanban" | "calendar" | "agenda" | "status";
+export type ViewId = "cards" | "table" | "kanban" | "calendar" | "agenda" | "status" | "timeline";
+/** The order filter bar: scope, "What's due" (any of) and "Where it is" (one). Keys are defined in lib/order-due. */
+export type OrderFilters = { scope: "all" | "needs"; due: string[]; where: string | null };
+export const NO_FILTERS: OrderFilters = { scope: "all", due: [], where: null };
 export type Theme = "system" | "light" | "dark";
 
 /**
  * Per-person preferences, kept in this browser under the signed-in email (two people sharing a computer keep their own).
  * `pinned`: the view each screen opens in. Trying another view does not change it; only Pin does.
  */
-type Saved = { pinned: Record<string, ViewId>; theme: Theme; sidebarCollapsed: boolean };
+type Saved = {
+  pinned: Record<string, ViewId>;
+  theme: Theme;
+  sidebarCollapsed: boolean;
+  /** The view last chosen on screens that remember it (Design), and the last filters per screen. */
+  lastViews: Record<string, ViewId>;
+  filters: Record<string, OrderFilters>;
+};
 const keyFor = (user: string) => "sunrooof.ui." + (user || "anonymous").toLowerCase();
-const fallback: Saved = { pinned: {}, theme: "system", sidebarCollapsed: false };
+const fallback: Saved = { pinned: {}, theme: "system", sidebarCollapsed: false, lastViews: {}, filters: {} };
 
 function load(user: string): Saved {
   try {
@@ -54,7 +64,9 @@ type UiState = Saved & {
   editing: number;
   beginEdit: () => void;
   endEdit: () => void;
-  setView: (screen: string, view: ViewId) => void;
+  /** `remember` also saves the choice for this person, so the screen opens in it next time. */
+  setView: (screen: string, view: ViewId, remember?: boolean) => void;
+  setFilters: (screen: string, filters: OrderFilters) => void;
   /** Open this screen in this view every time (or unpin when it is already pinned). */
   togglePin: (screen: string, view: ViewId) => void;
   setTheme: (theme: Theme) => void;
@@ -63,8 +75,8 @@ type UiState = Saved & {
 
 export const useUi = create<UiState>((set, get) => {
   const persist = () => {
-    const { user, pinned, theme, sidebarCollapsed } = get();
-    save(user, { pinned, theme, sidebarCollapsed });
+    const { user, pinned, theme, sidebarCollapsed, lastViews, filters } = get();
+    save(user, { pinned, theme, sidebarCollapsed, lastViews, filters });
   };
   return {
     ...fallback,
@@ -74,7 +86,7 @@ export const useUi = create<UiState>((set, get) => {
     setUser: (user) => {
       if (get().hydrated && get().user === user) return;
       const saved = load(user);
-      set({ ...saved, user, hydrated: true, views: { ...saved.pinned } });
+      set({ ...saved, user, hydrated: true, views: { ...saved.pinned, ...saved.lastViews } });
     },
     hydrate: () => {
       if (!get().hydrated) get().setUser(get().user);
@@ -90,7 +102,11 @@ export const useUi = create<UiState>((set, get) => {
     editing: 0,
     beginEdit: () => set((s) => ({ editing: s.editing + 1 })),
     endEdit: () => set((s) => ({ editing: Math.max(0, s.editing - 1) })),
-    setView: (screen, view) => set((s) => ({ views: { ...s.views, [screen]: view } })),
+    setView: (screen, view, remember) => {
+      set((s) => ({ views: { ...s.views, [screen]: view }, lastViews: remember ? { ...s.lastViews, [screen]: view } : s.lastViews }));
+      if (remember) persist();
+    },
+    setFilters: (screen, filters) => (set((s) => ({ filters: { ...s.filters, [screen]: filters } })), persist()),
     togglePin: (screen, view) => {
       set((s) => {
         const pinned = { ...s.pinned };
