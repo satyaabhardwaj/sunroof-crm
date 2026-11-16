@@ -109,7 +109,7 @@ class Forgot(BaseModel):
 class Reset(BaseModel):
     model_config = ConfigDict(extra='forbid')
     token: str = Field(min_length=43, max_length=43, pattern=r'^[A-Za-z0-9_-]+$')
-    password: str = Field(min_length=16, max_length=1024)
+    password: str = Field(min_length=6, max_length=1024)
 
 
 def register_recovery(app, engine, settings, sender=None):

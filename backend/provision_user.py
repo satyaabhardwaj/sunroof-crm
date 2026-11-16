@@ -17,8 +17,8 @@ def provision(engine, email, password, role, realm="", recovery_verified=False):
         raise ValueError('Invalid role.')
     if len(email) > 320 or email.count('@') != 1 or any(c.isspace() for c in email) or not all(email.split('@')):
         raise ValueError('Enter a valid email.')
-    if len(password) < 16 or len(password) > 1024:
-        raise ValueError('Use a unique password of 16 to 1024 characters.')
+    if len(password) < 6 or len(password) > 1024:
+        raise ValueError('Use a password of 6 to 1024 characters.')
     if realm:
         uuid.UUID(realm)
     uid = str(uuid.uuid4())

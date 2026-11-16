@@ -45,7 +45,7 @@ class Manage(Password):
 
 class NewPassword(Password):
     # Same length rule as provisioning and reset; the code is required once a factor is enabled.
-    new_password: str = Field(min_length=16, max_length=1024)
+    new_password: str = Field(min_length=6, max_length=1024)
     code: str = Field(default='', max_length=50)
 
 

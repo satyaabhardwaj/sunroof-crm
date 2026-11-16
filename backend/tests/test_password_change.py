@@ -60,7 +60,7 @@ def test_used_code_cannot_be_replayed(setup):
 def test_rules_for_the_new_password(setup):
     create, engine, clock = setup
     client, uid, email, codes = signed_in_with_factor(create, clock)
-    assert client.post('/api/auth/password', json={'password': PASSWORD, 'new_password': 'too-short', 'code': codes[0]}).status_code == 422
+    assert client.post('/api/auth/password', json={'password': PASSWORD, 'new_password': 'short', 'code': codes[0]}).status_code == 422
     assert client.post('/api/auth/password', json={'password': PASSWORD, 'new_password': PASSWORD, 'code': codes[0]}).status_code == 400
     assert client.post('/api/auth/password', json={'password': PASSWORD, 'new_password': NEW, 'code': codes[0], 'role': 'admin'}).status_code == 422
 
