@@ -10,6 +10,7 @@ import { ThemeSync } from "./theme";
 import { DEPARTMENT_NAV, SETTINGS_NAV, TASKS_NAV, type NavItem } from "./nav";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { SkeletonList } from "@/components/ui/skeleton";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -29,6 +30,9 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   const path = usePathname() || "/";
   const { data } = useWorkspace();
   const collapsed = useUi((s) => s.sidebarCollapsed);
+  const setUser = useUi((s) => s.setUser);
+  // Preferences (pinned views, theme, sidebar) belong to the person signed in.
+  useEffect(() => setUser(email), [email, setUser]);
   const setCollapsed = useUi((s) => s.setSidebarCollapsed);
   useRealtime();
   useIdleSession();
@@ -46,6 +50,8 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   // A department login only ever sees its own workspace: /design typed by Accounts goes to /accounts.
   // (The server already scopes the data; this keeps the screen and the data in step.) Admins and readers may open any.
   const section = path.split("/")[1] as Department;
+  const access = data?.access as Department | undefined;
+  const elsewhere = !!access && DEPARTMENTS.includes(access) && DEPARTMENTS.includes(section) && section !== access;
   useEffect(() => {
     const access = data?.access as Department | undefined;
     if (access && DEPARTMENTS.includes(access) && (path === "/" || (DEPARTMENTS.includes(section) && section !== access)))
@@ -193,7 +199,8 @@ export function AppShell({ email, role, children }: { email: string; role: strin
           </header>
 
           <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 focus:outline-none sm:px-6 lg:px-8 lg:pb-10 lg:pt-6">
-            {children}
+            {/* While a department login is sent to its own workspace, never show its data in another layout. */}
+            {elsewhere ? <SkeletonList label="Opening your workspace" /> : children}
           </main>
         </div>
       </div>

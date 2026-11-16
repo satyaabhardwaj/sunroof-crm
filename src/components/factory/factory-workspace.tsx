@@ -11,6 +11,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { StagePill } from "@/components/ui/stage-pill";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PipelineBoard } from "@/components/kanban/pipeline-board";
+import { ViewPin } from "@/components/layout/view-pin";
 import { useOrders } from "@/hooks/use-orders";
 import { useUi, type ViewId } from "@/hooks/use-ui-store";
 import { dueLabel, formatDay } from "@/lib/dates";
@@ -53,12 +54,15 @@ export function FactoryWorkspace() {
             {isPending ? "Loading orders…" : `${counts.handover ?? 0} new · ${(counts.production ?? 0) + (counts.accepted ?? 0)} in production · ${counts.qc ?? 0} in QC · ${(counts.requested ?? 0) + (counts.ready ?? 0)} to dispatch${overdue ? ` · ${overdue} past the required date` : ""}`}
           </p>
         </div>
-        <Tabs value={view} onValueChange={(v) => setView("factory", v as ViewId)}>
-          <TabsList aria-label="View">
-            <TabsTrigger value="kanban"><Columns3 aria-hidden /> Pipeline</TabsTrigger>
-            <TabsTrigger value="table"><Table2 aria-hidden /> Table</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-1">
+          <Tabs value={view} onValueChange={(v) => setView("factory", v as ViewId)}>
+            <TabsList aria-label="View">
+              <TabsTrigger value="kanban"><Columns3 aria-hidden /> Pipeline</TabsTrigger>
+              <TabsTrigger value="table"><Table2 aria-hidden /> Table</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <ViewPin screen="factory" view={view} label={view === "table" ? "Table" : "Pipeline"} screenLabel="Factory" />
+        </div>
       </div>
       <div className="relative w-full sm:max-w-sm">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

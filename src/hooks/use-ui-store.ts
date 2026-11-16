@@ -4,31 +4,45 @@ import { create } from "zustand";
 export type ViewId = "cards" | "table" | "kanban" | "calendar" | "agenda" | "status";
 export type Theme = "system" | "light" | "dark";
 
-const KEY = "sunrooof.ui";
-type Saved = { views: Record<string, ViewId>; theme: Theme; sidebarCollapsed: boolean };
-function load(): Saved {
-  const fallback: Saved = { views: {}, theme: "system", sidebarCollapsed: false };
+/**
+ * Per-person preferences, kept in this browser under the signed-in email (two people sharing a computer keep their own).
+ * `pinned`: the view each screen opens in. Trying another view does not change it; only Pin does.
+ */
+type Saved = { pinned: Record<string, ViewId>; theme: Theme; sidebarCollapsed: boolean };
+const keyFor = (user: string) => "sunrooof.ui." + (user || "anonymous").toLowerCase();
+const fallback: Saved = { pinned: {}, theme: "system", sidebarCollapsed: false };
+
+function load(user: string): Saved {
   try {
-    return { ...fallback, ...(JSON.parse(localStorage.getItem(KEY) || "{}") as Partial<Saved>) };
+    const raw = JSON.parse(localStorage.getItem(keyFor(user)) || "null") as (Partial<Saved> & { views?: Record<string, ViewId> }) | null;
+    if (raw) return { ...fallback, ...raw, pinned: raw.pinned ?? raw.views ?? {} };
+    // First visit with per-person storage: start from this browser's earlier shared preferences, if any.
+    const old = JSON.parse(localStorage.getItem("sunrooof.ui") || "{}") as Partial<Saved> & { views?: Record<string, ViewId> };
+    return { ...fallback, theme: old.theme ?? fallback.theme, sidebarCollapsed: old.sidebarCollapsed ?? false, pinned: old.pinned ?? old.views ?? {} };
   } catch {
     return fallback;
   }
 }
-function save(s: Saved) {
+function save(user: string, s: Saved) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(keyFor(user), JSON.stringify(s));
   } catch {
     /* private mode: preferences simply are not remembered */
   }
 }
 
 /**
- * Light client state only: which order sheet is open, filters, view per department, theme, sidebar.
+ * Light client state only: which order sheet is open, filters, view per screen, theme, sidebar.
  * `editing` counts open forms with unsaved input; background refresh pauses while it is above zero.
  */
 type UiState = Saved & {
+  user: string;
   hydrated: boolean;
+  /** Load this person's saved preferences (called by the shell with the signed-in email). */
+  setUser: (user: string) => void;
   hydrate: () => void;
+  /** The view showing now on each screen (starts at the pinned one; not saved). */
+  views: Record<string, ViewId>;
   openOrderId: string | null;
   openOrder: (id: string | null) => void;
   search: string;
@@ -40,23 +54,30 @@ type UiState = Saved & {
   editing: number;
   beginEdit: () => void;
   endEdit: () => void;
-  setView: (department: string, view: ViewId) => void;
+  setView: (screen: string, view: ViewId) => void;
+  /** Open this screen in this view every time (or unpin when it is already pinned). */
+  togglePin: (screen: string, view: ViewId) => void;
   setTheme: (theme: Theme) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
 };
 
 export const useUi = create<UiState>((set, get) => {
   const persist = () => {
-    const { views, theme, sidebarCollapsed } = get();
-    save({ views, theme, sidebarCollapsed });
+    const { user, pinned, theme, sidebarCollapsed } = get();
+    save(user, { pinned, theme, sidebarCollapsed });
   };
   return {
-    views: {},
-    theme: "system",
-    sidebarCollapsed: false,
+    ...fallback,
+    user: "",
     hydrated: false,
+    views: {},
+    setUser: (user) => {
+      if (get().hydrated && get().user === user) return;
+      const saved = load(user);
+      set({ ...saved, user, hydrated: true, views: { ...saved.pinned } });
+    },
     hydrate: () => {
-      if (!get().hydrated) set({ ...load(), hydrated: true });
+      if (!get().hydrated) get().setUser(get().user);
     },
     openOrderId: null,
     openOrder: (openOrderId) => set({ openOrderId }),
@@ -69,7 +90,16 @@ export const useUi = create<UiState>((set, get) => {
     editing: 0,
     beginEdit: () => set((s) => ({ editing: s.editing + 1 })),
     endEdit: () => set((s) => ({ editing: Math.max(0, s.editing - 1) })),
-    setView: (department, view) => (set((s) => ({ views: { ...s.views, [department]: view } })), persist()),
+    setView: (screen, view) => set((s) => ({ views: { ...s.views, [screen]: view } })),
+    togglePin: (screen, view) => {
+      set((s) => {
+        const pinned = { ...s.pinned };
+        if (pinned[screen] === view) delete pinned[screen];
+        else pinned[screen] = view;
+        return { pinned, views: { ...s.views, [screen]: view } };
+      });
+      persist();
+    },
     setTheme: (theme) => (set({ theme }), persist()),
     setSidebarCollapsed: (sidebarCollapsed) => (set({ sidebarCollapsed }), persist()),
   };

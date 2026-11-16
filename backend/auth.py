@@ -7,6 +7,8 @@ from sqlalchemy import select, insert, delete
 from .models import sessions, users, credentials, auth_accounts, auth_sessions
 
 SESSION_IDLE_SECONDS = 20 * 60
+# Activity keeps a session alive only up to this long after sign-in (security review, 16 Nov 2026): then sign in again.
+SESSION_MAX_SECONDS = 12 * 60 * 60
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -55,7 +57,8 @@ def issue(db, user_id, lifetime, realm=""):
         require_realm(db, user_id, realm)
     token = secrets.token_urlsafe(32)
     db.execute(delete(sessions).where(sessions.c.expires<=int(time.time())))
-    db.execute(insert(sessions).values(hash=digest(token),user_id=user_id,expires=int(time.time())+lifetime))
+    now = int(time.time())
+    db.execute(insert(sessions).values(hash=digest(token),user_id=user_id,expires=now+lifetime,created=now))
     if realm:
         db.execute(insert(auth_sessions).values(hash=digest(token), realm=realm))
     return token

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,6 +21,12 @@ async function fetchWorkspace(department: string, signal?: AbortSignal) {
   return data;
 }
 
+const noop = () => () => {};
+/** False on the server and during the browser's first (hydrating) render, true afterwards. */
+export function useHydrated() {
+  return useSyncExternalStore(noop, () => true, () => false);
+}
+
 /**
  * Everything one department's screen needs, in one query (the backend sends it scoped to the user).
  * Refreshes every 10 s while the tab is visible and on focus, but never while a form has unsaved input.
@@ -30,7 +36,8 @@ export function useWorkspace(department?: string) {
   const dept = department ?? fromUrl;
   const editing = useUi((s) => s.editing > 0);
   const client = useQueryClient();
-  return useQuery({
+  const hydrated = useHydrated();
+  const query = useQuery({
     queryKey: workspaceKey(dept),
     queryFn: async ({ signal }) => {
       const fresh = await fetchWorkspace(dept, signal);
@@ -44,6 +51,9 @@ export function useWorkspace(department?: string) {
     refetchOnWindowFocus: !editing,
     retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 2,
   });
+  // The shell may already hold the workspace when a page first draws in the browser, while the server drew it loading.
+  // Showing "loading" for that one first draw keeps both identical (no hydration mismatch); data appears right after.
+  return hydrated ? query : ({ ...query, data: undefined, isPending: true, isSuccess: false, isError: false, status: "pending" } as unknown as typeof query);
 }
 
 /** Marks a form as having unsaved input while `dirty` is true, so background refresh does not disturb it. */

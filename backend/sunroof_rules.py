@@ -113,6 +113,8 @@ def task_of(order):
         elif open_visit['status'] == 'pending': title = 'Confirm the measurement visit with the client'
         due = open_visit['start'][:10]
     if key == 'approval_pending' and 'Design Head' in detail: owner, title = 'design-head', 'Approve the drawing version'
+    # Stage 10 is the designer's hand-off, but accepting it is the factory's move (guide §7: ends when Factory accepts).
+    if key == 'handover_to_factory': owner = 'factory'
     dates = order.get('dates', {})
     if key in ('handover_to_factory', 'production_pending', 'production_started', 'qc', 'ready_packed'): due = dates.get('requiredDispatch')
     if key in ('rafter_payment_pending', 'rafter_payment_verification', 'request_dispatch', 'dispatch_pending', 'ready_to_dispatch'):

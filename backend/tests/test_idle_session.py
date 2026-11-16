@@ -30,3 +30,18 @@ def test_only_user_activity_renews_valid_session(api, monkeypatch):
     assert c.get('/api/auth/me').status_code==200
     clock[0]+=2
     assert c.get('/api/store').status_code==401
+
+
+def test_activity_cannot_keep_a_session_past_the_cap(api):
+    # Security review (16 Nov 2026): no endless renewal; 12 hours after sign-in the session ends.
+    import time
+    from sqlalchemy import update
+    from backend.models import sessions
+    from backend import auth
+    client, engine, _ = api
+    sign_in(client)
+    assert client.post('/api/auth/activity').status_code == 200
+    with engine.begin() as db:
+        db.execute(update(sessions).values(created=int(time.time()) - auth.SESSION_MAX_SECONDS - 5))
+    r = client.post('/api/auth/activity')
+    assert r.status_code == 401 and '12-hour' in r.json()['error']

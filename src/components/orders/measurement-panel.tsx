@@ -72,7 +72,7 @@ function VisitCard({ order: o, visit: v, ws }: { order: Order; visit: Visit; ws:
         <ul className="flex flex-wrap gap-2" aria-label="Visit files">
           {files.map((d) => (
             <li key={d.id}>
-              <a href={documentUrl(o.id, d.id)} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-border px-3 text-callout hover:bg-surface-2">
+              <a href={documentUrl(o.id, d.id)} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-border px-3 text-callout hover:bg-surface-2 [@media(pointer:coarse)]:min-h-tap">
                 {d.kind === "photo" ? <ImageIcon className="size-4" aria-hidden /> : <FileText className="size-4" aria-hidden />}
                 {d.kind === "photo" ? "Site photo" : "Measurement drawing"}
               </a>

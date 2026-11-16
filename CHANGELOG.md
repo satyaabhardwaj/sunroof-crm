@@ -4,6 +4,14 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Go-live preparation: security fixes, end-to-end testing, view pinning (16–17 Nov)
+- **Security (from the independent review):** sessions end 12 hours after sign-in however active (new `created` column, Alembic `0007`; run `npm run db:migrate`); a client approval link shows only what was decided once decided, and its PDF is refused (410); Measurement sees and downloads only its own visits' files.
+- **Found by end-to-end testing and fixed:** "Accept the handover" was given to the designer instead of the factory; the Done task list showed only each order's last 10 closed tasks; workspace pages could draw differently on the server and in the browser (React hydration mismatch) because the shell already held the data; during the redirect to your own workspace the page now shows a placeholder instead of another layout; visit file links are 44 px on phones.
+- **Pin a view:** Design (Cards, Table, Board) and Factory (Pipeline, Table) have a Pin button; the pinned view opens every time, trying another view does not change it, and each person's pins are kept separately (in this browser).
+- **Operator command** `python -m backend.sunroof_member` links a login to its department and staff record (`--list` shows staff ids).
+- **Go-live checklist:** `docs/SUNROOOF-GO-LIVE.md`; `.env.production.example` names `CRM_PUBLIC_URL`, `CRM_BACKEND_URL` and the mailbox file.
+- **Checked:** an automated journey through all 20 stages with every role and the refusals (fresh test database); every role at laptop and phone size, light and dark, against the production build in a headless browser (19 of 19 clean); pytest 160 passed, 25 skipped, 0 failed; 49 frontend tests; typecheck; lint; build.
+
 ### Sunrooof upgrade, Phase 5: independent review, fixes and report (16 Nov, branch `sunrooof-upgrade`)
 Two fresh reviewers (code and security) went through the whole branch. Fixed: stale polls can no longer overwrite a fresh save; one upload at a time per order; bell and punch-in no longer make rules and team saves stale (`sharedRev`); unstamped orders are stamped on the next save; Measurement and other teams no longer receive the allocation target or designers' pay grade and notes; no revenue in the auto-assign history line; hosted environments refuse client links without `CRM_PUBLIC_URL`; security headers (CSP frame-ancestors, X-Frame-Options, Referrer-Policy, Permissions-Policy, nosniff) on every response, and the proxy passes FastAPI's own; the bell and Tasks open the visit in Measurement; a client link can be made without an email; small form fixes. Report: `SUNROOOF_CRM_IMPROVEMENT_REPORT.md`.
 

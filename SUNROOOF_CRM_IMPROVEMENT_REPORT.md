@@ -105,10 +105,10 @@ All run by the lead on 16 Nov 2026, on this Mac (Intel, Python 3.12.14, Node 24.
 
 **Open business decisions (left open, not invented):** rafter dispatch gate percentage and where the PDI share sits; how many square feet is a large site; whether 4 is the right "can handle" skill score; whether Rahul and Amit go together; dispatch team login; freight waiver for areas shipping together; simple-project bypass; what "management" receipts are; who the Factory Head is; measurement and PDI checklist templates (staff type the checklist until they arrive); whether changing value or plan after a gate should need re-approval; due-date rules for steps without a date.
 
-**Remaining technical issues (found by the review, existed before this work, left for a separate change):**
-- Sessions can be renewed by activity forever (no absolute lifetime), although `docs/SECURITY.md` says at most one hour (medium).
-- After a client approves, the link still opens the page and the PDF until it expires (the decision cannot be repeated); the raw link is kept on the order for Design to re-share, so hashing the token protects little (low).
-- Measurement can download an order's CAD and client PDF, not only its own visit files (low; check whether client PDFs show prices).
+**Fixed on 16–17 Nov after the report (see CHANGELOG "Go-live preparation"):** the 12-hour session cap, the client link closing after a decision, Measurement limited to its own visit files, two task bugs and a hydration mismatch found by end-to-end testing; view pinning added; go-live checklist in `docs/SUNROOOF-GO-LIVE.md`.
+
+**Remaining technical issues (existed before this work):**
+- The raw client link is kept on the order so Design can re-share it, so hashing the token protects little (low).
 - Login rate limits are per email plus a global 200 per minute; one person could use up the global limit (low).
 - Uploads check only the first bytes of a file; downloads are sent as attachments with nosniff (low).
 - The whole workspace is sent on every poll (A-25).

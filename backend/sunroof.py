@@ -279,7 +279,7 @@ def register(app, engine, who, settings=None):
             if t:
                 if everyone or t['to'] in keys: to_me.append(row(t))
                 if t.get('byId') == user['id']: by_me.append(row(t))
-            for old in o.get('taskLog', [])[-10:]:
+            for old in o.get('taskLog', []):  # every closed task kept on the order (the log holds the last 50)
                 if old['to'] in keys or old.get('byId') == user['id']: done.append(row(old))
         due_first = lambda r: (r['due'] or '9999', r['since'])
         return {'toMe': sorted(to_me, key=due_first)[:200], 'byMe': sorted(by_me, key=due_first)[:200],
@@ -312,6 +312,8 @@ def register(app, engine, who, settings=None):
                 for d in o.get('drawings', []): d.pop('share', None)
             if user['department'] == 'measurement':
                 o['visits'] = [v for v in o.get('visits', []) if v['workerId'] == user['staffId']]
+                mine = {v['id'] for v in o['visits']}
+                o['documents'] = [x for x in o.get('documents', []) if x.get('visitId') in mine]  # not the design files (security review)
         availability = [{'workerId': v['workerId'], 'start': v['start'], 'end': v['end']} for o in data['orders'] for v in o.get('visits', []) if v['status'] not in ('rejected', 'approved', 'submitted')]
         target = {**R.DEFAULT_ALLOCATION, **data.get('allocation', {})}['monthlyTarget']
         designers = [{**d, 'available': R.available(d), 'load': R.active_load(data['orders'], d['id']),
@@ -843,8 +845,10 @@ def register(app, engine, who, settings=None):
             except HTTPException as error: return HTMLResponse(page('Link unavailable', f'<p>{html.escape(str(error.detail))}</p>'), status_code=error.status_code)
         open_ = d['status'] == 'ready' and d is order['drawings'][-1]
         done = {'approved': 'You approved this design. Thank you!', 'rejected': 'You asked for changes. Your designer will send a new version.'}.get(d['status'], 'A newer version replaced this one.')
+        # Once decided (or replaced) the link only says so: no PDF, no form (links stop working once decided).
         body = (f"<p>Hello {html.escape(order.get('client', ''))},</p><p>Your design <strong>V{d['version']}</strong> is ready.</p>"
-                f"<p><a class='btn' href='/client/{html.escape(token)}/file' target='_blank' rel='noopener'>Open the design (PDF)</a></p>")
+                f"<p><a class='btn' href='/client/{html.escape(token)}/file' target='_blank' rel='noopener'>Open the design (PDF)</a></p>") if open_ else \
+               f"<p>Hello {html.escape(order.get('client', ''))},</p>"
         body += (("<form id='f'><label>What should change? (needed if you reject)<textarea name='reason' maxlength='2000'></textarea></label>"
                   "<p><button name='approve' value='1'>Approve design</button> <button name='approve' value='0' class='line'>Ask for changes</button></p></form><p id='m' role='status'></p>"
                   "<script>const f=document.getElementById('f');f.onsubmit=e=>e.preventDefault();f.querySelectorAll('button').forEach(b=>b.onclick=async()=>{"
@@ -858,6 +862,7 @@ def register(app, engine, who, settings=None):
     def client_file(token: str):
         with engine.connect() as db:
             _, _, data = read(db); order, d = by_token(data, token)
+            if d['status'] != 'ready' or d is not order['drawings'][-1]: raise HTTPException(410, 'This design has been decided or replaced. Ask your designer for the latest one.')
             doc = next((x for x in order.get('documents', []) if x['id'] == d['pdf']), None)
             if not doc or settings is None: raise HTTPException(404, 'File not found.')
             root = (settings.uploads / 'sunroof').resolve(); path = (root / doc['filename']).resolve()
@@ -1069,6 +1074,9 @@ def register(app, engine, who, settings=None):
             _, _, data = read(db); user = identity(db, request, data)
             order = next((o for o in data['orders'] if o['id'] == order_id and scoped(o, user)), None)
             doc = next((d for d in (order or {}).get('documents', []) if d['id'] == file_id), None)
+            if doc and user['department'] == 'measurement':  # visit people get only the files of their own visits
+                own = {v['id'] for v in order.get('visits', []) if v['workerId'] == user['staffId']}
+                if doc.get('visitId') not in own: doc = None
             if not doc or settings is None: raise HTTPException(404, 'File not found.')
             root = (settings.uploads / 'sunroof').resolve(); path = (root / doc['filename']).resolve()
             if path.parent != root or not path.is_file(): raise HTTPException(404, 'File unavailable.')

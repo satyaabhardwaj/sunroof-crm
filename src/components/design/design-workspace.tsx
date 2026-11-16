@@ -13,6 +13,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { StagePill } from "@/components/ui/stage-pill";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OrderSheet } from "@/components/orders/order-sheet";
+import { ViewPin } from "@/components/layout/view-pin";
 import { useOrders } from "@/hooks/use-orders";
 import { useUi, type ViewId } from "@/hooks/use-ui-store";
 import { dueLabel, formatRelative } from "@/lib/dates";
@@ -59,13 +60,16 @@ export function DesignWorkspace() {
             {isPending ? "Loading your orders…" : `${counts.mine} need you · ${counts.others} with other teams`}
           </p>
         </div>
-        <Tabs value={view} onValueChange={(v) => setView("design", v as ViewId)}>
-          <TabsList aria-label="View">
-            <TabsTrigger value="cards"><LayoutGrid aria-hidden /> Cards</TabsTrigger>
-            <TabsTrigger value="table"><Table2 aria-hidden /> Table</TabsTrigger>
-            <TabsTrigger value="kanban"><Columns3 aria-hidden /> Board</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-1">
+          <Tabs value={view} onValueChange={(v) => setView("design", v as ViewId)}>
+            <TabsList aria-label="View">
+              <TabsTrigger value="cards"><LayoutGrid aria-hidden /> Cards</TabsTrigger>
+              <TabsTrigger value="table"><Table2 aria-hidden /> Table</TabsTrigger>
+              <TabsTrigger value="kanban"><Columns3 aria-hidden /> Board</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <ViewPin screen="design" view={view} label={{ cards: "Cards", table: "Table", kanban: "Board" }[view as "cards"] ?? "this view"} screenLabel="Design" />
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 sm:max-w-sm">

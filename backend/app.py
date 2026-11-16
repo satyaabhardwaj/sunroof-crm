@@ -130,11 +130,16 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
         # Only explicit user activity renews the idle deadline. GET polling never does.
         with engine.begin() as db:
             signed_in(db,request)
-            stamp=int(time.time());expires=stamp+auth.SESSION_IDLE_SECONDS
-            changed=db.execute(update(sessions).where(sessions.c.hash==auth.digest(request.cookies.get('crm_session','')),sessions.c.expires>stamp).values(expires=expires))
+            stamp=int(time.time()); key=auth.digest(request.cookies.get('crm_session',''))
+            # Sessions from before the cap was added count from now; afterwards activity never renews past the cap.
+            db.execute(update(sessions).where(sessions.c.hash==key,sessions.c.created.is_(None)).values(created=stamp))
+            created=db.scalar(select(sessions.c.created).where(sessions.c.hash==key)) or stamp
+            expires=min(stamp+auth.SESSION_IDLE_SECONDS, created+auth.SESSION_MAX_SECONDS)
+            if expires<=stamp: raise HTTPException(401,'Your session has reached its 12-hour limit. Sign in again.')
+            changed=db.execute(update(sessions).where(sessions.c.hash==key,sessions.c.expires>stamp).values(expires=expires))
             if changed.rowcount!=1: raise HTTPException(401,'Session expired. Sign in again.')
         response=JSONResponse({'expiresAt':expires*1000})
-        response.set_cookie('crm_session',request.cookies['crm_session'],httponly=True,secure=settings.origin.startswith('https:'),samesite='strict',max_age=auth.SESSION_IDLE_SECONDS,path='/')
+        response.set_cookie('crm_session',request.cookies['crm_session'],httponly=True,secure=settings.origin.startswith('https:'),samesite='strict',max_age=max(1,expires-stamp),path='/')
         return response
 
     @app.get('/api/store')

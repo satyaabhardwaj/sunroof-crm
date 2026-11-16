@@ -1,3 +1,4 @@
+import pytest
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import insert, update, select
 from backend.tests.test_api import api, sign_in
@@ -660,3 +661,68 @@ def test_bell_does_not_make_team_and_rules_saves_stale_and_measurement_gets_no_m
     assert c.post('/api/sunroof/allocation', json={'revision': old, 'monthlyTarget': 400000000, 'minimumSkill': 4}).status_code == 409
     sign_in(c, 'worker'); w = workspace(c)
     assert w['allocation'] is None and all('payGrade' not in d and 'skillNotes' not in d for d in w['designers'])
+
+
+def test_client_link_closes_after_the_decision(api):
+    # Security review: once decided, the link only says so; the PDF is refused.
+    c = drawings_order(api, designStartedAt='2026-11-14T00:00:00+00:00'); sign_in(c, 'designer')
+    cad, pdf = upload_drawings(c); post(c, 'orders/one/drawings', cad=cad, pdf=pdf)
+    post(c, 'orders/one/drawings/1/send', email='client@example.com')
+    token = one(c)['drawings'][0]['share']['link'].rsplit('/', 1)[1]
+    c.cookies.clear()
+    assert c.get(f'/client/{token}/file').status_code == 200
+    assert c.post(f'/client/{token}/decision', json={'approve': True, 'reason': ''}).status_code == 200
+    page = c.get(f'/client/{token}')
+    assert page.status_code == 200 and 'You approved this design' in page.text and '/file' not in page.text
+    assert c.get(f'/client/{token}/file').status_code == 410
+    assert c.post(f'/client/{token}/decision', json={'approve': True, 'reason': ''}).status_code == 422
+
+
+def test_measurement_gets_only_its_own_visit_files(api):
+    # Security review: visit people see and download only their own visits' files, not CAD or client PDFs.
+    c = drawings_order(api, designStartedAt='2026-11-14T00:00:00+00:00', clientApproved=True); sign_in(c, 'designer')
+    cad, pdf = upload_drawings(c)
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    edit(api[1], 'one', visits=[{'id': 'pv', 'kind': 'pdi', 'workerId': 'w1', 'start': start.isoformat(), 'end': (start + timedelta(hours=2)).isoformat(),
+                                 'status': 'confirmed', 'checklist': [], 'documents': []}])
+    sign_in(c, 'worker')
+    o = one(c)
+    assert all(d.get('visitId') == 'pv' for d in o.get('documents', []))
+    assert c.get(f'/api/sunroof/orders/one/documents/{cad}').status_code == 404
+    assert c.get(f'/api/sunroof/orders/one/documents/{pdf}').status_code == 404
+    sign_in(c, 'designer'); assert c.get(f'/api/sunroof/orders/one/documents/{pdf}').status_code == 200
+
+
+def test_factory_gets_the_accept_task_and_done_keeps_every_closed_task(api):
+    # End-to-end test (16 Nov 2026): "Accept the handover" went to the designer; Done showed only the last 10 per order.
+    c = prepare(api); sign_in(c, 'factory')
+    assert any(t['title'] == 'Accept the handover' for t in workspace(c)['tasks']['toMe'])
+    sign_in(c, 'designer')
+    assert not any(t['title'] == 'Accept the handover' for t in workspace(c)['tasks']['toMe'])
+    with api[1].begin() as db:
+        payload = db.scalar(select(state.c.payload))
+        o = next(o for o in payload['sunroof']['orders'] if o['id'] == 'one')
+        o['taskLog'] = [{'id': f't{i}', 'key': 'x', 'title': f'Old task {i}', 'to': 'designer:d1', 'due': None, 'by': '', 'byId': '', 'since': '', 'closedAt': f'2026-11-{10 + i % 5:02d}T00:00:00+00:00'} for i in range(15)]
+        db.execute(update(state).values(payload=payload))
+    assert len([t for t in workspace(c)['tasks']['done'] if t['title'].startswith('Old task')]) == 15
+
+
+def test_operator_links_a_login_to_its_department(api):
+    # Go-live: logins are linked with `python -m backend.sunroof_member` (no screen for this yet).
+    from backend.sunroof_member import link, staff
+    from backend.models import credentials
+    c = prepare(api)
+    with api[1].begin() as db:
+        db.execute(insert(users).values(id='newbie', role='assigned', active=1))
+        db.execute(insert(credentials).values(user_id='newbie', email='new.designer@example.com', password_hash='synthetic-not-used'))
+    assert ('design', 'd1', 'Designer') in staff(api[1])
+    with pytest.raises(ValueError): link(api[1], 'nobody@example.com', 'design', 'd1')
+    with pytest.raises(ValueError): link(api[1], 'new.designer@example.com', 'design', 'no-such-staff')
+    assert link(api[1], 'NEW.designer@example.com', 'design', 'd2') == 'newbie'
+    with api[1].connect() as db:
+        members = db.scalar(select(state.c.payload))['sunroof']['members']
+    assert {'userId': 'newbie', 'department': 'design', 'staffId': 'd2'} in members
+    link(api[1], 'new.designer@example.com', 'accounts', 'ignored')  # re-linking replaces; staff id dropped for Accounts
+    with api[1].connect() as db:
+        mine = [m for m in db.scalar(select(state.c.payload))['sunroof']['members'] if m['userId'] == 'newbie']
+    assert mine == [{'userId': 'newbie', 'department': 'accounts', 'staffId': ''}]
