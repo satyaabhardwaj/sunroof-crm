@@ -74,6 +74,10 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
     mfa = MFA(engine, settings)
     # Enrolment routes and /api/auth/me only need a session; everything else goes through who().
     mfa.register(app, signed_in)
+    from .email_otp import EmailOtp
+    email_otp = EmailOtp(engine, settings, mfa.realm)
+    email_otp.register(app)
+    mfa.email_otp = email_otp
 
     def who(db, request):
         user = signed_in(db, request)
@@ -100,6 +104,8 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
                 response=mfa.cookie(JSONResponse({'mfa_required':True},status_code=202),'crm_mfa_challenge',challenge,300)
                 response.delete_cookie('crm_session',path='/')
                 return response
+            if email_otp.required(db,user_id):
+                return email_otp.start(db,user_id)
             lifetime=min(lifetime,auth.SESSION_IDLE_SECONDS)
             token=auth.issue(db,user_id,lifetime,realm)
             repository.event(db,user_id,'session.login')

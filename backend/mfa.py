@@ -52,6 +52,7 @@ class NewPassword(Password):
 class MFA:
     def __init__(self, engine, settings):
         self.engine, self.settings = engine, settings
+        self.email_otp = None  # set by app.py when email sign-in codes are switched on
         self.realm = settings.auth_realm if settings.environment!='development' else ''
         self.schema = inspect(engine).has_table('crm_mfa')
         key = os.environ.get('CRM_MFA_ENCRYPTION_KEY','')
@@ -69,6 +70,8 @@ class MFA:
     def enrollment_required(self, db, user):
         """True when policy requires a factor this signed-in user has not enabled yet."""
         if user['role'] not in REQUIRED_ROLES: return False
+        # Owner's choice (17 Nov 2026): CRM_ADMIN_MFA=off stops requiring the authenticator for admins.
+        if os.environ.get('CRM_ADMIN_MFA', 'on').strip().lower() == 'off': return False
         if not self.schema or self.cipher is None:
             # Hosted environments fail closed; a development machine without a key cannot enrol.
             return bool(self.realm)
@@ -178,7 +181,14 @@ class MFA:
 
         @app.post('/api/auth/mfa/verify')
         def verify_login(body:Code,request:Request):
-            self.ready();value=request.cookies.get('crm_mfa_challenge','');hashed=auth.digest(value)
+            value=request.cookies.get('crm_mfa_challenge','')
+            if self.email_otp is not None:
+                if self.email_otp.pending(value):return self.email_otp.check(value,body.code)
+                if self.schema:
+                    with self.engine.connect() as db:
+                        if db.scalar(select(mfa_challenges.c.hash).where(mfa_challenges.c.hash==auth.digest(value))) is None:
+                            raise HTTPException(401,'Verification expired. Sign in again.')
+            self.ready();hashed=auth.digest(value)
             with self.engine.connect() as db:
                 candidate=db.execute(select(mfa_challenges).where(mfa_challenges.c.hash==hashed)).mappings().first()
             if not candidate:raise HTTPException(401,'Verification expired. Sign in again.')

@@ -160,6 +160,26 @@ Sign in at the `sunrooof-web` address as the admin, set up the authenticator, th
 
 Departments: `design`, `design-head`, `measurement`, `accounts`, `factory`.
 
+## 7a. Sign-in code by email (Resend), no authenticator app
+
+Owner's choice, 17 Nov 2026. With `CRM_ADMIN_MFA=off` admins are not asked to set up an authenticator app. With `CRM_LOGIN_OTP=email`, after the right password an admin gets a 6-digit code by email (valid 10 minutes, 5 tries, one use) and types it on the same "Verify your sign-in" screen. Other roles sign in with the password only, unless added to `CRM_LOGIN_OTP_ROLES` (for example `admin,assigned`).
+
+1. Sign up at resend.com, open **API Keys → Create API key** (Sending access) and paste it into `RESEND_API_KEY` in `.local/hosted.env`.
+2. Until you verify a domain in Resend (**Domains → Add**, e.g. magppie.com), Resend only delivers to the email address you signed up with, from `onboarding@resend.dev`. After verifying, set `LOGIN_OTP_FROM=Sunrooof CRM <crm@magppie.com>`.
+3. Copy the settings to Vercel and redeploy the backend:
+
+```bash
+.venv/bin/python scripts/push_vercel_env.py
+```
+
+```bash
+sh scripts/deploy_api.sh
+```
+
+If `CRM_LOGIN_OTP=email` is set but the key is missing or Resend refuses, admin sign-in stops with "Could not send the sign-in code" (it never lets anyone in without the code). To switch codes off, set `CRM_LOGIN_OTP=off` in Vercel and redeploy.
+
+Note: the sign-in screen is a pre-built file in `backend/web/assets/` (git-ignored; its source was removed in `12be376`). Keep that folder; the backend deploy copies it from this Mac.
+
 ## 8. Quick check on the live address
 
 Sign in as each person once on a phone and a laptop. Upload a photo as a visit person (it goes straight to Supabase), open it as the designer, and send one test link (with `MAIL_TEST_EMAIL` set it arrives only in your test inbox).
