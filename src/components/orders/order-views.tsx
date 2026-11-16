@@ -48,7 +48,7 @@ export function OrderList({ orders, ws, onOpen }: { orders: Order[]; ws: Workspa
     ],
     [ws],
   );
-  return <DataTable caption="Orders" data={orders} columns={columns} onRowClick={onOpen} rowHeight={56} rowLabel={(o) => `Open ${o.client}, ${o.reference}`} />;
+  return <DataTable caption="Orders" data={orders} columns={columns} onRowClick={onOpen} rowHeight={48} rowLabel={(o) => `Open ${o.client}, ${o.reference}`} />;
 }
 
 /* ---------- Calendar ---------- */
@@ -215,7 +215,7 @@ export function OrderTimeline({ orders, onOpen }: { orders: Order[]; onOpen: Ope
           </div>
           {rows.map(({ order: o, items }) => (
             <div key={o.id} className="flex border-b border-border last:border-0">
-              <button type="button" onClick={() => onOpen(o)} className="grid w-40 shrink-0 px-3 py-2 text-left hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:w-52">
+              <button type="button" onClick={() => onOpen(o)} className="grid w-40 shrink-0 px-3 py-1.5 text-left hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:w-52">
                 <span className="truncate text-callout font-medium">{o.client}</span>
                 <span className="truncate text-caption text-muted-foreground">{o.stageInfo?.label ?? o.reference}</span>
               </button>

@@ -19,11 +19,12 @@ export function UrgencyDot({ urgency, className }: { urgency: Urgency; className
   );
 }
 
-function Chip({ label, count, urgency, selected, onClick }: { label: string; count: number; urgency: Urgency; selected: boolean; onClick: () => void }) {
+function Chip({ label, name, count, urgency, selected, onClick }: { label: string; name: string; count: number; urgency: Urgency; selected: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       aria-pressed={selected}
+      aria-label={`${name}, ${count}${urgency ? (urgency === "overdue" ? ", overdue" : ", due within 3 days") : ""}`}
       onClick={onClick}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-footnote transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-tap",
@@ -62,19 +63,20 @@ export function OrderFilterBar({
 
   const toggleDue = (k: string) => onChange({ ...filters, due: filters.due.includes(k) ? filters.due.filter((d) => d !== k) : [...filters.due, k] });
   const label = "shrink-0 text-caption font-semibold uppercase tracking-wider text-muted-foreground";
-  const dueChips = (
+  /** `short` drops the words the group label already says ("Payment due" -> "Payment"); the full name stays the accessible name. */
+  const dueChips = (short: boolean) => (
     <div role="group" aria-label="What’s due (any of)" className="flex flex-wrap items-center gap-1.5">
       <span aria-hidden className={label}>What’s due</span>
       {DUE_KINDS.map(([k, name]) => (
-        <Chip key={k} label={name} count={stats.due[k].count} urgency={stats.due[k].urgency} selected={filters.due.includes(k)} onClick={() => toggleDue(k)} />
+        <Chip key={k} label={short ? name.replace(" due", "") : name} name={name} count={stats.due[k].count} urgency={stats.due[k].urgency} selected={filters.due.includes(k)} onClick={() => toggleDue(k)} />
       ))}
     </div>
   );
-  const whereChips = (
+  const whereChips = (short: boolean) => (
     <div role="group" aria-label="Where it is (one)" className="flex flex-wrap items-center gap-1.5">
       <span aria-hidden className={label}>Where it is</span>
       {WHERE_KEYS.map(([k, name]) => (
-        <Chip key={k} label={name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />
+        <Chip key={k} label={short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />
       ))}
     </div>
   );
@@ -85,7 +87,7 @@ export function OrderFilterBar({
   );
 
   return (
-    <section aria-label="Filters" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface px-2.5 py-2 shadow-1">
+    <section aria-label="Filters" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-surface px-2.5 py-2 shadow-1">
       <Tabs value={filters.scope} onValueChange={(v) => onChange({ ...filters, scope: v as OrderFilters["scope"] })}>
         <TabsList aria-label="Show">
           <TabsTrigger value="all">All <span className="tabular font-normal text-muted-foreground">{orders.length}</span></TabsTrigger>
@@ -97,15 +99,15 @@ export function OrderFilterBar({
         Filter{active ? ` · ${active}` : ""}
       </Button>
       <div className="hidden sm:contents">
-        {dueChips}
-        {whereChips}
+        {dueChips(true)}
+        {whereChips(true)}
       </div>
       {clear}
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent side="bottom" header={<SheetTitle className="text-headline">Filter</SheetTitle>} aria-describedby={undefined}>
           <div className="grid gap-5 [&_[role=group]>span]:w-full">
-            {dueChips}
-            {whereChips}
+            {dueChips(false)}
+            {whereChips(false)}
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => onChange({ ...NO_FILTERS, scope: filters.scope })} disabled={!active}>Clear</Button>
               <Button className="flex-1" onClick={() => setSheet(false)}>Show {shown} order{shown === 1 ? "" : "s"}</Button>

@@ -1,25 +1,30 @@
 "use client";
 import { useMemo } from "react";
-import { CalendarDays, Columns3, GanttChart, List, Search } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Columns3, GanttChart, LayoutGrid, List, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SkeletonBoard, SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { StagePill } from "@/components/ui/stage-pill";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OrderFilterBar, UrgencyDot } from "@/components/orders/order-filter-bar";
+import { ViewPin } from "@/components/layout/view-pin";
 import { OrderSheet } from "@/components/orders/order-sheet";
 import { OrderCalendar, OrderList, OrderTimeline } from "@/components/orders/order-views";
 import { useOrders } from "@/hooks/use-orders";
 import { NO_FILTERS, useUi, type ViewId } from "@/hooks/use-ui-store";
-import { dueLabel, todayIST } from "@/lib/dates";
+import { dueLabel, formatRelative, todayIST } from "@/lib/dates";
+import { formatLakh } from "@/lib/money";
 import { applyFilters, nextDue, urgencyOf } from "@/lib/order-due";
-import { STAGES } from "@/lib/stages";
+import { OWNER_TONE, STAGES, stageOwner } from "@/lib/stages";
+import { cn } from "@/lib/utils";
 import type { Order } from "@/types/sunroof";
 
 const VIEWS = [
+  ["cards", "Cards", LayoutGrid],
   ["kanban", "Board", Columns3],
   ["table", "List", List],
   ["calendar", "Calendar", CalendarDays],
@@ -34,7 +39,7 @@ function byUrgency(a: Order, b: Order) {
 }
 
 /**
- * The designer's orders in four views (Board, List, Calendar, Timeline) under one filter bar.
+ * The designer's orders in five views (Cards, Board, List, Calendar, Timeline) under one filter bar.
  * Every view reads the same workspace query; the view and filters are remembered per person.
  */
 export function DesignWorkspace() {
@@ -47,6 +52,7 @@ export function DesignWorkspace() {
   const stored = useUi((s) => s.views.design);
   const view: DesignView = VIEWS.some(([v]) => v === stored) ? (stored as DesignView) : "kanban";
   const setView = useUi((s) => s.setView);
+  const [, viewLabel, ViewIcon] = VIEWS.find(([v]) => v === view)!;
   const filters = useUi((s) => s.filters.design) ?? NO_FILTERS;
   const setFilters = useUi((s) => s.setFilters);
 
@@ -81,16 +87,28 @@ export function DesignWorkspace() {
             </div>
           )}
         </div>
-        <Tabs value={view} onValueChange={(v) => setView("design", v as ViewId, true)} className="ml-auto sm:ml-0">
-          <TabsList aria-label="View">
-            {VIEWS.map(([value, label, Icon]) => (
-              <TabsTrigger key={value} value={value} title={label}>
-                <Icon aria-hidden />
-                <span className="sr-only lg:not-sr-only">{label}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div className="ml-auto flex items-center gap-1 sm:ml-0">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" aria-label={`View: ${viewLabel}. Change view`}>
+                <ViewIcon aria-hidden />
+                {viewLabel}
+                <ChevronDown aria-hidden className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>View</DropdownMenuLabel>
+              {VIEWS.map(([value, label, Icon]) => (
+                <DropdownMenuItem key={value} onSelect={() => setView("design", value as ViewId, true)}>
+                  <Icon aria-hidden />
+                  <span className="flex-1">{label}</span>
+                  {value === view && <Check aria-hidden />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <ViewPin screen="design" view={view} label={viewLabel} screenLabel="Design" />
+        </div>
       </div>
       {!isPending && !isError && <OrderFilterBar orders={orders} filters={filters} onChange={(f) => setFilters("design", f)} shown={shown.length} />}
     </div>
@@ -122,6 +140,7 @@ export function DesignWorkspace() {
       {!shown.length ? empty
         : view === "table" ? <OrderList orders={shown} ws={data} onOpen={open} />
         : view === "calendar" ? <OrderCalendar orders={shown} onOpen={open} />
+        : view === "cards" ? <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{shown.map((o) => <OrderCard key={o.id} order={o} onOpen={() => open(o)} />)}</ul>
         : view === "timeline" ? <OrderTimeline orders={shown} onOpen={open} />
         : <Board orders={shown} onOpen={open} />}
       <OrderSheet ws={data} />
@@ -129,15 +148,60 @@ export function DesignWorkspace() {
   );
 }
 
+function OrderCard({ order: o, onOpen }: { order: Order; onOpen: () => void }) {
+  const due = dueLabel(o.task?.due);
+  const last = o.history?.at(-1);
+  return (
+    <li>
+      <Card className={cn("h-full transition-shadow duration-fast hover:shadow-2", due?.tone === "danger" && "border-danger/40")}>
+        <button type="button" onClick={onOpen} className="grid h-full w-full gap-3 rounded-lg p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-headline">{o.client}</p>
+              <p className="tabular truncate text-footnote text-muted-foreground">{o.reference}{o.area ? ` · ${o.area}` : ""} · {o.location}</p>
+            </div>
+            {o.value ? <span className="tabular shrink-0 text-footnote text-muted-foreground">{formatLakh(o.value)}</span> : null}
+          </div>
+          {o.stageInfo && (
+            <div className="grid gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <StagePill stageKey={o.stageInfo.key} label={o.stageInfo.label} step={o.stageInfo.step} of={o.stageInfo.of} />
+                {o.stageInfo.detail && <span className="truncate text-footnote text-muted-foreground">{o.stageInfo.detail}</span>}
+              </div>
+              <div aria-hidden className="h-1 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-primary/70" style={{ width: `${(o.stageInfo.step / o.stageInfo.of) * 100}%` }} />
+              </div>
+            </div>
+          )}
+          {o.task && (
+            <p className="text-callout">
+              <span className="font-medium">{o.task.title}</span>
+              {due && <Badge tone={due.tone} className="ml-2 align-middle">{due.text}</Badge>}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2 text-footnote text-muted-foreground">
+            {(o.gaps ?? []).length > 0 && <Badge tone="warning">{o.gaps!.length} missing from Sales</Badge>}
+            {(o.visits ?? []).some((v) => v.flagged) && <Badge tone="danger">Rescheduled 3+ times</Badge>}
+            {last && <span className="truncate">{last.text} · {formatRelative(last.at)}</span>}
+          </div>
+        </button>
+      </Card>
+    </li>
+  );
+}
+
+/** A thin stripe on each column in its owner's colour, so whose move it is reads at a glance. */
+const STRIPE: Record<string, string> = { primary: "border-t-primary", sky: "border-t-sky", peach: "border-t-peach", warning: "border-t-warning", info: "border-t-info", success: "border-t-success" };
+
 /** One column per stage (only stages with orders), tagged with whose move it is. Stages change through actions, not dragging. */
 function Board({ orders, onOpen }: { orders: Order[]; onOpen: (o: Order) => void }) {
   const columns = STAGES.map(([key, label]) => ({ key, label, items: orders.filter((o) => o.stageInfo?.key === key) })).filter((c) => c.items.length);
   return (
     <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
-      <div className="flex gap-3" role="list" aria-label="Orders by stage">
+      <div className="flex gap-2.5" role="list" aria-label="Orders by stage">
         {columns.map((c) => (
-          <section key={c.key} role="listitem" aria-label={`${c.label}, ${c.items.length}`} className="flex w-72 shrink-0 flex-col gap-2 rounded-lg bg-surface-2 p-2">
-            <div className="flex items-center justify-between gap-2 px-1 pt-1">
+          <section key={c.key} role="listitem" aria-label={`${c.label}, ${c.items.length}`} className={cn("flex min-w-60 max-w-80 flex-1 shrink-0 flex-col gap-1.5 rounded-lg border-t-[3px] bg-surface-2/80 p-1.5", STRIPE[OWNER_TONE[stageOwner(c.key)]])}>
+            <div className="flex items-center justify-between gap-2 px-1 py-0.5">
               <StagePill stageKey={c.key} label={c.label} showOwner />
               <span className="tabular text-footnote text-muted-foreground">{c.items.length}</span>
             </div>
@@ -145,7 +209,7 @@ function Board({ orders, onOpen }: { orders: Order[]; onOpen: (o: Order) => void
               const next = nextDue(o);
               const due = dueLabel(next?.date);
               return (
-                <button key={o.id} type="button" onClick={() => onOpen(o)} className="grid gap-1.5 rounded border border-border bg-surface p-3 text-left shadow-1 transition-shadow duration-fast hover:shadow-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                <button key={o.id} type="button" onClick={() => onOpen(o)} className="grid gap-1 rounded-sm border border-border bg-surface px-2.5 py-2 text-left shadow-1 transition-shadow duration-fast hover:shadow-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="flex items-center gap-2">
                     <UrgencyDot urgency={urgencyOf(next?.date)} />
                     <span className="truncate font-medium">{o.client}</span>

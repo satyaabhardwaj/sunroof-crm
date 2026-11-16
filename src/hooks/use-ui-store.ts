@@ -15,7 +15,7 @@ type Saved = {
   pinned: Record<string, ViewId>;
   theme: Theme;
   sidebarCollapsed: boolean;
-  /** The view last chosen on screens that remember it (Design), and the last filters per screen. */
+  /** The view last chosen on screens that remember it (Design; a pinned view wins), and the last filters per screen. */
   lastViews: Record<string, ViewId>;
   filters: Record<string, OrderFilters>;
 };
@@ -86,7 +86,7 @@ export const useUi = create<UiState>((set, get) => {
     setUser: (user) => {
       if (get().hydrated && get().user === user) return;
       const saved = load(user);
-      set({ ...saved, user, hydrated: true, views: { ...saved.pinned, ...saved.lastViews } });
+      set({ ...saved, user, hydrated: true, views: { ...saved.lastViews, ...saved.pinned } });
     },
     hydrate: () => {
       if (!get().hydrated) get().setUser(get().user);
