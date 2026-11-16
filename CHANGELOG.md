@@ -4,6 +4,14 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4e: the Factory workspace, dispatch and the drag-and-drop pipeline (16 Nov, branch `sunrooof-upgrade`)
+`/factory` is rebuilt (`src/components/factory`, generic board in `src/components/kanban/pipeline-board.tsx`).
+- **Pipeline** (@dnd-kit/core): New handovers → Accepted → In production → QC → QC passed → Waiting for dispatch payment → Dispatch requested → Ready to dispatch → Dispatched. Dragging a card to a column performs the real action (accept, start, complete, QC pass, packed, ready, dispatched; rafters first, then consoles). Only the next step is allowed; QC can fail back to production through a dialog. Allowed columns light up while dragging. Mouse, touch (press and hold) and keyboard (Space, arrows, Space, Escape); screen readers hear each step. The card moves at once and springs back with the server's reason if the save is refused. The drop column is the one under the pointer.
+- **Buttons as well as dragging:** every card and the order sheet have the same next-step button, so dragging is never the only way.
+- **Order sheet:** stage, required date with overdue badge, next step and QC failed, what to make (models, part codes, PDI, size, ship-to, designer, ships with), required-date change (the only date the factory may move), issues with Report an issue and Resolve (note required; the Design Head is told when an issue is reported), QC history, rafter and console dispatch status. No payment details.
+- **Table view** with required date, models, city, open issues and designer.
+- Checked in the browser as Factory: a mouse drag accepted a handover; dragging back to New handovers was refused ("not the next step. Nothing changed."); a keyboard drag started production; an open issue blocked Start with the server's message until it was resolved with a note; QC failed needed repair or replace and a reason and went back to production; rafters marked ready from the card. Phone width: only the board scrolls sideways; nothing under 44 px. Typecheck, lint (0 errors), 47 frontend tests and the build pass.
+
 ### Sunrooof upgrade, Phase 4d: the Accounts workspace (16 Nov, branch `sunrooof-upgrade`)
 `/accounts` is rebuilt (`src/components/accounts`).
 - **Summary:** payments to verify (count and amount), orders with no value or plan, money still due before the factory (production gates) and before dispatch (orders at the factory).

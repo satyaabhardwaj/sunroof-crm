@@ -16,6 +16,8 @@ Baseline: `pytest backend/tests` 140 passed, 25 skipped, 4 failed (`test_identit
 
 **Phase 4d (16 Nov):** A-02 done (Accounts value, plan and before-Design form); A-09/A-10 done for Accounts.
 
+**Phase 4e (16 Nov):** A-01 done (Factory dispatch ready/dispatched); A-05 Resolve available in the Factory sheet (Design Head screen next).
+
 Still open for later phases: the UI parts of A-04 and A-05 (show all six dates; a Resolve button), A-07's proxy header (now ignored by the backend), and everything in packages P, DS, L, D, M, AC, F, C.
 
 ## P0
