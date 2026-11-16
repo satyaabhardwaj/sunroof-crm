@@ -13,11 +13,12 @@ from datetime import datetime, timezone, timedelta, date as Date
 from uuid import uuid4
 from typing import Literal
 from fastapi import HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, AwareDatetime
 from sqlalchemy import select, update
 from .models import state, users
 from .repository import event
+from .storage import Attachments
 from . import sunroof_rules as R
 from .sunroof_rules import FACTORY_STAGES
 
@@ -864,10 +865,8 @@ def register(app, engine, who, settings=None):
             _, _, data = read(db); order, d = by_token(data, token)
             if d['status'] != 'ready' or d is not order['drawings'][-1]: raise HTTPException(410, 'This design has been decided or replaced. Ask your designer for the latest one.')
             doc = next((x for x in order.get('documents', []) if x['id'] == d['pdf']), None)
-            if not doc or settings is None: raise HTTPException(404, 'File not found.')
-            root = (settings.uploads / 'sunroof').resolve(); path = (root / doc['filename']).resolve()
-            if path.parent != root or not path.is_file(): raise HTTPException(404, 'File unavailable.')
-            return FileResponse(path, media_type=doc['mime'], filename=f"{order['reference']}-V{d['version']}.pdf")
+            if not doc: raise HTTPException(404, 'File not found.')
+        return send_file(doc, f"{order['reference']}-V{d['version']}.pdf")
 
     @app.post('/client/{token}/decision')
     def client_link_decision(token: str, body: ClientDecision):
@@ -1041,32 +1040,104 @@ def register(app, engine, who, settings=None):
         return change(request, body.revision, DEPARTMENTS, op, order_id)
 
     # ------------------------------------------------------------ files
+    # Local folder in development; the private Supabase bucket when hosted (CRM_STORAGE_BACKEND=supabase).
+    # Hosted, file bytes never pass through Vercel (about 4.5 MB per request): the browser uploads straight to the bucket
+    # with a short-lived signed URL, then registers the file here (the server re-checks its content); downloads redirect
+    # to a 60-second signed URL.
+    files = Attachments(settings) if settings is not None else None
+    MAX_FILE = 20 * 1024 * 1024
+    EXT = {'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'application/acad': '.dwg', 'image/vnd.dwg': '.dwg'}
 
-    @app.put('/api/sunroof/orders/{order_id}/documents')
-    async def upload(order_id: str, request: Request, revision: int, kind: Literal['drawing', 'photo', 'cad', 'client_pdf'], visitId: str = ''):
-        # Local preview storage only; never silently fall back from hosted object storage.
-        if settings is None or settings.storage_backend != 'filesystem': raise HTTPException(503, 'Sunroof document storage is not configured for this environment.')
-        raw = await request.body()
-        mime = request.headers.get('content-type', '').split(';')[0]
-        types = {'application/pdf': ('.pdf', raw.startswith(b'%PDF-')), 'image/png': ('.png', raw.startswith(b'\x89PNG\r\n\x1a\n')), 'image/jpeg': ('.jpg', raw.startswith(b'\xff\xd8\xff'))}
-        if kind == 'cad': types = {'application/pdf': types['application/pdf'], 'application/acad': ('.dwg', raw.startswith(b'AC10')), 'image/vnd.dwg': ('.dwg', raw.startswith(b'AC10'))}
-        if kind == 'client_pdf': types = {'application/pdf': types['application/pdf']}
-        if mime not in types or not types[mime][1] or not 0 < len(raw) <= 20*1024*1024 or (kind == 'photo' and mime == 'application/pdf'): raise HTTPException(422, 'Use a valid file up to 20 MB: PDF/PNG/JPEG for visits, DWG or PDF for CAD, PDF for the client copy. Photos must be images.')
-        file_id = str(uuid4()); path = settings.uploads / 'sunroof' / (file_id + types[mime][0])
+    def allowed_types(kind):
+        if kind == 'cad': return ('application/pdf', 'application/acad', 'image/vnd.dwg')
+        if kind == 'client_pdf': return ('application/pdf',)
+        if kind == 'photo': return ('image/png', 'image/jpeg')
+        return ('application/pdf', 'image/png', 'image/jpeg')
+
+    def content_ok(mime, raw):
+        magic = {'application/pdf': b'%PDF-', 'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff', 'application/acad': b'AC10', 'image/vnd.dwg': b'AC10'}
+        return raw.startswith(magic.get(mime, b'\0invalid'))
+
+    BAD_FILE = 'Use a valid file up to 20 MB: PDF/PNG/JPEG for visits, DWG or PDF for CAD, PDF for the client copy. Photos must be images.'
+
+    def may_upload(user, order, kind, visitId):
+        if kind in ('cad', 'client_pdf'):
+            if user['department'] not in ('design', 'design-head', 'admin'): raise HTTPException(403, 'Only Design uploads drawings.')
+            design_stage(order)
+        else:
+            if user['department'] not in ('measurement', 'admin'): raise HTTPException(403, 'Only the visit team uploads visit evidence.')
+            target = next((v for v in order.get('visits', []) if v['id'] == visitId and v['status'] in ('confirmed', 'departed', 'arrived', 'corrections')), None)
+            if not target or (user['department'] == 'measurement' and target['workerId'] != user['staffId']): raise HTTPException(403, 'No assigned visit is open for submission.')
+
+    def register_file(request, revision, order_id, kind, visitId, name, mime):
         def op(data, user, order, db):
-            if kind in ('cad', 'client_pdf'):
-                if user['department'] not in ('design', 'design-head', 'admin'): raise HTTPException(403, 'Only Design uploads drawings.')
-                design_stage(order)
-            else:
-                if user['department'] not in ('measurement', 'admin'): raise HTTPException(403, 'Only the visit team uploads visit evidence.')
-                target = next((v for v in order.get('visits', []) if v['id'] == visitId and v['status'] in ('confirmed', 'departed', 'arrived', 'corrections')), None)
-                if not target or (user['department'] == 'measurement' and target['workerId'] != user['staffId']): raise HTTPException(403, 'No assigned visit is open for submission.')
-            path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw)
-            order.setdefault('documents', []).append({'id': file_id, 'visitId': visitId, 'kind': kind, 'filename': path.name, 'mime': mime})
+            may_upload(user, order, kind, visitId)
+            order.setdefault('documents', []).append({'id': name.rsplit('.', 1)[0], 'visitId': visitId, 'kind': kind, 'filename': name, 'mime': mime})
             record(order, user, 'Uploaded ' + kind.replace('_', ' '))
         try: return change(request, revision, ['measurement', 'design', 'design-head'], op, order_id)
         except Exception:
-            path.unlink(missing_ok=True); raise
+            try: files.delete('sunroof', name)
+            except HTTPException: pass
+            raise
+
+    @app.put('/api/sunroof/orders/{order_id}/documents')
+    async def upload(order_id: str, request: Request, revision: int, kind: Literal['drawing', 'photo', 'cad', 'client_pdf'], visitId: str = ''):
+        # Direct upload (development, and small files anywhere the platform allows).
+        if files is None: raise HTTPException(503, 'Sunroof document storage is not configured for this environment.')
+        raw = await request.body()
+        mime = request.headers.get('content-type', '').split(';')[0]
+        if mime not in allowed_types(kind) or not content_ok(mime, raw) or not 0 < len(raw) <= MAX_FILE: raise HTTPException(422, BAD_FILE)
+        name = str(uuid4()) + EXT[mime]
+        files.put('sunroof', name, raw, overwrite=False)
+        return register_file(request, revision, order_id, kind, visitId, name, mime)
+
+    class UploadTicket(BaseModel):
+        model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+        revision: int | None = None  # accepted (every write sends it); asking for a ticket changes nothing
+        kind: Literal['drawing', 'photo', 'cad', 'client_pdf']
+        visitId: str = Field(default='', max_length=80)
+        contentType: str = Field(max_length=80)
+        size: int = Field(gt=0, le=MAX_FILE)
+
+    @app.post('/api/sunroof/orders/{order_id}/documents/upload-url')
+    def upload_url(order_id: str, body: UploadTicket, request: Request):
+        """Hosted: a signed URL for the browser to put the file straight into the private bucket. Development: {direct: true}."""
+        with engine.connect() as db:
+            _, _, data = read(db); user = identity(db, request, data)
+            permitted(user, ['measurement', 'design', 'design-head'])
+            order = next((o for o in data['orders'] if o['id'] == order_id and scoped(o, user)), None)
+            if not order: raise HTTPException(404, 'Order not found in your workspace.')
+            may_upload(user, order, body.kind, body.visitId)
+        if body.contentType not in allowed_types(body.kind): raise HTTPException(422, BAD_FILE)
+        if files is None or settings.storage_backend != 'supabase': return {'direct': True}
+        name = str(uuid4()) + EXT[body.contentType]
+        return {'direct': False, 'name': name, 'uploadUrl': files.signed_upload('sunroof', name)}
+
+    class FileRegistration(Input):
+        kind: Literal['drawing', 'photo', 'cad', 'client_pdf']
+        visitId: str = Field(default='', max_length=80)
+        name: str = Field(pattern=r'^[0-9a-f-]{36}\.(pdf|png|jpg|dwg)$')
+        contentType: str = Field(max_length=80)
+
+    @app.post('/api/sunroof/orders/{order_id}/documents/register')
+    def register(order_id: str, body: FileRegistration, request: Request):
+        """After a signed upload: check the stored file's size and content, then add it to the order."""
+        if files is None: raise HTTPException(503, 'Sunroof document storage is not configured for this environment.')
+        raw = files.get('sunroof', body.name)
+        if body.contentType not in allowed_types(body.kind) or EXT[body.contentType] != '.' + body.name.rsplit('.', 1)[1] \
+                or not content_ok(body.contentType, raw) or not 0 < len(raw) <= MAX_FILE:
+            try: files.delete('sunroof', body.name)
+            except HTTPException: pass
+            raise HTTPException(422, BAD_FILE)
+        return register_file(request, body.revision, order_id, body.kind, body.visitId, body.name, body.contentType)
+
+    def send_file(doc, download_name):
+        if files is None: raise HTTPException(404, 'File not found.')
+        if settings.storage_backend == 'supabase':
+            return RedirectResponse(files.signed_download('sunroof', doc['filename']), status_code=307)
+        content = files.get('sunroof', doc['filename'])
+        safe = download_name.replace('"', '')
+        return Response(content, media_type=doc['mime'], headers={'Content-Disposition': f'attachment; filename="{safe}"', 'Cache-Control': 'private, no-store'})
 
     @app.get('/api/sunroof/orders/{order_id}/documents/{file_id}')
     def document(order_id: str, file_id: str, request: Request):
@@ -1077,11 +1148,8 @@ def register(app, engine, who, settings=None):
             if doc and user['department'] == 'measurement':  # visit people get only the files of their own visits
                 own = {v['id'] for v in order.get('visits', []) if v['workerId'] == user['staffId']}
                 if doc.get('visitId') not in own: doc = None
-            if not doc or settings is None: raise HTTPException(404, 'File not found.')
-            root = (settings.uploads / 'sunroof').resolve(); path = (root / doc['filename']).resolve()
-            if path.parent != root or not path.is_file(): raise HTTPException(404, 'File unavailable.')
-            return FileResponse(path, media_type=doc['mime'], filename=doc['filename'])
-
+            if not doc: raise HTTPException(404, 'File not found.')
+        return send_file(doc, doc['filename'])
 
 def page(title, body):
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"

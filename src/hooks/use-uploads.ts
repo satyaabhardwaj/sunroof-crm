@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { uploadFile, type ApiError } from "@/lib/api-client";
+import axios from "axios";
+import { createApiClient, uploadFile, type ApiError } from "@/lib/api-client";
 import { uploadType } from "@/lib/schemas/sunroof";
 import type { Workspace } from "@/types/sunroof";
 import { useDepartment, workspaceKey } from "./use-workspace";
@@ -24,14 +25,34 @@ export function useUpload() {
       if ("error" in check) throw new Error(check.error);
       setProgress(0);
       await client.cancelQueries({ queryKey: workspaceKey(department) });
-      const revision = client.getQueryData<Workspace>(workspaceKey(department))?.revision ?? 0;
-      const workspace = await uploadFile<Workspace>(
-        `/api/sunroof/orders/${encodeURIComponent(orderId)}/documents`,
-        file,
-        check.type,
-        { revision, kind, department, visitId },
-        setProgress,
-      );
+      const api = createApiClient();
+      const revision = () => client.getQueryData<Workspace>(workspaceKey(department))?.revision ?? 0;
+      const base = `/api/sunroof/orders/${encodeURIComponent(orderId)}/documents`;
+      // Hosted: the file goes straight to the private bucket (Vercel caps a request at about 4.5 MB), then is registered.
+      const ticket = (await api.post<{ direct: boolean; name?: string; uploadUrl?: string }>(
+        base + "/upload-url",
+        { kind, visitId, contentType: check.type, size: file.size },
+        { params: { department } },
+      )).data;
+      let workspace: Workspace;
+      if (ticket.direct || !ticket.uploadUrl || !ticket.name) {
+        workspace = await uploadFile<Workspace>(base, file, check.type, { revision: revision(), kind, department, visitId }, setProgress);
+      } else {
+        try {
+          await axios.put(ticket.uploadUrl, file, {
+            timeout: 0,
+            headers: { "Content-Type": check.type, "x-upsert": "false" },
+            onUploadProgress: (e) => setProgress(e.total ? e.loaded / e.total : 0),
+          });
+        } catch {
+          throw new Error("The file could not be uploaded. Check your connection and try again.");
+        }
+        workspace = (await api.post<Workspace>(
+          base + "/register",
+          { revision: revision(), kind, visitId, name: ticket.name, contentType: check.type },
+          { params: { department } },
+        )).data;
+      }
       const docs = workspace.orders.find((o) => o.id === orderId)?.documents ?? [];
       const documentId = [...docs].reverse().find((d) => d.kind === kind && (d.visitId ?? "") === visitId)?.id ?? null;
       return { workspace, documentId };

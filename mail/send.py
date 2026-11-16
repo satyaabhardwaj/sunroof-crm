@@ -15,8 +15,12 @@ class Failed(Exception):
     pass
 
 
+NAMES = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM", "FACTORY_EMAIL", "MAIL_TEST_EMAIL")
+
+
 def settings():
-    found = {}
+    # Hosted (Vercel): the same names as server environment variables. Locally, mail/keys.env wins.
+    found = {name: os.environ[name].strip() for name in NAMES if os.environ.get(name, "").strip()}
     path = os.path.join(HERE, "keys.env")
     if os.path.exists(path):
         with open(path, encoding="utf-8") as handle:

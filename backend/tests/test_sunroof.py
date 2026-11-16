@@ -726,3 +726,35 @@ def test_operator_links_a_login_to_its_department(api):
     with api[1].connect() as db:
         mine = [m for m in db.scalar(select(state.c.payload))['sunroof']['members'] if m['userId'] == 'newbie']
     assert mine == [{'userId': 'newbie', 'department': 'accounts', 'staffId': ''}]
+
+
+def test_signed_upload_flow_registers_checked_files(api, tmp_path):
+    # Hosting (16 Nov 2026): files go straight to storage, then are registered; the server re-checks size and content.
+    import uuid as _uuid
+    c = drawings_order(api, designStartedAt='2026-11-14T00:00:00+00:00'); sign_in(c, 'designer')
+    ticket = post(c, 'orders/one/documents/upload-url', kind='cad', contentType='application/acad', size=10)
+    assert ticket.status_code == 200 and ticket.json() == {'direct': True}  # development: direct upload
+    assert post(c, 'orders/one/documents/upload-url', kind='photo', contentType='image/png', size=10).status_code == 403  # Design cannot add visit photos
+    folder = tmp_path / 'uploads' / 'sunroof'; folder.mkdir(parents=True, exist_ok=True)
+    good = f'{_uuid.uuid4()}.dwg'; (folder / good).write_bytes(b'AC1032' + b'\0' * 10)
+    bad = f'{_uuid.uuid4()}.pdf'; (folder / bad).write_bytes(b'<html>not a pdf')
+    r = post(c, 'orders/one/documents/register', kind='cad', name=good, contentType='application/acad')
+    assert r.status_code == 200, r.text
+    assert any(d['filename'] == good and d['kind'] == 'cad' for d in one(c)['documents'])
+    assert post(c, 'orders/one/documents/register', kind='client_pdf', name=bad, contentType='application/pdf').status_code == 422
+    assert not (folder / bad).exists()  # refused files are removed from storage
+    assert post(c, 'orders/one/documents/register', kind='cad', name='../../etc/passwd', contentType='application/acad').status_code == 422
+    sign_in(c, 'other')
+    other = f'{_uuid.uuid4()}.pdf'; (folder / other).write_bytes(b'%PDF-1.4\n%%EOF')
+    assert post(c, 'orders/one/documents/register', kind='client_pdf', name=other, contentType='application/pdf').status_code == 404
+
+
+def test_init_creates_an_empty_workspace_once(tmp_path):
+    from sqlalchemy import create_engine
+    from backend.models import metadata
+    from backend.sunroof_init import init
+    engine = create_engine('sqlite:///' + str(tmp_path / 'fresh.db')); metadata.create_all(engine)
+    assert init(engine) is True
+    assert init(engine) is False  # never overwrites
+    with engine.connect() as db:
+        assert db.scalar(select(state.c.payload))['sunroof'] == {'orders': [], 'designers': [], 'workers': [], 'members': [], 'notifications': []}
