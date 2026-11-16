@@ -281,7 +281,8 @@ export type Workspace = {
   directory?: StaffDirectory;
   stages?: { key: string; label: string; owner: string }[];
   slots?: [string, string][];
-  allocation?: Allocation;
+  /** Only for the Design Head, admins and observers (null for other teams). */
+  allocation?: Allocation | null;
   notifications?: Notice[];
   tasks?: { toMe: TaskRow[]; byMe: TaskRow[]; done: TaskRow[] };
 };

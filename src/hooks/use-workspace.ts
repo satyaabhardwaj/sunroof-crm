@@ -29,9 +29,15 @@ export function useWorkspace(department?: string) {
   const fromUrl = useDepartment();
   const dept = department ?? fromUrl;
   const editing = useUi((s) => s.editing > 0);
+  const client = useQueryClient();
   return useQuery({
     queryKey: workspaceKey(dept),
-    queryFn: ({ signal }) => fetchWorkspace(dept, signal),
+    queryFn: async ({ signal }) => {
+      const fresh = await fetchWorkspace(dept, signal);
+      // A poll that started before a save may answer after it: never go back to an older revision.
+      const cached = client.getQueryData<Workspace>(workspaceKey(dept));
+      return cached && cached.revision > fresh.revision ? cached : fresh;
+    },
     staleTime: 5000,
     refetchInterval: editing ? false : 10000,
     refetchIntervalInBackground: false,
@@ -82,8 +88,9 @@ export function useSunroofMutation<V = void>(
       return data;
     },
     onMutate: async (vars) => {
-      if (!options.optimistic) return {};
+      // Stop any poll in flight so it cannot overwrite the workspace this write returns.
       await client.cancelQueries({ queryKey: key });
+      if (!options.optimistic) return {};
       const previous = client.getQueryData<Workspace>(key);
       if (previous) client.setQueryData(key, options.optimistic(previous, vars));
       return { previous };

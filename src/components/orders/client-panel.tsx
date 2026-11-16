@@ -163,7 +163,7 @@ function ProfileForm({ order: o, writable }: { order: Order; writable: boolean }
               <option value="commercial">Commercial</option>
             </Select>
           </Field>
-          <Field label="Size (sq ft)">
+          <Field label="Size (sq ft)" error={form.formState.errors.squareFeet ? "Enter whole square feet." : undefined}>
             <Input type="number" inputMode="numeric" min={0} {...form.register("squareFeet", { valueAsNumber: true })} />
           </Field>
           <label className="flex min-h-tap items-center gap-3 text-callout sm:col-span-3">

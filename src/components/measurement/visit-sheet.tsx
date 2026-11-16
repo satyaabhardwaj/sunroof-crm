@@ -239,10 +239,10 @@ function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
   return (
     <Section title={v.status === "corrections" ? "Fix and resubmit" : "Results"} description="Drawings and photos go only to this order's designer.">
       <div className="grid gap-2 sm:grid-cols-2">
-        <FilePick label="Measurement drawing" accept=".pdf,.png,.jpg,.jpeg" busy={busyKind === "drawing"} progress={upload.progress}
+        <FilePick label="Measurement drawing" accept=".pdf,.png,.jpg,.jpeg" busy={busyKind === "drawing"} disabled={upload.isPending} progress={upload.progress}
           done={drawings.length ? `${drawings.length}` : undefined}
           onFile={(file) => canUpload && upload.mutate({ orderId: o.id, kind: "drawing", file, visitId: v.id })} />
-        <FilePick label="Site photo" accept="image/png,image/jpeg" capture="environment" busy={busyKind === "photo"} progress={upload.progress}
+        <FilePick label="Site photo" accept="image/png,image/jpeg" capture="environment" busy={busyKind === "photo"} disabled={upload.isPending} progress={upload.progress}
           done={photos.length ? `${photos.length}` : undefined}
           onFile={(file) => canUpload && upload.mutate({ orderId: o.id, kind: "photo", file, visitId: v.id })} />
       </div>

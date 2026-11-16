@@ -105,14 +105,14 @@ function ShareAndDecide({ order: o, drawing: d }: { order: Order; drawing: Drawi
         className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid) send.mutate({ orderId: o.id, version: d.version, email: email.trim() });
+          if (valid || !email.trim()) send.mutate({ orderId: o.id, version: d.version, email: valid ? email.trim() : "" });
         }}
       >
-        <Field label="Client email" hint="They get a link to this exact version. The link works for 30 days." error={email && !valid ? "Enter a valid email address." : undefined}>
+        <Field label="Client email" hint="They get a link to this exact version (30 days). Leave empty to only create the link for WhatsApp or copying." error={email && !valid ? "Enter a valid email address." : undefined}>
           <Input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="client@example.com" />
         </Field>
-        <Button type="submit" disabled={!valid} loading={send.isPending}>
-          <Mail aria-hidden /> {share ? "Send again" : "Email the client"}
+        <Button type="submit" disabled={!!email.trim() && !valid} loading={send.isPending}>
+          <Mail aria-hidden /> {!email.trim() ? (share ? "New link" : "Create link only") : share ? "Send again" : "Email the client"}
         </Button>
       </form>
       {share && (
@@ -173,9 +173,9 @@ function NewVersion({ order: o }: { order: Order }) {
     <div className="grid gap-3 rounded border border-dashed border-border p-3">
       <p className="font-medium">Version {version}{version >= 4 && <span className="font-normal text-muted-foreground"> · goes to the Design Head first</span>}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <FilePick label="CAD file (DWG or PDF)" accept=".dwg,.pdf" done={cad?.filename} busy={upload.isPending && upload.variables?.kind === "cad"} progress={upload.progress}
+        <FilePick label="CAD file (DWG or PDF)" accept=".dwg,.pdf" done={cad?.filename} busy={upload.isPending && upload.variables?.kind === "cad"} disabled={upload.isPending} progress={upload.progress}
           onFile={(file) => upload.mutate({ orderId: o.id, kind: "cad", file })} />
-        <FilePick label="Client PDF" accept=".pdf,application/pdf" done={pdf?.filename} busy={upload.isPending && upload.variables?.kind === "client_pdf"} progress={upload.progress}
+        <FilePick label="Client PDF" accept=".pdf,application/pdf" done={pdf?.filename} busy={upload.isPending && upload.variables?.kind === "client_pdf"} disabled={upload.isPending} progress={upload.progress}
           onFile={(file) => upload.mutate({ orderId: o.id, kind: "client_pdf", file })} />
       </div>
       <Field label="Note for this version (optional)">
@@ -195,16 +195,18 @@ function NewVersion({ order: o }: { order: Order }) {
 }
 
 export function FilePick({
-  label, accept, done, busy, progress, onFile, capture,
+  label, accept, done, busy, progress, onFile, capture, disabled,
 }: {
   label: string; accept: string; done?: string; busy?: boolean; progress?: number; onFile: (f: File) => void; capture?: "environment";
+  /** Another upload on this order is running (one at a time, so the second is not refused as stale). */
+  disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="grid gap-1">
       <input ref={input} type="file" accept={accept} capture={capture} className="sr-only" tabIndex={-1} aria-hidden
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} />
-      <Button type="button" variant={done ? "secondary" : "outline"} className="justify-start" loading={busy} onClick={() => input.current?.click()}>
+      <Button type="button" variant={done ? "secondary" : "outline"} className="justify-start" loading={busy} disabled={disabled && !busy} onClick={() => input.current?.click()}>
         {done ? <Check aria-hidden /> : <FileUp aria-hidden />}
         <span className="truncate">{busy ? `Uploading ${Math.round((progress ?? 0) * 100)}%` : done ? `${label}: uploaded` : `Upload ${label.toLowerCase()}`}</span>
       </Button>

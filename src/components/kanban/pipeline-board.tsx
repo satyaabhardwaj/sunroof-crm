@@ -76,6 +76,7 @@ export function PipelineBoard<T extends { id: string }>({
     if (!item || !e.over) return;
     const from = where(item)!;
     const to = String(e.over.id);
+    if (pending[item.id]) return; // still saving its last move
     if (from !== to && canDrop(item, from, to)) onMove(item, from, to);
   };
 
@@ -94,7 +95,7 @@ export function PipelineBoard<T extends { id: string }>({
       <div className="-mx-4 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
         <div className="flex gap-3" role="list" aria-label={label}>
           {columns.map((c) => (
-            <Column key={c.key} column={c} allowed={active ? canDrop(active, where(active)!, c.key) : null} dragging={!!active} isSource={!!active && where(active) === c.key}>
+            <Column key={c.key} column={c} allowed={active && !pending[active.id] ? canDrop(active, where(active)!, c.key) : null} dragging={!!active} isSource={!!active && where(active) === c.key}>
               {items.filter((i) => where(i) === c.key).map((i) => (
                 <Card key={i.id} id={i.id} label={itemLabel(i)} moving={!!pending[i.id]}>
                   {renderCard(i)}

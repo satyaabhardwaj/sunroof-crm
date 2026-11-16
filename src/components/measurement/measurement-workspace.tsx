@@ -34,6 +34,16 @@ export function MeasurementWorkspace() {
   const rows = useMemo(() => (data ? visitRows(data).filter((r) => !person || r.visit.workerId === person) : []), [data, person]);
   const groups = useMemo(() => groupVisits(rows), [rows]);
   const me = data?.workers.find((w) => w.id === data.staffId);
+  // The bell and the Tasks page ask for an order: open its current visit here.
+  const wanted = useUi((s) => s.openOrderId);
+  const clearWanted = useUi((s) => s.openOrder);
+  useEffect(() => {
+    if (!wanted || !data) return;
+    const order = data.orders.find((o) => o.id === wanted);
+    const visit = order && ([...(order.visits ?? [])].reverse().find((v) => !["approved", "rejected"].includes(v.status)) ?? order.visits?.at(-1));
+    if (order && visit) setOpen({ orderId: order.id, visitId: visit.id });
+    clearWanted(null);
+  }, [wanted, data, clearWanted]);
   // Open on the first list that has something in it, once, when the visits first load.
   const picked = useRef(false);
   useEffect(() => {

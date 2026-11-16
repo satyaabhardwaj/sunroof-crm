@@ -338,7 +338,9 @@ def test_revenue_target_allocation(api):
     ranking = c.get('/api/sunroof/orders/one/designer-ranking').json()['ranking']
     assert [r['designerId'] for r in ranking[:3]] == ['d3', 'd1', 'd2'] and not ranking[3]['eligible']
     assert post(c, 'orders/one/auto-assign').status_code == 200
-    o = one(c); assert o['designerId'] == 'd3' and '₹25.0 lakh of ₹40.0 lakh' in o['history'][-1]['text']
+    o = one(c); assert o['designerId'] == 'd3' and 'most room under the monthly target' in o['history'][-1]['text']
+    # The revenue figures behind that choice are in the Design Head's ranking, not in the order history.
+    assert '₹' not in o['history'][-1]['text']
     d3 = next(d for d in workspace(c)['designers'] if d['id'] == 'd3'); assert d3['monthAssigned'] == 35 * L and d3['monthTarget'] == 40 * L
     assert post(c, 'staff/d2', target=60 * L).status_code == 200
     assert post(c, 'staff/w1', target=60 * L).status_code == 422
@@ -602,3 +604,59 @@ def test_audit_rows_name_the_action(api):
     with api[1].connect() as db:
         actions = [r.action for r in db.execute(select(audit.c.action, audit.c.resource)) if r.resource == 'one']
     assert 'sunroof.orders.receipts' in actions and 'sunroof.orders.receipts.review.reject' in actions
+
+
+def test_unstamped_orders_stay_strict_and_history_has_no_revenue(api):
+    # Security review: orders without `rev` (from before the per-order rule, or written by scripts) must not accept stale saves;
+    # the auto-assign history line must not carry revenue figures.
+    c = prepare(api); sign_in(c, 'designer')
+    old = workspace(c)['revision']
+    edit(api[1], 'one', clientType='hni')  # a write that does not stamp rev (like a script)
+    with api[1].begin() as db: db.execute(update(state).values(rev=state.c.rev + 1))
+    assert c.post('/api/sunroof/orders/one/profile', json={'revision': old, 'projectType': 'commercial'}).status_code == 409
+    sign_in(c, 'head')
+    edit(api[1], 'two', designerId='', stage='assignment')
+    with api[1].begin() as db:
+        payload = db.scalar(select(state.c.payload))
+        for d in payload['sunroof']['designers']: d['skills'] = {k: 5 for k in ('normalClient', 'residential', 'commercial', 'hni', 'celebrity', 'geography', 'propertySize', 'workload')}
+        db.execute(update(state).values(payload=payload))
+    r = post(c, 'orders/two/auto-assign'); assert r.status_code == 200, r.text
+    text = next(o for o in r.json()['orders'] if o['id'] == 'two')['history'][-1]['text']
+    assert 'auto-assigned' in text and '₹' not in text and 'lakh' not in text
+
+
+def test_hosted_client_links_need_a_public_url(api, monkeypatch):
+    from backend.config import Settings
+    import backend.sunroof as S
+    monkeypatch.delenv('CRM_PUBLIC_URL', raising=False)
+    c = drawings_order(api, designStartedAt='2026-11-14T00:00:00+00:00'); sign_in(c, 'designer')
+    cad, pdf = upload_drawings(c); post(c, 'orders/one/drawings', cad=cad, pdf=pdf)
+    app = c.app
+    route = next(r for r in app.routes if getattr(r, 'path', '') == '/api/sunroof/orders/{order_id}/drawings/{version}/send')
+    closure = {name: cell.cell_contents for name, cell in zip(route.endpoint.__code__.co_freevars, route.endpoint.__closure__ or ())}
+    settings = closure['public_base'].__closure__[0].cell_contents if 'public_base' in closure else None
+    assert settings is not None and settings.environment == 'development'
+    object.__setattr__(settings, 'environment', 'production')
+    try:
+        assert post(c, 'orders/one/drawings/1/send').status_code == 503
+        monkeypatch.setenv('CRM_PUBLIC_URL', 'https://crm.sunrooof.example')
+        r = post(c, 'orders/one/drawings/1/send'); assert r.status_code == 200, r.text
+        assert one(c)['drawings'][0]['share']['link'].startswith('https://crm.sunrooof.example/client/')
+    finally:
+        object.__setattr__(settings, 'environment', 'development')
+
+
+def test_bell_does_not_make_team_and_rules_saves_stale_and_measurement_gets_no_money(api):
+    # Code review: opening the bell (personal) must not turn the Design Head's rules/team saves into 409s;
+    # a real staff change still does. Measurement gets no allocation (a money figure) and no designer HR data.
+    c = prepare(api); sign_in(c, 'head')
+    assert post(c, 'allocation', monthlyTarget=400000000, minimumSkill=4).status_code == 200  # stamps shared data
+    old = workspace(c)['revision']
+    sign_in(c, 'designer'); assert post(c, 'notifications/seen').status_code == 200
+    sign_in(c, 'head')
+    assert c.post('/api/sunroof/allocation', json={'revision': old, 'monthlyTarget': 400000000, 'minimumSkill': 3}).status_code == 200
+    old = workspace(c)['revision']
+    assert post(c, 'staff/d1', location='Noida').status_code == 200
+    assert c.post('/api/sunroof/allocation', json={'revision': old, 'monthlyTarget': 400000000, 'minimumSkill': 4}).status_code == 409
+    sign_in(c, 'worker'); w = workspace(c)
+    assert w['allocation'] is None and all('payGrade' not in d and 'skillNotes' not in d for d in w['designers'])

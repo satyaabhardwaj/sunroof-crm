@@ -45,6 +45,7 @@ export function useSkillMatrixImport() {
   const client = useQueryClient();
   return useMutation<Workspace, ApiError, string>({
     mutationFn: async (csv) => {
+      await client.cancelQueries({ queryKey: workspaceKey(department) });
       const revision = client.getQueryData<Workspace>(workspaceKey(department))?.revision ?? 0;
       const { data } = await createApiClient().post<Workspace>("/api/sunroof/skill-matrix", csv, {
         params: { revision, department },

@@ -19,6 +19,12 @@ Writes need:
 
 Factory email returns 403. Signatures are off, and there are no Zoho writes.
 
+## Browser security headers (16 Nov 2026)
+
+`next.config.ts` adds to every response: `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a `Permissions-Policy` (camera and location for this site only). The proxy (`src/lib/backend-proxy.ts`) also passes FastAPI's own `X-Frame-Options` and `Content-Security-Policy`. Scripts are not restricted yet (Next.js streams inline scripts); a nonce-based script policy is a follow-up. Add `Strict-Transport-Security` at the HTTPS host when hosted.
+
+Client approval links are built only from `CRM_PUBLIC_URL` (required when hosted) or the configured origin, never from request headers.
+
 ## Roles
 
 | Role | Can do |

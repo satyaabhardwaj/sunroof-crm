@@ -1,5 +1,6 @@
 "use client";
 import { useForm, Controller } from "react-hook-form";
+import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -46,7 +47,11 @@ export function MoneyForm({ order: o, writable }: { order: Order; writable: bool
           if (dirty.value && v.value != null) body.value = v.value;
           if (dirty.plan && v.plan) body.plan = v.plan as "SM";
           if (dirty.receivedBeforeDesign && v.receivedBeforeDesign != null) body.receivedBeforeDesign = v.receivedBeforeDesign;
-          if (!Object.keys(body).length) return;
+          if (!Object.keys(body).length) {
+            toast.info("Nothing to save. To remove an amount, enter 0.");
+            form.reset(v);
+            return;
+          }
           await save.mutateAsync({ orderId: o.id, ...body }).then(() => form.reset(v), () => undefined);
         })}
       >
@@ -72,7 +77,7 @@ export function MoneyForm({ order: o, writable }: { order: Order; writable: bool
             control={form.control}
             name="receivedBeforeDesign"
             render={({ field }) => (
-              <Field label="Collected by Sales before Design" hint={before ? formatMoney(before) : "Booking money already received"}>
+              <Field label="Collected by Sales before Design" hint={before ? formatMoney(before) : "Booking money already received; enter 0 if none"}>
                 <MoneyInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
               </Field>
             )}

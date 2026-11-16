@@ -4,6 +4,9 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 5: independent review, fixes and report (16 Nov, branch `sunrooof-upgrade`)
+Two fresh reviewers (code and security) went through the whole branch. Fixed: stale polls can no longer overwrite a fresh save; one upload at a time per order; bell and punch-in no longer make rules and team saves stale (`sharedRev`); unstamped orders are stamped on the next save; Measurement and other teams no longer receive the allocation target or designers' pay grade and notes; no revenue in the auto-assign history line; hosted environments refuse client links without `CRM_PUBLIC_URL`; security headers (CSP frame-ancestors, X-Frame-Options, Referrer-Policy, Permissions-Policy, nosniff) on every response, and the proxy passes FastAPI's own; the bell and Tasks open the visit in Measurement; a client link can be made without an email; small form fixes. Report: `SUNROOOF_CRM_IMPROVEMENT_REPORT.md`.
+
 ### Sunrooof upgrade, Phase 4g: cleanup (16 Nov, branch `sunrooof-upgrade`)
 - Removed the old workflow screens (`src/components/deals`, 4,000+ lines and six stylesheets of about 80 KB), the generic CRM pages that were never part of Sunrooof (contacts, companies, deals, activities, reports, settings/organization, pipelines, members, custom fields), and the hooks and types only they used. The app's CSS is now about 7 KB.
 - A department login is sent to its own workspace (an Accounts login opening `/design` goes to `/accounts`; `/` goes to your workspace). Admins and readers can still open every workspace. Before, the new screens would have shown one department's layout with another department's data.

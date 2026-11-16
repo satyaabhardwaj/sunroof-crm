@@ -150,7 +150,7 @@ function DesignerDialog({ designer: d, defaultTarget, onClose }: { designer: Des
             <Field label="Monthly target" hint={target == null ? `Default ${formatLakh(defaultTarget)}` : formatLakh(target)}>
               <MoneyInput value={target} onChange={setTarget} />
             </Field>
-            <Field label="Most open orders" hint="Leave empty for no cap">
+            <Field label="Most open orders" hint="1–200. An existing cap cannot be removed here yet.">
               <Input type="number" inputMode="numeric" min={1} max={200} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
             </Field>
             <Field label="Based in">

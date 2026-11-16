@@ -12,6 +12,8 @@ const passResponse = [
   "content-disposition",
   "x-content-type-options",
   "referrer-policy",
+  "x-frame-options",
+  "content-security-policy",
 ];
 
 /**

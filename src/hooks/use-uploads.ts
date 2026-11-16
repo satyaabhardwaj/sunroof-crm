@@ -23,6 +23,7 @@ export function useUpload() {
       const check = uploadType(kind, file);
       if ("error" in check) throw new Error(check.error);
       setProgress(0);
+      await client.cancelQueries({ queryKey: workspaceKey(department) });
       const revision = client.getQueryData<Workspace>(workspaceKey(department))?.revision ?? 0;
       const workspace = await uploadFile<Workspace>(
         `/api/sunroof/orders/${encodeURIComponent(orderId)}/documents`,

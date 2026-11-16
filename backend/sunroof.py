@@ -318,13 +318,13 @@ def register(app, engine, who, settings=None):
                       'monthAssigned': R.month_revenue(data['orders'], d['id']), 'monthTarget': d.get('target') or target} for d in data['designers']]
         if dept != 'design-head' and user['department'] not in ('admin', 'observer'):
             # Revenue against target is the Design Head's allocation data; other teams see no designer money.
-            designers = [{k: v for k, v in d.items() if k not in ('monthAssigned', 'monthTarget', 'target')} for d in designers]
+            designers = [{k: v for k, v in d.items() if k not in ('monthAssigned', 'monthTarget', 'target', 'skillNotes', 'payGrade')} for d in designers]
         workers = [{**w, 'available': R.available(w)} for w in data['workers']]
         return {'orders': orders, 'designers': designers, 'workers': workers, 'availability': availability,
                 'revision': revision, 'writable': user['role'] != 'reader', 'department': dept,
                 'access': user['department'], 'staffId': user['staffId'], 'demo': data.get('demo', False), 'directory': data.get('directory'),
                 'stages': [{'key': k, 'label': l, 'owner': o} for k, l, o in R.STAGES], 'slots': [[a.strftime('%H:%M'), b.strftime('%H:%M')] for a, b in R.SLOTS],
-                'allocation': {**R.DEFAULT_ALLOCATION, **data.get('allocation', {})}, 'notifications': inbox(data, user), 'tasks': task_rows(data, user),
+                'allocation': {**R.DEFAULT_ALLOCATION, **data.get('allocation', {})} if (dept == 'design-head' or user['department'] in ('admin', 'observer')) else None, 'notifications': inbox(data, user), 'tasks': task_rows(data, user),
                 'departments': list(DEPARTMENTS) if user['department'] in ('admin', 'observer') else [user['department']]}
 
     def notify(data, to, order, text):
@@ -346,6 +346,12 @@ def register(app, engine, who, settings=None):
         if owner != before_owner and owner not in ('design', user['department']):
             notify(data, 'dept:' + owner, order, R.journey(order)['label'] + ': ' + order.get('client', ''))
 
+    def shared_view(data):
+        """Staff, settings and members, without punch-in (personal), to tell whether workspace-wide data changed."""
+        strip = lambda people: [{k: v for k, v in p.items() if k != 'presence'} for p in people]
+        return (strip(data.get('designers', [])), strip(data.get('workers', [])), data.get('allocation'), data.get('members'),
+                data.get('skillMatrix'), data.get('directory'))
+
     def action_name(request):
         # Audit action from the route, e.g. sunroof.orders.receipts.review (max 80 characters).
         route = getattr(request.scope.get('route'), 'path', '') or request.url.path
@@ -363,7 +369,11 @@ def register(app, engine, who, settings=None):
             current, _, initial = read(db); user = identity(db, request, initial); permitted(user, roles)
             if revision != current:
                 target = next((o for o in initial['orders'] if o['id'] == order_id), None) if order_id else None
-                untouched = target is not None and revision < current and target.get('rev', 0) <= revision
+                # Orders never stamped (written before this rule or by a script) are treated as changed: strict, as before.
+                untouched = target is not None and 'rev' in target and revision < current and target['rev'] <= revision
+                if not order_id and not personal and revision < current:
+                    # Team, rules and assign-all depend on staff, settings and every order: accept only if none of those moved.
+                    untouched = 'sharedRev' in initial and initial['sharedRev'] <= revision and all('rev' in o and o['rev'] <= revision for o in initial['orders'])
                 if not (personal or untouched):
                     raise HTTPException(409, 'Another team updated this order. Refresh and review before retrying; your form is retained.')
             changed = db.execute(update(state).where(state.c.id == 1, state.c.rev == current).values(rev=current + 1))
@@ -380,6 +390,10 @@ def register(app, engine, who, settings=None):
             before = {o['id']: o for o in initial['orders']}
             for o in data['orders']:  # stamp every order this change touched (areas also touch their project)
                 if before.get(o['id']) != o: o['rev'] = revision + 1
+                # First save after the per-order rule went live: an order never stamped last changed at or before now.
+                elif 'rev' not in o: o['rev'] = revision
+            if shared_view(initial) != shared_view(data): data['sharedRev'] = revision + 1
+            elif 'sharedRev' not in data: data['sharedRev'] = revision
             db.execute(update(state).where(state.c.id == 1).values(payload=payload))
             event(db, user['id'], (action_name(request) + ('.' + detail if detail else ''))[:80], order_id)
             return project(data, revision + 1, user, request)
@@ -472,9 +486,8 @@ def register(app, engine, who, settings=None):
         if not best['eligible']: raise HTTPException(422, 'No designer is rated for this order yet. Rate the team in the skill matrix.')
         order.update(designerId=best['designerId'], assignedAt=now())
         if order['stage'] == 'assignment': order['stage'] = 'measurement'
-        lakh = lambda paise: f"₹{paise / R.LAKH:.1f} lakh"
-        record(order, user, f"Designer auto-assigned: {best['name']} (skill {best['lowest']}+ for {', '.join(best['traits'])}; "
-                            f"{lakh(best['assigned'])} of {lakh(best['target'])} assigned this month)")
+        # Revenue figures stay out of the order history (history reaches Design and Accounts); the ranking shows them to the Design Head.
+        record(order, user, f"Designer auto-assigned: {best['name']} (skill {best['lowest']}+ for {', '.join(best['traits'])}; most room under the monthly target)")
 
     @app.post('/api/sunroof/orders/{order_id}/auto-assign')
     def auto_assign_one(order_id: str, body: Input, request: Request):
@@ -766,6 +779,8 @@ def register(app, engine, who, settings=None):
         # can be chosen by whoever sends the request, which would let a link point at another site).
         configured = os.environ.get('CRM_PUBLIC_URL', '').rstrip('/')
         if configured: return configured
+        if settings is not None and settings.environment != 'development':
+            raise HTTPException(503, 'Client links need CRM_PUBLIC_URL, the address clients open. Ask the administrator to set it.')
         return (settings.origin if settings else str(request.base_url)).rstrip('/')
 
     @app.post('/api/sunroof/orders/{order_id}/drawings/{version}/send')

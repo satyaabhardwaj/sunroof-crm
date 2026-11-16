@@ -39,7 +39,7 @@ function AllocationForm({ ws }: { ws: Workspace }) {
   }, [a?.monthlyTarget, a?.minimumSkill, a?.largeSquareFeet]);
   const dirty = target !== (a?.monthlyTarget ?? null) || minimum !== (a?.minimumSkill ?? 4) || large !== (a?.largeSquareFeet ? String(a.largeSquareFeet) : "");
   useEditing(dirty);
-  const error = target == null || target <= 0 ? "Enter a target above zero." : large && !(Number(large) >= 1) ? "Enter square feet, or leave it empty." : "";
+  const error = target == null || target <= 0 ? "Enter a target above zero." : large && !(Number.isInteger(Number(large)) && Number(large) >= 1) ? "Enter whole square feet, or leave it empty." : "";
   return (
     <Section title="Allocation rules" description="First the skill sheet decides who can take an order, then the designer with the most room under their monthly revenue target gets it. Only punched-in designers count when anyone has punched in today.">
       <form
@@ -60,7 +60,7 @@ function AllocationForm({ ws }: { ws: Workspace }) {
               {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
             </Select>
           </Field>
-          <Field label="Large site from (sq ft)" hint="Orders this big also need the Property size skill. Still to be decided; leave empty until it is." error={large && !(Number(large) >= 1) ? error : undefined}>
+          <Field label="Large site from (sq ft)" hint="Orders this big also need the Property size skill. Still to be decided; leave empty until it is." error={large && !(Number.isInteger(Number(large)) && Number(large) >= 1) ? error : undefined}>
             <Input type="number" inputMode="numeric" min={1} value={large} onChange={(e) => setLarge(e.target.value)} />
           </Field>
         </fieldset>

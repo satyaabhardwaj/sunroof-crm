@@ -56,7 +56,7 @@ Rafters go first, consoles after. A verified dispatch payment requests dispatch 
 ## Configuration
 
 - Email: `mail/keys.env` (copy `mail/keys.env.example`): company SMTP mailbox and `FACTORY_EMAIL`. While `MAIL_TEST_EMAIL` is set, every email goes only there. Without a mailbox, links are still created and the history says the email was not sent.
-- Client links: `CRM_PUBLIC_URL` (the address clients open). Without it, the address the designer is using is used.
+- Client links: `CRM_PUBLIC_URL` (the address clients open). Required when hosted (sending is refused without it); in development it falls back to `CRM_ORIGIN`. Request headers are never used.
 - Zoho: `.local/zoho.env` (git-ignored, owner-only), or `SUNROOOF_ZOHO_ENV`. `/staff-sync` reads active Designers and Installation Managers and adds new ones; it keeps CRM-only fields (skills, location, capacity). Nothing is written to Zoho. Zoho holds no staff locations, so they are entered in the CRM.
 
 ## Endpoints added (all under `/api/sunroof`)
