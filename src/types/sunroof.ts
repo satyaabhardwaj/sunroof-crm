@@ -306,10 +306,23 @@ export type Calendar = {
   suggestion: { workerId: string; date: string; slot: number } | null;
 };
 
-/** GET /api/sunroof/orders/{id}/designer-ranking */
-export type DesignerRanking = {
-  ranking: { designerId: string; name: string; eligible: boolean; lowest: number; traits: string[]; assigned: number; target: number }[];
+/** GET /api/sunroof/orders/{id}/designer-ranking (sunroof_rules.rank_designers): best first. */
+export type RankedDesigner = {
+  designerId: string;
+  name: string;
+  /** Sum and lowest of the scores for the skills this order needs (`traits`). */
+  skill: number;
+  lowest: number;
+  eligible: boolean;
+  /** Paise assigned this month, the monthly target, and the room left. */
+  assigned: number;
+  target: number;
+  room: number;
+  load: number;
+  available: boolean;
+  traits: SkillKey[];
 };
+export type DesignerRanking = { ranking: RankedDesigner[] };
 
 /** GET /api/auth/me */
 export type Me = { id: string; email?: string | null; role: "admin" | "reader" | "assigned"; active?: number; mfa_enrollment_required?: boolean; sessionExpiresAt?: number };

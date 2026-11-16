@@ -17,6 +17,7 @@ Facts already confirmed in the code: the Magppie rules in `CLAUDE.md` (GST on th
 - Phase 1 (audit): done, `docs/SUNROOOF-AUDIT.md`.
 - Phase 2 (backend): done; 152 passed, 25 skipped, 0 failed.
 - Phase 3 (design system and data layer): done, `docs/SUNROOOF-DESIGN-SYSTEM.md`, `/ui-kit`. Phase 4 prompts should also say: read docs/SUNROOOF-DESIGN-SYSTEM.md.
+- Phase 4f (Design Head): done. Next: cleanup.
 - Phase 4e (Factory, dispatch, drag-and-drop pipeline): done. Remaining: Design Head (reuse `OrderSheet` from Design and `FactorySheet` issues/Resolve), then cleanup.
 - Phase 4d (Accounts workspace): done.
 - Phase 4c (Measurement workspace, phone first): done. Remaining Phase 4 sessions: Factory + dispatch + dnd-kit pipeline, Design Head, then cleanup of the legacy screens and generic pages.

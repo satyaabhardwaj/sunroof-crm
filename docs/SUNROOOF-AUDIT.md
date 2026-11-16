@@ -18,6 +18,8 @@ Baseline: `pytest backend/tests` 140 passed, 25 skipped, 4 failed (`test_identit
 
 **Phase 4e (16 Nov):** A-01 done (Factory dispatch ready/dispatched); A-05 Resolve available in the Factory sheet (Design Head screen next).
 
+**Phase 4f (16 Nov):** A-08 done (assignment, ranking, skills, targets, allocation, skill matrix, Zoho sync, regions); A-05 Resolve on the Design Head screen.
+
 Still open for later phases: the UI parts of A-04 and A-05 (show all six dates; a Resolve button), A-07's proxy header (now ignored by the backend), and everything in packages P, DS, L, D, M, AC, F, C.
 
 ## P0

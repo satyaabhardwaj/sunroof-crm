@@ -4,6 +4,14 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 4f: the Design Head workspace (16 Nov, branch `sunrooof-upgrade`)
+`/design-head` is rebuilt (`src/components/design-head`); no department route uses the legacy screens any more.
+- **To do:** orders to assign (Assign automatically, Assign all automatically, or See ranking: best match first, the skills the order needs, each designer's lowest needed skill, this month's revenue against target with a bar, open orders, punched in; assign anyone by hand), V4+ drawings to approve (client PDF and CAD, last feedback, Approve for the client or Return with a required reason), and open factory issues (Resolve with a required note).
+- **Orders:** every order in a sortable table, opening the same order sheet Design uses.
+- **Team:** designers with the eight skills (green when at or above the minimum), punched in, open orders, revenue against target; edit skills, own monthly target, cap on open orders and location; visit people with role, region and location; add a designer or visit person.
+- **Rules:** monthly revenue target for everyone, minimum skill, the large-site size (still to be decided; left empty), skill matrix CSV upload, and Read staff from Zoho (read only).
+- Checked through the Next.js proxy as the Design Head: ranking for an HNI residential order, manual assignment, returning V4 without a reason refused, approving V4 sent it to the client, editing a designer's skills and target, saving the rules. (The Browser pane was hidden this session, so the screens were not clicked through; the actions they call were.) Typecheck, 47 frontend tests and the build pass.
+
 ### Sunrooof upgrade, Phase 4e: the Factory workspace, dispatch and the drag-and-drop pipeline (16 Nov, branch `sunrooof-upgrade`)
 `/factory` is rebuilt (`src/components/factory`, generic board in `src/components/kanban/pipeline-board.tsx`).
 - **Pipeline** (@dnd-kit/core): New handovers → Accepted → In production → QC → QC passed → Waiting for dispatch payment → Dispatch requested → Ready to dispatch → Dispatched. Dragging a card to a column performs the real action (accept, start, complete, QC pass, packed, ready, dispatched; rafters first, then consoles). Only the next step is allowed; QC can fail back to production through a dialog. Allowed columns light up while dragging. Mouse, touch (press and hold) and keyboard (Space, arrows, Space, Escape); screen readers hear each step. The card moves at once and springs back with the server's reason if the save is refused. The drop column is the one under the pointer.
