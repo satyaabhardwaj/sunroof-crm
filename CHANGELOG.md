@@ -4,6 +4,17 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Sunrooof upgrade, Phase 2: backend fixes (16 Nov, branch `sunrooof-upgrade`)
+From the audit in `docs/SUNROOOF-AUDIT.md`:
+- Saving some dates no longer clears the others (rafter and console dispatch dates were wiped).
+- Factory issues can be resolved by Factory or the Design Head with a note (owner's decision, 16 Nov); only open issues block production. The Design Head is told when an issue is reported.
+- A save is refused as "Another team updated this order" only when that order really changed; opening the bell or punching in no longer causes conflicts for others.
+- Client approval links use `CRM_PUBLIC_URL` (or the configured origin), never request headers. **Set `CRM_PUBLIC_URL` to the address clients should open.**
+- Designer revenue against target is sent only to the Design Head and admins.
+- Audit rows name the action (for example `sunroof.orders.receipts.review.reject`).
+- Area model lines are validated; a visit whose person was removed returns a clear error.
+- Tests: 8 new; full backend suite 152 passed, 25 skipped, 0 failed (the 4 old `test_identity.py` failures are fixed).
+
 ### Complete project guide (16 Nov)
 - `docs/SUNROOOF-PROJECT-GUIDE.md`: architecture, folders, database, sign-in and permissions, the 20 stages, every business rule, tasks and bell, API, screens, integrations, configuration, running, tests, Git status, decisions with their sources, open questions.
 

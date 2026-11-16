@@ -327,7 +327,7 @@ Needs all of: a client-approved version; the production gate fully confirmed; th
 
 ### 8.6 Factory, QC and packing
 
-Accept handover → start production (blocked while a reported issue is open; the issue policy is undecided) → production complete → **QC**: pass → packing; **fail** → choose **repair** or **replace** with a reason → **back to production started**, then QC again → **packed** (needs a passed QC). Every step notifies the designer.
+Accept handover → start production (blocked while a reported issue is open; Factory or the Design Head resolves it with a note, owner 16 Nov) → production complete → **QC**: pass → packing; **fail** → choose **repair** or **replace** with a reason → **back to production started**, then QC again → **packed** (needs a passed QC). Every step notifies the designer.
 
 ### 8.7 Dispatch: rafters, then consoles
 
@@ -405,7 +405,7 @@ All under `/api/sunroof` unless shown. Writes send `{"revision": N, …}` (the w
 | `GET /client/{token}` · `/file` · `POST /decision` | Client (no login) | Approval page, PDF, approve/ask for changes |
 | `POST /orders/{id}/dates` | Design (all dates), Factory (required date only) | Key dates |
 | `POST /orders/{id}/handover` | Design | Send to factory (`pdiRequired`, default false) |
-| `POST /orders/{id}/factory` | Factory | `accept`, `issue`, `start`, `complete`, `qc_pass`, `qc_fail`, `packed` |
+| `POST /orders/{id}/factory` | Factory (Design Head: `resolve` only) | `accept`, `issue`, `resolve` (`issueId`, note), `start`, `complete`, `qc_pass`, `qc_fail`, `packed` |
 | `POST /orders/{id}/dispatch` | Design (`request`), Factory (`ready`, `dispatched`) | Rafters / consoles |
 | `POST /notifications/seen` · `/hide` | everyone | Clear the red count · cross one line / Clear all a column |
 | `POST /tasks/{id}/report` | Whoever the task is for | Done / not done |
@@ -450,7 +450,7 @@ Next.js 15 (React 19, TypeScript) at the repository root. The UI/UX redesign is 
 | Setting | Where | Purpose |
 |---|---|---|
 | `CRM_BACKEND_URL` | Next.js server env | Where Next.js reaches FastAPI (default `http://127.0.0.1:4301`) |
-| `CRM_PUBLIC_URL` | FastAPI env | Address clients open approval links on (falls back to the designer's address) |
+| `CRM_PUBLIC_URL` | FastAPI env | Address clients open approval links on (falls back to `CRM_ORIGIN`; request headers are never used) |
 | `CRM_ENV`, `CRM_ORIGIN`, `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `CRM_AUTH_REALM`, `CRM_STORAGE_BACKEND`, `CRM_UPLOADS_DIR`, `SUPABASE_*` | FastAPI env | Environment, database, storage ([DEPLOYMENT](DEPLOYMENT.md)) |
 | `NEXT_PUBLIC_SOCKET_URL` | Next.js | Optional live refresh (not used today; screens refresh every 4 s) |
 | `mail/keys.env` | git-ignored | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `FACTORY_EMAIL`, `MAIL_TEST_EMAIL` |
@@ -569,7 +569,7 @@ git push -u origin main
 6. **Freight:** when areas ship together, who approves a freight waiver? Can a grouped area later ship alone?
 7. **Simple projects** skipping post-design: the checklist and who decides.
 8. **"Management" receipts:** a discount, or a separate way money is received?
-9. **Factory issues:** does a reported issue block production, and who resolves it?
+9. ~~Factory issues~~: decided 16 Nov: an open issue blocks production; Factory or the Design Head resolves it with a note.
 10. **Who is Factory Head:** Chitranjan (in the meetings) or Ranjay (in Zoho)?
 
 ---

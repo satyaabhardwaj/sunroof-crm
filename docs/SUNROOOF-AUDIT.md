@@ -6,6 +6,8 @@ Severity: **P0** broken workflow, security hole, data loss or wrong money · **P
 
 Baseline: `pytest backend/tests` 140 passed, 25 skipped, 4 failed (`test_identity.py`, pre-existing); `npm run typecheck` passes.
 
+**Phase 2 (16 Nov) fixed A-04, A-05, A-06, A-07 (backend side), A-11, A-21, A-22, A-23, A-26** with 8 new tests; full suite 152 passed, 25 skipped, 0 failed. Still open for later phases: the UI parts of A-04 and A-05 (show all six dates; a Resolve button), A-07's proxy header (now ignored by the backend), and everything in packages P, DS, L, D, M, AC, F, C.
+
 ## P0
 
 | ID | Where | Finding | Fix |
