@@ -23,6 +23,13 @@ export const WHERE_KEYS = [
 ] as const;
 export type WhereKey = (typeof WHERE_KEYS)[number][0];
 
+/** Two narrower "Where it is" chips inside Design (owner, 17 Nov): drawings still to make, and versions waiting for a yes. */
+export const DESIGN_STEPS = [
+  ["design-make", "Design to be made"],
+  ["design-approve", "Design to be approved"],
+] as const;
+export type DesignStep = (typeof DESIGN_STEPS)[number][0];
+
 export type Filters = { scope: "all" | "needs"; due: string[]; where: string | null; when?: "overdue" | "soon" | null };
 export type DueItem = { kind: "task" | "measurement" | "pdi" | "dispatch" | "install" | "handover"; label: string; date: string };
 export type Urgency = "overdue" | "soon" | null;
@@ -82,6 +89,19 @@ export function whereOf(o: Order): WhereKey | null {
   return null;
 }
 
+/** Design to be made (measurement done, design in progress) or to be approved (a version with the Design Head or the client). */
+export function designStepOf(o: Order): DesignStep | null {
+  const key = o.stageInfo?.key ?? "";
+  if (key === "measurement_done" || key === "design_in_progress") return "design-make";
+  if (key === "approval_pending") return "design-approve";
+  return null;
+}
+
+/** A "Where it is" chip matches its stage group; the two design steps match only their own stages. */
+export function inWhere(o: Order, where: string): boolean {
+  return where.startsWith("design-") ? designStepOf(o) === where : whereOf(o) === where;
+}
+
 /** Every dated thing on the order, for the calendar and timeline. */
 export function dueItems(o: Order): DueItem[] {
   const items: DueItem[] = [];
@@ -132,7 +152,7 @@ export function applyFilters(orders: Order[], f: Filters, today = todayIST()): O
       (f.scope === "all" || needsMe(o)) &&
       (!f.when || urgencyOf(nextDue(o, today)?.date, today) === f.when) &&
       (!f.due.length || dueKinds(o).some((k) => f.due.includes(k))) &&
-      (!f.where || whereOf(o) === f.where),
+      (!f.where || inWhere(o, f.where)),
   );
 }
 
@@ -141,15 +161,15 @@ const worst = (a: Urgency, b: Urgency): Urgency => (a === "overdue" || b === "ov
 /** Live counts and the worst urgency per chip, over the orders in the chosen scope. */
 export function chipStats(orders: Order[], scope: Filters["scope"], today = todayIST()) {
   const due = Object.fromEntries(DUE_KINDS.map(([k]) => [k, { count: 0, urgency: null as Urgency }])) as Record<DueKind, { count: number; urgency: Urgency }>;
-  const where = Object.fromEntries(WHERE_KEYS.map(([k]) => [k, { count: 0, urgency: null as Urgency }])) as Record<WhereKey, { count: number; urgency: Urgency }>;
+  const where = Object.fromEntries([...WHERE_KEYS, ...DESIGN_STEPS].map(([k]) => [k, { count: 0, urgency: null as Urgency }])) as Record<WhereKey | DesignStep, { count: number; urgency: Urgency }>;
   for (const o of orders) {
     if (scope === "needs" && !needsMe(o)) continue;
     for (const k of dueKinds(o)) {
       due[k].count++;
       due[k].urgency = worst(due[k].urgency, urgencyOf(dueDateFor(o, k), today));
     }
-    const w = whereOf(o);
-    if (w) {
+    for (const w of [whereOf(o), designStepOf(o)]) {
+      if (!w) continue;
       where[w].count++;
       where[w].urgency = worst(where[w].urgency, urgencyOf(nextDue(o, today)?.date, today));
     }

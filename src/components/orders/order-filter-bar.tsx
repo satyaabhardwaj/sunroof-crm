@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { NO_FILTERS, type OrderFilters } from "@/hooks/use-ui-store";
 import { todayIST } from "@/lib/dates";
-import { DUE_KINDS, WHERE_KEYS, chipStats, needsMe, nextDue, urgencyOf, type Urgency } from "@/lib/order-due";
+import { DESIGN_STEPS, DUE_KINDS, WHERE_KEYS, chipStats, needsMe, nextDue, urgencyOf, type Urgency } from "@/lib/order-due";
 import { cn } from "@/lib/utils";
 import type { Order } from "@/types/sunroof";
 
@@ -117,9 +117,13 @@ export function OrderFilterBar({
   const whereChips = (short: boolean) => (
     <div role="group" aria-label="Where it is (one)" className="flex flex-wrap items-center gap-1.5">
       <span aria-hidden className={label}>Where it is</span>
-      {WHERE_KEYS.map(([k, name]) => (
-        <Chip key={k} label={short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />
-      ))}
+      {WHERE_KEYS.flatMap(([k, name]) => [
+        <Chip key={k} label={short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />,
+        // The two design steps sit right after Design: a narrower pick inside it.
+        ...(k === "design" ? DESIGN_STEPS.map(([d, dname]) => (
+          <Chip key={d} label={dname} name={dname} count={stats.where[d].count} urgency={stats.where[d].urgency} selected={filters.where === d} onClick={() => onChange({ ...filters, where: filters.where === d ? null : d })} />
+        )) : []),
+      ])}
     </div>
   );
 
