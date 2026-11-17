@@ -132,7 +132,7 @@ function TaskCard({ task: t, list, onOpen, onReport }: { task: TaskRow; list: Ta
             {t.client} <span className="tabular text-muted-foreground">· {t.reference}</span>
           </p>
           <p className="mt-1 text-footnote text-muted-foreground">
-            {list === "byMe" ? `For ${t.to}` : t.by ? `Given by ${t.by}` : `For ${t.to}`}
+            Given by <span className="font-medium text-foreground">{t.by || "Workflow"}</span> · for {t.to}
             {t.since && ` · since ${formatRelative(t.since)}`}
             {list === "done" && t.closedAt && ` · closed ${formatDay(t.closedAt)}${t.closedBy ? ` by ${t.closedBy}` : ""}`}
           </p>

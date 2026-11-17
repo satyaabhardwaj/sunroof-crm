@@ -4,6 +4,14 @@ All notable changes to the Magppie CRM. Dates are 2026.
 
 ## Unreleased
 
+### Real Zoho data and test logins on the live site; task givers; Calendar and Timeline buttons (17 Nov)
+- **Every task names who gave it.** Tasks nobody recorded a giver for (untouched or imported orders) take the person who last moved the order; each card reads "Given by … · for …".
+- **Measurement checklist (provisional, flagged on screen):** the free-text box is now the Sunrooof Zoho order fields (site measurements, floor, number of unique areas, site in-charge phone, Google Maps link, site video taken) plus optional notes, prefilled from Zoho where the order has them. To be replaced by Manish's list (`src/lib/measurement-checklist.ts`).
+- **Design page:** Calendar and Timeline have their own buttons beside the View menu (Cards, Kanban, List).
+- **`scripts/sunrooof_zoho_import.py`** reads Sunrooof Zoho CRM (GET only) and brings in the designers (anyone set as Designer on orders, so Lekhni too), installation managers, and the visit people who are not installation managers (as measurement executives), plus up to 10 orders per designer spread over the stages, orders still at measurement, a few per measurement person and a few with no designer. Each order's Zoho payment milestones become its gate dues and receipts (paid and confirmed in Zoho = confirmed; paid only = waiting for Accounts). Marked `zoho-order-…`; `--remove` takes them out. Run on the live site: 79 orders, the 12 sample orders removed.
+- **`scripts/sunrooof_test_logins.py`** makes one live-site test login per department (`…@sunrooof.test`, one password kept in `.local/test-logins.txt`), linked to real staff records; `--disable` switches them off.
+- **Fixed:** the `crm_app` password in `.local/hosted.env` did not match the live database; a new one is set in the database, the file and Vercel. `MIGRATION_DATABASE_URL` now uses the session pooler (the direct `db.…` host does not resolve from this Mac).
+
 ### Go-live preparation: security fixes, end-to-end testing, view pinning (16–17 Nov)
 - **Security (from the independent review):** sessions end 12 hours after sign-in however active (new `created` column, Alembic `0007`; run `npm run db:migrate`); a client approval link shows only what was decided once decided, and its PDF is refused (410); Measurement sees and downloads only its own visits' files.
 - **Found by end-to-end testing and fixed:** "Accept the handover" was given to the designer instead of the factory; the Done task list showed only each order's last 10 closed tasks; workspace pages could draw differently on the server and in the browser (React hydration mismatch) because the shell already held the data; during the redirect to your own workspace the page now shows a placeholder instead of another layout; visit file links are 44 px on phones.

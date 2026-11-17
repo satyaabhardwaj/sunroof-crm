@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Notice } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +21,7 @@ import { documentUrl, useUpload } from "@/hooks/use-uploads";
 import { useVisitAction } from "@/hooks/use-visits";
 import { useEditing } from "@/hooks/use-workspace";
 import { formatDay, formatRelative, formatTime } from "@/lib/dates";
+import { CHECKLIST_PROVISIONAL, MEASUREMENT_CHECKLIST, type ChecklistValues, fromLines, missing, toLines } from "@/lib/measurement-checklist";
 import type { Order, Visit, Workspace } from "@/types/sunroof";
 import { addressLine, mapsUrl, nextAction } from "./visits";
 
@@ -216,22 +218,26 @@ function MoveDialog({ open, onClose, order: o, visit: v }: { open: boolean; onCl
 
 /**
  * Results: measurement drawings and site photos (camera on phones), what was checked, then submit.
- * The checklist template is still to come from Manish (open question), so each line typed is one item.
+ * The checklist is PROVISIONAL: Sunrooof Zoho order fields until Manish sends the real list (src/lib/measurement-checklist.ts).
  */
 function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
   const upload = useUpload();
   const act = useVisitAction();
-  const [notes, setNotes] = useState(v.checklist.join("\n"));
+  const [start] = useState(() => fromLines(v.checklist, o));
+  const [values, setValues] = useState<ChecklistValues>(start.values);
+  const [notes, setNotes] = useState(start.notes);
   const [error, setError] = useState("");
-  useEditing(notes !== v.checklist.join("\n"));
+  useEditing(toLines(values, notes).join("\n") !== v.checklist.join("\n"));
+  const set = (key: keyof ChecklistValues, value: string) => (setValues((x) => ({ ...x, [key]: value })), setError(""));
   const files = (o.documents ?? []).filter((d) => d.visitId === v.id);
   const drawings = files.filter((d) => d.kind === "drawing");
   const photos = files.filter((d) => d.kind === "photo");
   const canUpload = ["confirmed", "departed", "arrived", "corrections"].includes(v.status);
   const submit = () => {
-    const checklist = notes.split("\n").map((l) => l.trim()).filter(Boolean);
+    const checklist = toLines(values, notes);
     if (!drawings.length || !photos.length) return setError("Upload at least one measurement drawing and one site photo.");
-    if (!checklist.length) return setError("Write what you checked, one item per line.");
+    const gaps = missing(values);
+    if (gaps.length) return setError("Fill in: " + gaps.join(", ") + ".");
     setError("");
     act.mutate({ orderId: o.id, visitId: v.id, action: "submit", checklist, documents: files.map((d) => d.id) });
   };
@@ -258,10 +264,41 @@ function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
           ))}
         </ul>
       )}
-      <Field label="What did you check?" required hint="One item per line, for example: Ceiling height measured." error={error}>
-        <Textarea rows={4} value={notes} maxLength={20000} onChange={(e) => (setNotes(e.target.value), setError(""))} />
-      </Field>
-      <Button size="lg" loading={act.isPending} onClick={submit} disabled={v.status === "confirmed" && !files.length && !notes}>
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 flex flex-wrap items-center gap-2 text-headline">
+          Site checklist
+          {CHECKLIST_PROVISIONAL && <Badge tone="warning">Provisional</Badge>}
+        </legend>
+        {CHECKLIST_PROVISIONAL && (
+          <Notice tone="warning">These are the fields from the Sunrooof Zoho order for now. The final checklist is to be confirmed with Manish.</Notice>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MEASUREMENT_CHECKLIST.map((item) => (
+            <Field key={item.key} label={item.label} required={item.required} hint={item.hint}>
+              {item.type === "yesno" ? (
+                <Select value={values[item.key] ?? ""} onChange={(e) => set(item.key, e.target.value)}>
+                  <option value="">Not said</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </Select>
+              ) : (
+                <Input
+                  type={item.type}
+                  inputMode={item.type === "number" ? "numeric" : item.type === "tel" ? "tel" : undefined}
+                  min={item.type === "number" ? 1 : undefined}
+                  value={values[item.key] ?? ""}
+                  maxLength={2000}
+                  onChange={(e) => set(item.key, e.target.value)}
+                />
+              )}
+            </Field>
+          ))}
+        </div>
+        <Field label="Anything else you checked" hint="Optional. One item per line." error={error}>
+          <Textarea rows={3} value={notes} maxLength={20000} onChange={(e) => (setNotes(e.target.value), setError(""))} />
+        </Field>
+      </fieldset>
+      <Button size="lg" loading={act.isPending} onClick={submit} disabled={v.status === "confirmed" && !files.length && !toLines(values, notes).length}>
         <Send aria-hidden /> Send to the designer
       </Button>
       {v.status === "confirmed" && <p className="text-footnote text-muted-foreground">You can add results now; marking “on the way” and “reached” helps the designer follow the visit.</p>}

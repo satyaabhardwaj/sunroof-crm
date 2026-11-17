@@ -23,14 +23,18 @@ import { OWNER_TONE, STAGES, stageOwner } from "@/lib/stages";
 import { cn } from "@/lib/utils";
 import type { Order } from "@/types/sunroof";
 
+/** The View menu holds the order layouts; Calendar and Timeline have their own buttons (owner, 17 Nov). */
 const VIEWS = [
   ["cards", "Cards", LayoutGrid],
   ["kanban", "Kanban", Columns3],
   ["table", "List", List],
+] as const;
+const PLANS = [
   ["calendar", "Calendar", CalendarDays],
   ["timeline", "Timeline", GanttChart],
 ] as const;
-type DesignView = (typeof VIEWS)[number][0];
+const ALL_VIEWS = [...VIEWS, ...PLANS];
+type DesignView = (typeof ALL_VIEWS)[number][0];
 
 /** Sort: overdue first, then due date, then longest waiting. */
 function byUrgency(a: Order, b: Order) {
@@ -50,9 +54,11 @@ export function DesignWorkspace() {
   const setPerson = useUi((s) => s.setPerson);
   const openOrder = useUi((s) => s.openOrder);
   const stored = useUi((s) => s.views.design);
-  const view: DesignView = VIEWS.some(([v]) => v === stored) ? (stored as DesignView) : "kanban";
+  const view: DesignView = ALL_VIEWS.some(([v]) => v === stored) ? (stored as DesignView) : "kanban";
   const setView = useUi((s) => s.setView);
-  const [, viewLabel, ViewIcon] = VIEWS.find(([v]) => v === view)!;
+  const layout = VIEWS.find(([v]) => v === view);
+  const [, viewLabel] = ALL_VIEWS.find(([v]) => v === view)!;
+  const [, layoutLabel, LayoutIcon] = layout ?? ["", "View", LayoutGrid];
   const filters = useUi((s) => s.filters.design) ?? NO_FILTERS;
   const setFilters = useUi((s) => s.setFilters);
 
@@ -90,9 +96,9 @@ export function DesignWorkspace() {
         <div className="ml-auto flex items-center gap-1 sm:ml-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" aria-label={`View: ${viewLabel}. Change view`} className="rounded-full border-border shadow-1">
-                <ViewIcon aria-hidden />
-                {viewLabel}
+              <Button variant="outline" aria-label={layout ? `View: ${layoutLabel}. Change view` : "Choose a view"} className={cn("rounded-full border-border shadow-1", layout && "border-primary/50")}>
+                <LayoutIcon aria-hidden />
+                {layoutLabel}
                 <ChevronDown aria-hidden className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
@@ -107,6 +113,19 @@ export function DesignWorkspace() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          {PLANS.map(([value, label, Icon]) => (
+            <Button
+              key={value}
+              variant="outline"
+              aria-pressed={view === value}
+              onClick={() => setView("design", value as ViewId, true)}
+              className={cn("rounded-full border-border shadow-1", view === value && "border-primary bg-accent text-accent-foreground")}
+            >
+              <Icon aria-hidden />
+              <span className="hidden sm:inline">{label}</span>
+              <span className="sr-only sm:hidden">{label}</span>
+            </Button>
+          ))}
           <ViewPin screen="design" view={view} label={viewLabel} screenLabel="Design" />
         </div>
       </div>

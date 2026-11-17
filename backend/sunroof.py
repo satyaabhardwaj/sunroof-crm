@@ -253,6 +253,15 @@ def register(app, engine, who, settings=None):
             return next((p['name'] for p in data['designers' if kind == 'designer' else 'workers'] if p['id'] == ident), 'Unassigned')
         return {'accounts': 'Accounts', 'factory': 'Factory', 'design-head': 'Design Head'}.get(ident, ident)
 
+    def giver(data, order):
+        """Who gave a task nobody recorded a giver for: whoever last moved the order (owner, 17 Nov: every task shows its giver)."""
+        last = next((h.get('by', '') for h in reversed(order.get('history') or []) if h.get('by')), '')
+        named = {'sample-seed': 'Sample data', 'client-link': 'Client', 'zoho-import': 'Zoho import'}
+        if last in named: return named[last]
+        member = next((m for m in data.get('members', []) if m.get('userId') == last), None)
+        if member: return person_name(data, {'id': last, 'department': member.get('department'), 'staffId': member.get('staffId')})
+        return 'Admin' if last else 'Workflow'
+
     def sync_task(data, user, order):
         """Close the order's current task when the work moves on and open the next one, remembering who gave it."""
         now_task = R.task_of(order)
@@ -272,9 +281,9 @@ def register(app, engine, who, settings=None):
         today = datetime.now(R.IST).date().isoformat()
         to_me, by_me, done = [], [], []
         for o in data['orders']:
-            t = o.get('task') or ({**R.task_of(o), 'id': o['id'] + ':current', 'by': '', 'byId': '', 'since': (o.get('history') or [{}])[-1].get('at', '')} if R.task_of(o) else None)
+            t = o.get('task') or ({**R.task_of(o), 'id': o['id'] + ':current', 'by': giver(data, o), 'byId': '', 'since': (o.get('history') or [{}])[-1].get('at', '')} if R.task_of(o) else None)
             row = lambda t: {'id': t['id'], 'orderId': o['id'], 'reference': o.get('reference', ''), 'client': o.get('client', ''), 'title': t['title'],
-                             'to': describe(data, t['to']), 'by': t.get('by', ''), 'since': t.get('since', ''), 'due': t.get('due'),
+                             'to': describe(data, t['to']), 'by': t.get('by') or giver(data, o), 'since': t.get('since', ''), 'due': t.get('due'),
                              'overdue': bool(t.get('due') and t['due'] < today and not t.get('closedAt')), 'report': t.get('report'),
                              'closedAt': t.get('closedAt'), 'closedBy': t.get('closedBy')}
             if t:
@@ -301,7 +310,7 @@ def register(app, engine, who, settings=None):
             o['search'] = search_text(o)
             o['partCodes'] = {p: f"{o['reference']}-{p[0].upper()}" for p in R.PARTS}
             if not o.get('task') and R.task_of(o):  # orders untouched since tasks began still show what is next
-                o['task'] = {**R.task_of(o), 'id': o['id'] + ':current', 'by': '', 'since': (o.get('history') or [{}])[-1].get('at', '')}
+                o['task'] = {**R.task_of(o), 'id': o['id'] + ':current', 'by': giver(data, o), 'since': (o.get('history') or [{}])[-1].get('at', '')}
             for v in o.get('visits', []): v['flagged'] = v.get('reschedules', 0) >= RESCHEDULE_FLAG
             if dept != 'measurement':  # Measurement gets no money at all (meeting A 19:29-19:52)
                 o['cashFlow'] = cash_summary(o)
@@ -1028,7 +1037,7 @@ def register(app, engine, who, settings=None):
         """The person a task is for says whether it is done; the person who gave it is told.
         Tasks themselves come from the workflow, so nobody creates or reassigns them here."""
         def op(data, user, order, db):
-            task = order.get('task') or (R.task_of(order) and {**R.task_of(order), 'id': order['id'] + ':current', 'by': '', 'byId': '', 'since': ''})
+            task = order.get('task') or (R.task_of(order) and {**R.task_of(order), 'id': order['id'] + ':current', 'by': giver(data, order), 'byId': '', 'since': ''})
             if not task: raise HTTPException(422, 'This order has no open task.')
             if task['to'] not in keys_of(user) and user['department'] != 'admin': raise HTTPException(403, 'This task is not yours.')
             if body.status == 'not_done' and not body.note: raise HTTPException(422, 'Say why it is not done.')

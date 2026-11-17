@@ -214,6 +214,8 @@ export type Order = {
   issues?: FactoryIssue[];
   dispatch?: Partial<Record<Part, DispatchPart>>;
   dates?: KeyDates;
+  /** Site facts brought in from Zoho (scripts/sunrooof_zoho_import.py); prefill the measurement checklist. */
+  site?: { floor?: string; areas?: number | string; measurements?: string; map?: string; inChargePhone?: string };
   // money (absent for Measurement; Factory gets totals only)
   value?: number;
   plan?: "SM" | "AVP" | "Founder" | "Custom";
