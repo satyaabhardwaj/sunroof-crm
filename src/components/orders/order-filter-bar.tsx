@@ -50,7 +50,7 @@ function Tile({ icon: Icon, label, count, tone, selected, onClick }: {
   );
 }
 
-function Chip({ label, name, count, urgency, selected, onClick }: { label: string; name: string; count: number; urgency: Urgency; selected: boolean; onClick: () => void }) {
+function Chip({ label, name, count, urgency, selected, onClick, tight }: { label: string; name: string; count: number; urgency: Urgency; selected: boolean; onClick: () => void; tight?: boolean }) {
   return (
     <button
       type="button"
@@ -58,7 +58,8 @@ function Chip({ label, name, count, urgency, selected, onClick }: { label: strin
       aria-label={`${name}, ${count}${urgency ? (urgency === "overdue" ? ", overdue" : ", due within 3 days") : ""}`}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-footnote transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-tap",
+        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border text-footnote transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-tap",
+        tight ? "px-2.5" : "px-3",
         selected ? "border-primary bg-primary font-medium text-primary-foreground shadow-1" : "border-border/80 bg-surface text-foreground hover:border-input",
         !count && !selected && "bg-surface/50 text-muted-foreground",
       )}
@@ -106,12 +107,12 @@ export function OrderFilterBar({
   const toggleWhen = (w: "overdue" | "soon") => onChange({ ...filters, when: filters.when === w ? null : w });
   const label = "shrink-0 text-footnote font-medium text-muted-foreground";
   /** Due (owner, 17 Nov): one dropdown filter instead of a second row of chips, so it is not confused with Stage. */
-  const dueChips = (_short: boolean) => (
-    <div className="flex items-center gap-2">
-      <span aria-hidden className={label}>Due</span>
-      <div className="w-44">
-        <Select aria-label="Due" value={filters.due[0] ?? ""} onChange={(e) => onChange({ ...filters, due: e.target.value ? [e.target.value] : [] })}>
-          <option value="">Anything</option>
+  const dueChips = (short: boolean) => (
+    <div className="flex shrink-0 items-center gap-2">
+      {!short && <span aria-hidden className={label}>Due</span>}
+      <div className={short ? "w-40" : "w-44"}>
+        <Select aria-label="Due" className={short ? "h-8 rounded-full py-0 text-footnote" : undefined} value={filters.due[0] ?? ""} onChange={(e) => onChange({ ...filters, due: e.target.value ? [e.target.value] : [] })}>
+          <option value="">{short ? "Due: anything" : "Anything"}</option>
           {DUE_KINDS.map(([k, name]) => (
             <option key={k} value={k}>{name}{stats.due[k].count ? ` (${stats.due[k].count}${stats.due[k].urgency === "overdue" ? ", overdue" : ""})` : ""}</option>
           ))}
@@ -120,13 +121,13 @@ export function OrderFilterBar({
     </div>
   );
   const whereChips = (short: boolean) => (
-    <div role="group" aria-label="Stage (one)" className="flex flex-wrap items-center gap-1.5">
+    <div role="group" aria-label="Stage (one)" className={cn("flex items-center gap-1.5", short ? "shrink-0 flex-nowrap" : "flex-wrap")}>
       <span aria-hidden className={label}>Stage</span>
       {WHERE_KEYS.flatMap(([k, name]) => [
-        <Chip key={k} label={k === "design" ? "Design total" : short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={k === "design" ? "Design total" : name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />,
+        <Chip key={k} tight={short} label={k === "design" ? "Design total" : short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={k === "design" ? "Design total" : name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />,
         // The two design steps sit right after Design: a narrower pick inside it.
         ...(k === "design" ? DESIGN_STEPS.map(([d, dname]) => (
-          <Chip key={d} label={dname} name={dname} count={stats.where[d].count} urgency={stats.where[d].urgency} selected={filters.where === d} onClick={() => onChange({ ...filters, where: filters.where === d ? null : d })} />
+          <Chip key={d} tight={short} label={short ? dname.replace(/^Design to be/, "To be") : dname} name={dname} count={stats.where[d].count} urgency={stats.where[d].urgency} selected={filters.where === d} onClick={() => onChange({ ...filters, where: filters.where === d ? null : d })} />
         )) : []),
       ])}
     </div>
@@ -140,7 +141,8 @@ export function OrderFilterBar({
         <Tile icon={AlertTriangle} label="Overdue" count={totals.overdue} tone="bg-danger-soft text-danger" selected={filters.when === "overdue"} onClick={() => toggleWhen("overdue")} />
         <Tile icon={Clock3} label="Due in 3 days" count={totals.soon} tone="bg-warning-soft text-warning" selected={filters.when === "soon"} onClick={() => toggleWhen("soon")} />
       </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      {/* One line on laptops (owner, 17 Nov): Stage, then Due, then Clear filters; scrolls sideways if the screen is narrow. */}
+      <div className="-mx-1 flex flex-wrap items-center gap-x-3 gap-y-2 px-1 py-1 sm:flex-nowrap sm:overflow-x-auto">
         <Button variant="outline" size="sm" className="rounded-full sm:hidden" onClick={() => setSheet(true)}>
           <SlidersHorizontal aria-hidden />
           Filter{active ? ` · ${active}` : ""}
