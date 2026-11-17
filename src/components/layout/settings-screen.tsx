@@ -1,7 +1,8 @@
 "use client";
-import { LogOut, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
+import { BellRing, LogOut, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useDesktopNotificationSetting } from "@/hooks/use-desktop-notifications";
 import { useUi, type Theme } from "@/hooks/use-ui-store";
 import { cn } from "@/lib/utils";
 import { signOut } from "./profile-menu";
@@ -10,6 +11,7 @@ import { signOut } from "./profile-menu";
 export function SettingsScreen() {
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const desktop = useDesktopNotificationSetting();
   const options: [Theme, string, typeof Sun][] = [
     ["system", "Match device", Monitor],
     ["light", "Light", Sun],
@@ -42,6 +44,26 @@ export function SettingsScreen() {
               </button>
             ))}
           </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Laptop notifications</CardTitle>
+          <CardDescription>
+            {desktop.state === "on" ? "On. New work and payments pop up on this computer, even when the CRM tab is in the background."
+              : desktop.state === "blocked" ? "Blocked by this browser. Allow notifications for this site in the browser's site settings, then turn them on here."
+              : desktop.state === "unsupported" ? "This browser cannot show notifications."
+              : "Off. Turn on to see new work and payments as pop-ups on this computer, even when the CRM tab is in the background."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {desktop.state === "on" ? (
+            <Button variant="outline" onClick={desktop.turnOff}>Turn off</Button>
+          ) : (
+            <Button onClick={() => void desktop.turnOn()} disabled={desktop.state === "blocked" || desktop.state === "unsupported"}>
+              <BellRing aria-hidden /> Turn on laptop notifications
+            </Button>
+          )}
         </CardContent>
       </Card>
       <Card>

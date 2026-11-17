@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftRight, Check, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { SunrooofBrand } from "./SunrooofBrand";
 import { NotificationBell } from "./notification-bell";
+import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 import { ProfileMenu } from "./profile-menu";
 import { ThemeSync } from "./theme";
 import { DEPARTMENT_NAV, SETTINGS_NAV, TASKS_NAV, type NavItem } from "./nav";
@@ -38,6 +39,7 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   const setCollapsed = useUi((s) => s.setSidebarCollapsed);
   useRealtime();
   useIdleSession();
+  useDesktopNotifications();
 
   const allowed = (data?.departments ?? []).filter((d): d is Department => DEPARTMENTS.includes(d as Department));
   const own = (data?.access && DEPARTMENTS.includes(data.access as Department) ? data.access : allowed[0] ?? "design") as Department;

@@ -31,7 +31,7 @@ export function useHydrated() {
  * Everything one department's screen needs, in one query (the backend sends it scoped to the user).
  * Refreshes every 10 s while the tab is visible and on focus, but never while a form has unsaved input.
  */
-export function useWorkspace(department?: string) {
+export function useWorkspace(department?: string, options: { background?: boolean } = {}) {
   const fromUrl = useDepartment();
   const dept = department ?? fromUrl;
   const editing = useUi((s) => s.editing > 0);
@@ -46,8 +46,9 @@ export function useWorkspace(department?: string) {
       return cached && cached.revision > fresh.revision ? cached : fresh;
     },
     staleTime: 5000,
-    refetchInterval: editing ? false : 10000,
-    refetchIntervalInBackground: false,
+    // Laptop notifications keep one check running while the tab is hidden: every 30 s instead of 10.
+    refetchInterval: editing ? false : () => (options.background && typeof document !== "undefined" && document.hidden ? 30000 : 10000),
+    refetchIntervalInBackground: !!options.background,
     refetchOnWindowFocus: !editing,
     retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 2,
   });

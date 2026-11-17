@@ -1,10 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { Bell, X } from "lucide-react";
+import { Bell, BellRing, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/states";
+import { useDesktopNotificationSetting } from "@/hooks/use-desktop-notifications";
 import { useHideNotices, useMarkSeen, useNotifications } from "@/hooks/use-notifications";
 import { useUi } from "@/hooks/use-ui-store";
 import { formatRelative } from "@/lib/dates";
@@ -22,6 +23,7 @@ export function NotificationBell({ department }: { department: string }) {
   const router = useRouter();
   const openOrder = useUi((s) => s.openOrder);
   const writable = data?.writable !== false;
+  const desktop = useDesktopNotificationSetting();
 
   const go = (n: Notice) => {
     if (!data?.orders.some((o) => o.id === n.orderId)) return;
@@ -100,6 +102,13 @@ export function NotificationBell({ department }: { department: string }) {
           </div>
           {column(work, "work", "Changes on your orders and work that reaches you appear here.")}
           {column(payments, "payments", "Payments to verify and payment decisions appear here.")}
+          {desktop.state === "off" && (
+            <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-footnote text-muted-foreground">
+              <BellRing className="size-4 shrink-0" aria-hidden />
+              <span className="flex-1">Get these as laptop notifications too.</span>
+              <Button size="sm" variant="outline" onClick={() => void desktop.turnOn()}>Turn on</Button>
+            </div>
+          )}
         </Tabs>
       </PopoverContent>
     </Popover>
