@@ -1,21 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { CHECKLIST_PROVISIONAL, fromLines, missing, toLines } from "@/lib/measurement-checklist";
+import { ALL_ITEMS, CHECKLIST_PROVISIONAL, SIGN_OFF, fromLines, missing, toLines } from "@/lib/measurement-checklist";
 
-describe("measurement checklist (provisional, from Zoho fields)", () => {
-  it("is still flagged until Manish confirms the list", () => {
-    expect(CHECKLIST_PROVISIONAL).toBe(true);
+describe("site measurement checklist (owner's PDF, 17 Nov)", () => {
+  it("is the real list now, with every PDF section's items", () => {
+    expect(CHECKLIST_PROVISIONAL).toBe(false);
+    expect(ALL_ITEMS.length).toBe(36);
+    expect(ALL_ITEMS.some((i) => /site measurements/i.test(i.label))).toBe(false); // removed in the meeting
   });
-  it("needs measurements, floor and number of areas", () => {
-    expect(missing({})).toEqual(["Site measurements", "Floor", "Number of unique areas"]);
-    expect(missing({ measurements: "12 x 18 ft", floor: "Terrace", areas: "2" })).toEqual([]);
+  it("only the Google Maps location is a required field (uploads are checked separately)", () => {
+    expect(missing({})).toEqual(["Google Maps location"]);
+    expect(missing({ "1.map": { value: "https://maps.app.goo.gl/x", remark: "" } })).toEqual([]);
   });
-  it("saves as Label: value lines plus free notes, and reads them back", () => {
-    const lines = toLines({ measurements: "12 x 18 ft", floor: "Terrace", areas: "2", video: "Yes" }, "Parapet 3 ft\n\n");
-    expect(lines).toEqual(["Site measurements: 12 x 18 ft", "Floor: Terrace", "Number of unique areas: 2", "Site video taken: Yes", "Parapet 3 ft"]);
-    expect(fromLines(lines, {})).toEqual({ values: { measurements: "12 x 18 ft", floor: "Terrace", areas: "2", video: "Yes" }, notes: "Parapet 3 ft" });
+  it("saves as plain lines and reads them back, sign-off included", () => {
+    const values = { "1.map": { value: "https://maps.app.goo.gl/x", remark: "" }, "4.1": { value: "Y", remark: "2.1 m" }, "9.5": { value: "", remark: "Basement only" } };
+    const lines = toLines(values, "Parapet 3 ft", true);
+    expect(lines).toEqual([
+      "Google Maps location: https://maps.app.goo.gl/x",
+      "4.1 Door lintel level recorded: Y · 2.1 m",
+      "9.5 Parking for the vehicle near the site: — · Basement only",
+      "Parapet 3 ft",
+      SIGN_OFF,
+    ]);
+    expect(fromLines(lines, {})).toEqual({ values, notes: "Parapet 3 ft", signed: true });
   });
-  it("prefills from what Zoho already had, without overriding what was typed", () => {
-    const got = fromLines(["Floor: 2nd"], { site: { floor: "Terrace", areas: 3, map: "https://maps.app.goo.gl/x" } });
-    expect(got.values).toEqual({ floor: "2nd", areas: "3", map: "https://maps.app.goo.gl/x" });
+  it("prefills floor, map and site contact from what the order already has", () => {
+    const got = fromLines([], { site: { floor: "Terrace", map: "https://maps.app.goo.gl/y" }, pocPhone: "98100 00000" });
+    expect(got.values["1.floor"].value).toBe("Terrace");
+    expect(got.values["1.map"].value).toBe("https://maps.app.goo.gl/y");
+    expect(got.values["1.contact"].value).toBe("98100 00000");
   });
 });

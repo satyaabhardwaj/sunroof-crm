@@ -3,25 +3,26 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CalendarClock, CheckCircle2, FileText, Image as ImageIcon, MapPin, Navigation, Phone, Send, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, FileText, Image as ImageIcon, MapPin, MessageSquareWarning, Navigation, Phone, Send, Video, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Notice } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
 import { FilePick } from "@/components/orders/drawings-panel";
 import { ReasonDialog } from "@/components/orders/measurement-panel";
-import { Facts, Section, Steps, VISIT_STEPS, VisitBadge, visitStep } from "@/components/orders/parts";
+import { Facts, Section, Steps, VISIT_STEPS, VisitBadge, visitStep, visitTimes } from "@/components/orders/parts";
 import { SlotCalendar, type SlotChoice } from "@/components/orders/slot-calendar";
 import { documentUrl, useUpload } from "@/hooks/use-uploads";
-import { useVisitAction } from "@/hooks/use-visits";
+import { SITE_ASK_ITEMS, useSiteAsk, useVisitAction } from "@/hooks/use-visits";
 import { useEditing } from "@/hooks/use-workspace";
 import { formatDay, formatRelative, formatTime } from "@/lib/dates";
-import { CHECKLIST_PROVISIONAL, MEASUREMENT_CHECKLIST, type ChecklistValues, fromLines, missing, toLines } from "@/lib/measurement-checklist";
+import { ALL_ITEMS, MEASUREMENT_CHECKLIST, type ChecklistValues, answered, fromLines, missing, toLines } from "@/lib/measurement-checklist";
+import { cn } from "@/lib/utils";
 import type { Order, Visit, Workspace } from "@/types/sunroof";
 import { addressLine, mapsUrl, nextAction } from "./visits";
 
@@ -65,6 +66,7 @@ function VisitDetail({ order: o, visit: v, ws }: { order: Order; visit: Visit; w
   const next = ws.writable ? nextAction(v, im) : null;
   const [declining, setDeclining] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [asking, setAsking] = useState(false);
   const designer = ws.designers.find((d) => d.id === o.designerId)?.name;
   const canMove = ws.writable && ["pending", "confirmed"].includes(v.status);
   return (
@@ -78,7 +80,7 @@ function VisitDetail({ order: o, visit: v, ws }: { order: Order; visit: Visit; w
           <CalendarClock className="size-5 text-primary" aria-hidden />
           {formatDay(v.start)}, {formatTime(v.start)}–{formatTime(v.end)}
         </p>
-        <Steps label="Visit progress" steps={VISIT_STEPS} current={visitStep(v)} />
+        <Steps label="Visit progress" steps={VISIT_STEPS} current={visitStep(v)} times={visitTimes(v)} />
       </div>
 
       {v.status === "corrections" && v.reviewNote && <Notice tone="danger">The designer asked for: {v.reviewNote}</Notice>}
@@ -111,6 +113,13 @@ function VisitDetail({ order: o, visit: v, ws }: { order: Order; visit: Visit; w
       {v.status === "rejected" && <Notice tone="danger">Declined{v.reason ? `: ${v.reason}` : ""}. The designer will rebook.</Notice>}
 
       <Section title="Site and client">
+        {o.siteAsk && (
+          <Notice tone={o.siteAsk.answeredAt ? "success" : "info"}>
+            {o.siteAsk.answeredAt
+              ? `The designer updated the details ${formatRelative(o.siteAsk.answeredAt)}.`
+              : `Asked the designer ${formatRelative(o.siteAsk.at)} for: ${[...o.siteAsk.items, o.siteAsk.note].filter(Boolean).join(", ")}. Waiting for an answer.`}
+          </Notice>
+        )}
         <Facts
           items={[
             ["Address", addressLine(o)],
@@ -138,8 +147,14 @@ function VisitDetail({ order: o, visit: v, ws }: { order: Order; visit: Visit; w
             <a href={mapsUrl(o)} target="_blank" rel="noopener"><MapPin aria-hidden /> Open in Maps</a>
           </Button>
           {canMove && next !== "confirm" && <Button variant="ghost" onClick={() => setMoving(true)}>Move this visit</Button>}
+          {ws.writable && o.designerId && !["approved", "rejected"].includes(v.status) && (
+            <Button variant="secondary" onClick={() => setAsking(true)}>
+              <MessageSquareWarning aria-hidden /> Ask the designer for details
+            </Button>
+          )}
         </div>
       </Section>
+      <AskDesignerDialog order={o} open={asking} onClose={() => setAsking(false)} designer={designer} />
 
       {(v.log ?? []).length > 0 && (
         <Section title="Moves">
@@ -217,8 +232,9 @@ function MoveDialog({ open, onClose, order: o, visit: v }: { open: boolean; onCl
 }
 
 /**
- * Results: measurement drawings and site photos (camera on phones), what was checked, then submit.
- * The checklist is PROVISIONAL: Sunrooof Zoho order fields until Manish sends the real list (src/lib/measurement-checklist.ts).
+ * Results, as in the Sunrooof Site Measurement Requirements Checklist (owner's PDF, 17 Nov 2026): the rough sketch,
+ * site photos and a site video (camera on phones), then the checklist and the sign-off. Mandatory per the owner's
+ * meeting: sketch, photos, video and the Google Maps location (src/lib/measurement-checklist.ts).
  */
 function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
   const upload = useUpload();
@@ -226,79 +242,98 @@ function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
   const [start] = useState(() => fromLines(v.checklist, o));
   const [values, setValues] = useState<ChecklistValues>(start.values);
   const [notes, setNotes] = useState(start.notes);
+  const [signed, setSigned] = useState(start.signed);
   const [error, setError] = useState("");
-  useEditing(toLines(values, notes).join("\n") !== v.checklist.join("\n"));
-  const set = (key: keyof ChecklistValues, value: string) => (setValues((x) => ({ ...x, [key]: value })), setError(""));
+  useEditing(toLines(values, notes, signed).join("\n") !== v.checklist.join("\n"));
+  const set = (key: string, part: "value" | "remark", text: string) => (
+    setValues((x) => ({ ...x, [key]: { value: x[key]?.value ?? "", remark: x[key]?.remark ?? "", [part]: text } })), setError("")
+  );
   const files = (o.documents ?? []).filter((d) => d.visitId === v.id);
-  const drawings = files.filter((d) => d.kind === "drawing");
-  const photos = files.filter((d) => d.kind === "photo");
+  const of = (kind: string) => files.filter((d) => d.kind === kind);
   const canUpload = ["confirmed", "departed", "arrived", "corrections"].includes(v.status);
   const submit = () => {
-    const checklist = toLines(values, notes);
-    if (!drawings.length || !photos.length) return setError("Upload at least one measurement drawing and one site photo.");
-    const gaps = missing(values);
-    if (gaps.length) return setError("Fill in: " + gaps.join(", ") + ".");
+    const gaps = [!of("drawing").length && "rough sketch", !of("photo").length && "site photo", !of("video").length && "site video"].filter(Boolean);
+    if (gaps.length) return setError("Upload: " + gaps.join(", ") + ".");
+    const empty = missing(values);
+    if (empty.length) return setError("Fill in: " + empty.join(", ") + ".");
+    if (!signed) return setError("Tick the sign-off at the end.");
     setError("");
-    act.mutate({ orderId: o.id, visitId: v.id, action: "submit", checklist, documents: files.map((d) => d.id) });
+    act.mutate({ orderId: o.id, visitId: v.id, action: "submit", checklist: toLines(values, notes, signed), documents: files.map((d) => d.id) });
   };
   const busyKind = upload.isPending ? upload.variables?.kind : undefined;
+  const pick = (kind: "drawing" | "photo" | "video", label: string, accept: string, capture?: "environment") => (
+    <FilePick label={label} accept={accept} capture={capture} busy={busyKind === kind} disabled={upload.isPending} progress={upload.progress}
+      done={of(kind).length ? `${of(kind).length}` : undefined}
+      onFile={(file) => canUpload && upload.mutate({ orderId: o.id, kind, file, visitId: v.id })} />
+  );
   return (
-    <Section title={v.status === "corrections" ? "Fix and resubmit" : "Results"} description="Drawings and photos go only to this order's designer.">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <FilePick label="Measurement drawing" accept=".pdf,.png,.jpg,.jpeg" busy={busyKind === "drawing"} disabled={upload.isPending} progress={upload.progress}
-          done={drawings.length ? `${drawings.length}` : undefined}
-          onFile={(file) => canUpload && upload.mutate({ orderId: o.id, kind: "drawing", file, visitId: v.id })} />
-        <FilePick label="Site photo" accept="image/png,image/jpeg" capture="environment" busy={busyKind === "photo"} disabled={upload.isPending} progress={upload.progress}
-          done={photos.length ? `${photos.length}` : undefined}
-          onFile={(file) => canUpload && upload.mutate({ orderId: o.id, kind: "photo", file, visitId: v.id })} />
+    <Section title={v.status === "corrections" ? "Fix and resubmit" : "Results"} description="Filled on site. Everything goes only to this order's designer.">
+      <p className="text-footnote text-muted-foreground">Required: rough sketch, at least one site photo, a site video (up to 25 MB) and the Google Maps location.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {pick("drawing", "Rough sketch *", ".pdf,.png,.jpg,.jpeg")}
+        {pick("photo", "Site photo *", "image/png,image/jpeg", "environment")}
+        {pick("video", "Site video *", "video/mp4,video/quicktime,.mp4,.mov", "environment")}
       </div>
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="Uploaded files">
           {files.map((d, i) => (
             <li key={d.id}>
               <a href={documentUrl(o.id, d.id)} target="_blank" rel="noopener" className="inline-flex min-h-tap items-center gap-1.5 rounded-sm border border-border px-3 text-callout hover:bg-surface-2">
-                {d.kind === "photo" ? <ImageIcon className="size-4" aria-hidden /> : <FileText className="size-4" aria-hidden />}
-                {d.kind === "photo" ? "Photo" : "Drawing"} {i + 1}
+                {d.kind === "photo" ? <ImageIcon className="size-4" aria-hidden /> : d.kind === "video" ? <Video className="size-4" aria-hidden /> : <FileText className="size-4" aria-hidden />}
+                {d.kind === "photo" ? "Photo" : d.kind === "video" ? "Video" : "Sketch"} {i + 1}
               </a>
             </li>
           ))}
         </ul>
       )}
-      <fieldset className="grid gap-3">
-        <legend className="mb-1 flex flex-wrap items-center gap-2 text-headline">
-          Site checklist
-          {CHECKLIST_PROVISIONAL && <Badge tone="warning">Provisional</Badge>}
-        </legend>
-        {CHECKLIST_PROVISIONAL && (
-          <Notice tone="warning">These are the fields from the Sunrooof Zoho order for now. The final checklist is to be confirmed with Manish.</Notice>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {MEASUREMENT_CHECKLIST.map((item) => (
-            <Field key={item.key} label={item.label} required={item.required} hint={item.hint}>
-              {item.type === "yesno" ? (
-                <Select value={values[item.key] ?? ""} onChange={(e) => set(item.key, e.target.value)}>
-                  <option value="">Not said</option>
-                  <option value="Yes">Yes</option>
-                  <option value="No">No</option>
-                </Select>
+      <p className="text-footnote text-muted-foreground" aria-live="polite">{answered(values)} of {ALL_ITEMS.length} checklist items answered.</p>
+      {MEASUREMENT_CHECKLIST.map((section) => (
+        <fieldset key={section.key} className="grid gap-2 rounded border border-border p-3">
+          <legend className="px-1 text-headline">{section.title}</legend>
+          {section.items.map((item) => (
+            <div key={item.key} className="grid gap-2 border-b border-border/60 pb-2 last:border-0 last:pb-0 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] sm:items-start">
+              {item.kind === "reading" ? (
+                <Field label={item.label} required={item.required} hint={item.hint}>
+                  <Input type={item.type ?? "text"} inputMode={item.type === "tel" ? "tel" : undefined} value={values[item.key]?.value ?? ""} maxLength={500} onChange={(e) => set(item.key, "value", e.target.value)} />
+                </Field>
               ) : (
-                <Input
-                  type={item.type}
-                  inputMode={item.type === "number" ? "numeric" : item.type === "tel" ? "tel" : undefined}
-                  min={item.type === "number" ? 1 : undefined}
-                  value={values[item.key] ?? ""}
-                  maxLength={2000}
-                  onChange={(e) => set(item.key, e.target.value)}
-                />
+                <div className="grid gap-1.5">
+                  <p className="text-callout">{item.label}</p>
+                  <div role="radiogroup" aria-label={item.label} className="flex gap-1.5">
+                    {(["Y", "N", "NA"] as const).map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        role="radio"
+                        aria-checked={values[item.key]?.value === a}
+                        onClick={() => set(item.key, "value", values[item.key]?.value === a ? "" : a)}
+                        className={cn(
+                          "min-h-tap min-w-12 rounded-sm border px-3 text-callout font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
+                          values[item.key]?.value === a ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-surface-2",
+                        )}
+                      >
+                        {a}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-            </Field>
+              <Field label="Remark" className="sm:pt-0">
+                <Input value={values[item.key]?.remark ?? ""} maxLength={500} onChange={(e) => set(item.key, "remark", e.target.value)} />
+              </Field>
+            </div>
           ))}
-        </div>
-        <Field label="Anything else you checked" hint="Optional. One item per line." error={error}>
-          <Textarea rows={3} value={notes} maxLength={20000} onChange={(e) => (setNotes(e.target.value), setError(""))} />
-        </Field>
-      </fieldset>
-      <Button size="lg" loading={act.isPending} onClick={submit} disabled={v.status === "confirmed" && !files.length && !toLines(values, notes).length}>
+        </fieldset>
+      ))}
+      <Field label="Anything else" hint="Optional. One item per line.">
+        <Textarea rows={3} value={notes} maxLength={20000} onChange={(e) => (setNotes(e.target.value), setError(""))} />
+      </Field>
+      <label className="flex min-h-tap cursor-pointer items-start gap-3 rounded-sm border border-border p-3 text-callout">
+        <Checkbox className="mt-0.5" checked={signed} onCheckedChange={(c) => (setSigned(c === true), setError(""))} />
+        <span>I confirm the above was captured accurately at site and is submitted with the rough sketch, photos and videos for the designer.</span>
+      </label>
+      {error && <Notice tone="danger">{error}</Notice>}
+      <Button size="lg" loading={act.isPending} onClick={submit}>
         <Send aria-hidden /> Send to the designer
       </Button>
       {v.status === "confirmed" && <p className="text-footnote text-muted-foreground">You can add results now; marking “on the way” and “reached” helps the designer follow the visit.</p>}
@@ -306,3 +341,50 @@ function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
   );
 }
 
+/**
+ * Send the order back to its designer for what is missing before or during the visit (owner, 17 Nov).
+ * What the order lacks is ticked already; the designer gets a notification and a note on the client details.
+ */
+function AskDesignerDialog({ order: o, open, onClose, designer }: { order: Order; open: boolean; onClose: () => void; designer?: string }) {
+  const ask = useSiteAsk();
+  const missing = (): string[] => [
+    !o.poc && "Contact person", !o.pocPhone && "Contact person phone", !o.site?.inChargePhone && "Site in-charge phone",
+    !o.shippingAddress && "Exact address", !o.site?.map && "Google Maps location", !o.squareFeet && "Site size",
+  ].filter(Boolean) as string[];
+  const [items, setItems] = useState<string[]>(missing);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  useEditing(open && (note !== "" || items.join() !== missing().join()));
+  const close = () => (setItems(missing()), setNote(""), setError(""), onClose());
+  const toggle = (item: string, on: boolean) => (setItems((x) => (on ? [...x, item] : x.filter((i) => i !== item))), setError(""));
+  const send = () => {
+    if (!items.length && !note.trim()) return setError("Tick what is missing or write a note.");
+    ask.mutate({ orderId: o.id, items, note: note.trim() }, { onSuccess: close });
+  };
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Ask {designer || "the designer"} for details</DialogTitle>
+          <DialogDescription>{o.client} · {o.reference}. What is missing is ticked already. The designer is told straight away, and you are told when it is filled in.</DialogDescription>
+        </DialogHeader>
+        <fieldset className="grid gap-2 sm:grid-cols-2">
+          <legend className="sr-only">What is missing</legend>
+          {SITE_ASK_ITEMS.map((item) => (
+            <label key={item} className="flex min-h-tap cursor-pointer items-center gap-3 rounded-sm border border-border px-3 text-callout has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring">
+              <Checkbox checked={items.includes(item)} onCheckedChange={(v) => toggle(item, v === true)} />
+              {item}
+            </label>
+          ))}
+        </fieldset>
+        <Field label="Anything else" hint="Optional, for example: gate code, best time to reach the site." error={error}>
+          <Textarea rows={3} value={note} maxLength={1000} onChange={(e) => (setNote(e.target.value), setError(""))} />
+        </Field>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+          <Button onClick={send} loading={ask.isPending}><Send aria-hidden /> Send to the designer</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -18,6 +18,9 @@ export function formatDay(value?: string | null, now = new Date()): string {
 
 export const formatTime = (value?: string | null) => (value ? timeFmt.format(new Date(value)) : "—");
 
+/** "17 Nov, 3:05 pm": the stamp shown at every step (owner, 17 Nov). */
+export const formatStamp = (value?: string | null) => (value ? `${formatDay(value)}, ${formatTime(value)}` : "—");
+
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", then the date. */
 export function formatRelative(value?: string | null, now = new Date()): string {
   if (!value) return "";

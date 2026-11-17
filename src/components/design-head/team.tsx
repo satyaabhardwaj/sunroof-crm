@@ -81,15 +81,20 @@ export function TeamTab({ ws }: { ws: Workspace }) {
       </Section>
       <Section
         title="Visit people"
-        description="In-house measurement executives cover their region (Delhi NCR, Mumbai); installation managers cover every other city, nearest first."
+        description="Measurement executives cover their region (Delhi NCR, Mumbai); installation managers cover their own areas; anywhere else, the nearest installation manager or a vendor."
         status={ws.writable ? <Button size="sm" variant="outline" onClick={() => setAdding("worker")}><Plus aria-hidden /> Add visit person</Button> : undefined}
       >
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {ws.workers.map((w) => (
+          {[...ws.workers].sort((a, b) => Number(a.active === false) - Number(b.active === false) || a.kind.localeCompare(b.kind)).map((w) => (
             <li key={w.id} className="flex items-start justify-between gap-2 rounded border border-border p-3">
               <div>
-                <p className="font-medium">{w.name}</p>
-                <p className="text-footnote text-muted-foreground">{w.kind === "executive" ? `Executive · ${w.region || "no region"}` : "Installation manager"} · {w.location || "location not set"}</p>
+                <p className="font-medium">
+                  {w.name}
+                  {w.active === false && <Badge tone="neutral" className="ml-2">Off the team</Badge>}
+                </p>
+                <p className="text-footnote text-muted-foreground">
+                  {w.kind === "executive" ? `Measurement executive · ${w.region || "no region"}` : `Installation manager · ${(w.areas ?? []).join(", ") || "area to confirm"}`}
+                </p>
                 {punched(w.presence) && <Badge tone="success" className="mt-1">Punched in</Badge>}
               </div>
               {ws.writable && <Button variant="ghost" size="icon" aria-label={`Edit ${w.name}`} onClick={() => setEditingWorker(w)}><Pencil aria-hidden /></Button>}

@@ -23,11 +23,13 @@ export const WHERE_KEYS = [
 ] as const;
 export type WhereKey = (typeof WHERE_KEYS)[number][0];
 
-/** Two narrower "Where it is" chips inside Design (owner, 17 Nov): drawings still to make, and versions waiting for a yes. */
+/** Narrower Stage chips (owner, 17 Nov): drawings still to make, versions waiting for a yes, and payment to collect or verify. */
 export const DESIGN_STEPS = [
   ["design-make", "Design to be made"],
   ["design-approve", "Design to be approved"],
+  ["payment", "Payment"],
 ] as const;
+const PAYMENT_STEP = new Set(["production_payment_pending", "production_payment_verification", "rafter_payment_pending", "rafter_payment_verification"]);
 export type DesignStep = (typeof DESIGN_STEPS)[number][0];
 
 export type Filters = { scope: "all" | "needs"; due: string[]; where: string | null; when?: "overdue" | "soon" | null };
@@ -94,12 +96,13 @@ export function designStepOf(o: Order): DesignStep | null {
   const key = o.stageInfo?.key ?? "";
   if (key === "measurement_done" || key === "design_in_progress") return "design-make";
   if (key === "approval_pending") return "design-approve";
+  if (PAYMENT_STEP.has(key)) return "payment";
   return null;
 }
 
 /** A "Where it is" chip matches its stage group; the two design steps match only their own stages. */
 export function inWhere(o: Order, where: string): boolean {
-  return where.startsWith("design-") ? designStepOf(o) === where : whereOf(o) === where;
+  return where.startsWith("design-") || where === "payment" ? designStepOf(o) === where : whereOf(o) === where;
 }
 
 /** Every dated thing on the order, for the calendar and timeline. */

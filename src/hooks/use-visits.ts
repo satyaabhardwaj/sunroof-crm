@@ -44,3 +44,15 @@ export const useReviewVisit = () =>
   useSunroofMutation(({ orderId, visitId, ...v }: { orderId: string; visitId: string } & z.infer<typeof visitReviewSchema>) => ({
     path: order(orderId, `visits/${encodeURIComponent(visitId)}/review`), body: v,
   }), { success: (v) => (v.approve ? "Measurement approved" : "Corrections requested") });
+
+/** Same list as SITE_ASK_ITEMS in backend/sunroof.py. */
+export const SITE_ASK_ITEMS = [
+  "Contact person", "Contact person phone", "Site in-charge phone", "Exact address", "Google Maps location",
+  "Floor", "Architect", "Site size", "Site access or timing",
+] as const;
+
+/** Measurement sends the order back to its designer for missing site or client details. */
+export const useSiteAsk = () =>
+  useSunroofMutation(({ orderId, ...v }: { orderId: string; items: string[]; note: string }) => ({
+    path: `orders/${encodeURIComponent(orderId)}/site-ask`, body: v,
+  }), { success: "Sent to the designer" });

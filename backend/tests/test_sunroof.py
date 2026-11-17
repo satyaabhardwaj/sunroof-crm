@@ -57,11 +57,11 @@ def test_measurement_booking_conflict_submission_and_designer_review(api):
     assert [o['id'] for o in workspace(c)['orders']]==['one']
     assert post(c,'orders/one/visits/'+visit['id'],action='reject',reason='x').status_code==422
     assert post(c,'orders/one/visits/'+visit['id'],action='submit',checklist=['Checked'],documents=[]).status_code==422
-    for kind,content,mime in [('drawing',b'%PDF-1.4\nTest','application/pdf'),('photo',b'\x89PNG\r\n\x1a\nTest','image/png')]:
+    for kind,content,mime in [('drawing',b'%PDF-1.4\nTest','application/pdf'),('photo',b'\x89PNG\r\n\x1a\nTest','image/png'),('video',b'\x00\x00\x00\x18ftypmp42Test','video/mp4')]:
         response=c.put('/api/sunroof/orders/one/documents',params={'revision':workspace(c)['revision'],'kind':kind,'visitId':visit['id']},content=content,headers={'Content-Type':mime})
         assert response.status_code==200,response.text
     docs=workspace(c)['orders'][0]['documents']; ids=[d['id'] for d in docs]
-    assert post(c,'orders/one/visits/'+visit['id'],action='submit',checklist=['Dimensions and site conditions checked'],documents=ids).status_code==200
+    assert post(c,'orders/one/visits/'+visit['id'],action='submit',checklist=['Dimensions and site conditions checked','Google Maps location: https://maps.app.goo.gl/test'],documents=ids).status_code==200
     sign_in(c,'designer');assert post(c,'orders/one/visits/'+visit['id']+'/review',approve=False,reason='').status_code==422
     assert post(c,'orders/one/visits/'+visit['id']+'/review',approve=True,reason='').status_code==200
     assert next(o for o in workspace(c)['orders'] if o['id']=='one')['stage']=='drawings'
@@ -758,3 +758,67 @@ def test_init_creates_an_empty_workspace_once(tmp_path):
     assert init(engine) is False  # never overwrites
     with engine.connect() as db:
         assert db.scalar(select(state.c.payload))['sunroof'] == {'orders': [], 'designers': [], 'workers': [], 'members': [], 'notifications': []}
+
+
+def test_only_the_design_head_assigns_and_the_30_minute_clock(api):
+    c = prepare(api); client, engine, _ = api
+    edit(engine, 'one', designerId='', stage='assignment')
+    sign_in(c, 'a')  # an admin cannot assign either (owner, 17 Nov: only the Design Head)
+    assert post(c, 'orders/one/assignment', designerId='d2').status_code == 403
+    assert post(c, 'orders/one/auto-assign').status_code == 403
+    sign_in(c, 'head')
+    o = one(c)  # the first look starts the clock
+    assert o['assignBy'] and not o['designerId']
+    edit(engine, 'one', assignBy=(datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat())
+    o = one(c)  # nobody is rated, so the designer with the most room gets it anyway
+    assert o['designerId'] in ('d1', 'd2') and 'assignBy' not in o and o['history'][-1]['by'] == 'auto-assign'
+    assert 'after 30 minutes' in o['history'][-1]['text']
+    assert any('Auto-assigned' in n['text'] for n in workspace(c)['notifications'])
+
+
+def test_measurement_asks_the_designer_for_site_details(api):
+    c = prepare(api); client, engine, _ = api
+    edit(engine, 'one', visits=[{'id': 'v1', 'kind': 'measurement', 'workerId': 'w1', 'start': '2026-11-20T10:00:00+05:30', 'end': '2026-11-20T12:00:00+05:30', 'status': 'confirmed', 'checklist': [], 'documents': []}])
+    sign_in(c, 'worker')
+    assert post(c, 'orders/one/site-ask', items=['Contact person'], note='Gate code?').status_code == 200
+    assert one(c)['siteAsk']['items'] == ['Contact person'] and one(c)['siteAsk']['answeredAt'] is None
+    assert post(c, 'orders/one/site-ask', items=['Not a real item']).status_code == 422
+    assert post(c, 'orders/one/site-ask').status_code == 422
+    sign_in(c, 'designer')
+    assert any('asked the designer' in n['text'] for n in workspace(c)['notifications'])
+    assert post(c, 'orders/one/contact', poc='Ravi').status_code == 200
+    assert one(c)['siteAsk']['answeredAt']
+    sign_in(c, 'worker'); assert any('updated the details you asked for' in n['text'] for n in workspace(c)['notifications'])
+
+
+def test_visit_team_by_area_from_the_17_nov_meeting():
+    from backend import sunroof_rules as R
+    team = [{'id': 'rahul', 'name': 'Rahul', 'kind': 'executive', 'region': 'Delhi NCR'},
+            {'id': 'sohail', 'name': 'Sohail', 'kind': 'executive', 'region': 'Mumbai'},
+            {'id': 'anand', 'name': 'Anand', 'kind': 'installation_manager', 'areas': ['Pune', 'Maharashtra', 'Hyderabad', 'Telangana'], 'location': 'Pune'},
+            {'id': 'girdhar', 'name': 'Girdhar', 'kind': 'installation_manager', 'areas': ['Bangalore', 'Karnataka']},
+            {'id': 'nadeem', 'name': 'Nadeem', 'kind': 'installation_manager', 'areas': ['Telangana'], 'active': False}]
+    ids = lambda order: [w['id'] for w in R.visit_team(team, order)]
+    assert ids({'city': 'Gurugram'}) == ['rahul']
+    assert ids({'city': 'Navi Mumbai'}) == ['sohail']
+    assert ids({'city': 'Hyderabad', 'state': 'Telangana'}) == ['anand']  # not Girdhar, and never someone off the team
+    assert ids({'city': 'Mysuru', 'state': 'Karnataka'}) == ['girdhar']
+    assert ids({'city': 'Bhopal', 'state': 'Madhya Pradesh'}) == ['anand', 'girdhar']  # nobody covers it: every active IM
+
+
+def test_tasks_show_days_late_and_visits_are_stamped(api):
+    c = prepare(api); client, engine, _ = api
+    sign_in(c, 'designer'); times = slot()
+    v = post(c, 'orders/one/visits', workerId='w1', **times).json()['orders']
+    visit = next(o for o in v if o['id'] == 'one')['visits'][0]
+    assert visit['bookedAt'] and visit['confirmedAt']  # an executive's booking is confirmed at once
+    late_day = (datetime.now(timezone.utc) - timedelta(days=3)).date().isoformat()
+    with engine.begin() as db:
+        payload = db.scalar(select(state.c.payload))
+        o = next(o for o in payload['sunroof']['orders'] if o['id'] == 'one')
+        o['visits'][0]['start'] = late_day + 'T10:00:00+05:30'
+        if o.get('task'): o['task']['due'] = late_day
+        db.execute(update(state).values(payload=payload))
+    sign_in(c, 'worker')
+    row = next(t for t in workspace(c)['tasks']['toMe'] if t['orderId'] == 'one')
+    assert row['overdue'] and row['lateDays'] >= 2

@@ -36,6 +36,14 @@ export function ClientPanel({ order: o, ws }: { order: Order; ws: Workspace }) {
           <p className="mt-1">Fill them in below; no need to send it back to Sales.</p>
         </Notice>
       )}
+      {o.siteAsk && !o.siteAsk.answeredAt && (
+        <Notice tone="warning">
+          <p className="font-medium">{o.siteAsk.by || "Measurement"} needs more details for the site visit</p>
+          {o.siteAsk.items.length > 0 && <ul className="mt-1 list-inside list-disc">{o.siteAsk.items.map((i) => <li key={i}>{i}</li>)}</ul>}
+          {o.siteAsk.note && <p className="mt-1">“{o.siteAsk.note}”</p>}
+          <p className="mt-1">Fill them in below and save; they are told straight away.</p>
+        </Notice>
+      )}
       <ContactForm order={o} writable={ws.writable} />
       <DatesForm order={o} writable={ws.writable} />
       <ProfileForm order={o} writable={ws.writable} />

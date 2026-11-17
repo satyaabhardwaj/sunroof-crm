@@ -8,7 +8,7 @@ import { uploadType } from "@/lib/schemas/sunroof";
 import type { Workspace } from "@/types/sunroof";
 import { useDepartment, workspaceKey } from "./use-workspace";
 
-type Kind = "drawing" | "photo" | "cad" | "client_pdf";
+type Kind = "drawing" | "photo" | "video" | "cad" | "client_pdf";
 
 /**
  * Upload one file for an order (visit evidence, CAD, client PDF) with progress.

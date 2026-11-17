@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { AlertTriangle, Check, FileText, UserPlus, Wand2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Check, FileText, Timer, UserPlus, Wand2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,6 +25,8 @@ export function TodoTab({ ws, onOpen }: { ws: Workspace; onOpen: (id: string) =>
   const approvals = ws.orders.filter((o) => o.drawings?.at(-1)?.status === "awaiting_head");
   const issues = ws.orders.flatMap((o) => (o.issues ?? []).filter((i) => i.status === "open").map((issue) => ({ order: o, issue })));
   const all = useAutoAssignAll();
+  // Only the Design Head assigns designers (owner, 17 Nov): everyone else, admins included, only watches.
+  const canAssign = ws.writable && ws.access === "design-head";
   if (!unassigned.length && !approvals.length && !issues.length)
     return <EmptyState icon={Check} title="Nothing is waiting for you" description="Orders to assign, V4+ drawings and factory issues appear here." />;
   return (
@@ -32,15 +34,15 @@ export function TodoTab({ ws, onOpen }: { ws: Workspace; onOpen: (id: string) =>
       <Section
         title="Designers to assign"
         status={<Badge tone={unassigned.length ? "warning" : "success"}>{unassigned.length}</Badge>}
-        description="Skill first (every needed skill at the minimum), then most room under the monthly revenue target."
+        description={canAssign ? "Skill first (every needed skill at the minimum), then most room under the monthly revenue target. Not assigned within 30 minutes: it is assigned automatically." : "Only the Design Head assigns designers. Anything not assigned within 30 minutes is assigned automatically."}
       >
-        {unassigned.length > 1 && ws.writable && (
+        {unassigned.length > 1 && canAssign && (
           <Button variant="secondary" className="justify-self-start" loading={all.isPending} onClick={() => all.mutate()}>
             <Wand2 aria-hidden /> Assign all automatically
           </Button>
         )}
         {unassigned.length ? (
-          <ul className="grid gap-3 lg:grid-cols-2">{unassigned.map((o) => <AssignCard key={o.id} order={o} ws={ws} onOpen={() => onOpen(o.id)} />)}</ul>
+          <ul className="grid gap-3 lg:grid-cols-2">{unassigned.map((o) => <AssignCard key={o.id} order={o} canAssign={canAssign} onOpen={() => onOpen(o.id)} />)}</ul>
         ) : (
           <p className="text-callout text-muted-foreground">Every order has a designer.</p>
         )}
@@ -71,14 +73,36 @@ function OrderLine({ order: o, onOpen }: { order: Order; onOpen: () => void }) {
   );
 }
 
-function AssignCard({ order: o, ws, onOpen }: { order: Order; ws: Workspace; onOpen: () => void }) {
+/** Minutes left before the 30-minute auto-assign, ticking every 30 s; null when the clock has not started. */
+function useMinutesLeft(until?: string) {
+  const [at, setAt] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setAt(Date.now());
+    tick();
+    const id = setInterval(tick, 30000);
+    return () => clearInterval(id);
+  }, []);
+  if (!until || at === null) return null;
+  return Math.max(0, Math.ceil((Date.parse(until) - at) / 60000));
+}
+
+function AssignCard({ order: o, canAssign, onOpen }: { order: Order; canAssign: boolean; onOpen: () => void }) {
   const [choosing, setChoosing] = useState(false);
   const auto = useAutoAssign();
+  const left = useMinutesLeft(o.assignBy);
   return (
     <li>
       <Card className="grid gap-3 p-4">
         <OrderLine order={o} onOpen={onOpen} />
-        {ws.writable && (
+        {o.assignStuck ? (
+          <Badge tone="danger" className="justify-self-start">30 minutes passed: no designer can take it</Badge>
+        ) : left !== null && (
+          <p className={cn("flex items-center gap-1.5 text-footnote font-medium", left <= 5 ? "text-danger" : "text-warning")}>
+            <Timer className="size-4" aria-hidden />
+            {left > 0 ? `Assigned automatically in ${left} min` : "Being assigned automatically…"}
+          </p>
+        )}
+        {canAssign && (
           <div className="flex flex-wrap gap-2">
             <Button loading={auto.isPending} onClick={() => auto.mutate(o.id)}><Wand2 aria-hidden /> Assign automatically</Button>
             <Button variant="outline" onClick={() => setChoosing(true)}><UserPlus aria-hidden /> See ranking</Button>

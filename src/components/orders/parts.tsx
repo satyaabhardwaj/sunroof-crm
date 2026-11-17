@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Check, Circle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { formatStamp } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { Order, Visit } from "@/types/sunroof";
 
@@ -55,7 +56,7 @@ export function Facts({ items }: { items: [string, React.ReactNode][] }) {
 }
 
 /** A short horizontal progress line, e.g. assigned → on the way → reached → done. */
-export function Steps({ steps, current, label }: { steps: string[]; current: number; label: string }) {
+export function Steps({ steps, current, label, times }: { steps: string[]; current: number; label: string; times?: (string | null | undefined)[] }) {
   return (
     <ol aria-label={label} className="flex flex-wrap items-center gap-x-1 gap-y-2 text-footnote">
       {steps.map((s, i) => {
@@ -71,7 +72,10 @@ export function Steps({ steps, current, label }: { steps: string[]; current: num
             >
               {done ? <Check className="size-3" strokeWidth={3} aria-hidden /> : <Circle className="size-2 fill-current" aria-hidden />}
             </span>
-            <span className={cn(now ? "font-semibold text-foreground" : "text-muted-foreground")}>{s}</span>
+            <span className="grid leading-tight">
+              <span className={cn(now ? "font-semibold text-foreground" : "text-muted-foreground")}>{s}</span>
+              {times?.[i] && <time dateTime={times[i]!} className="tabular text-caption text-muted-foreground">{formatStamp(times[i])}</time>}
+            </span>
             {i < steps.length - 1 && <span aria-hidden className="mx-1 h-px w-4 bg-border" />}
           </li>
         );
@@ -81,6 +85,8 @@ export function Steps({ steps, current, label }: { steps: string[]; current: num
 }
 
 export const VISIT_STEPS = ["Booked", "Confirmed", "On the way", "Reached site", "Submitted", "Approved"];
+/** When each visit step happened (owner, 17 Nov: a date and time at every step). */
+export const visitTimes = (v: Visit) => [v.bookedAt, v.confirmedAt, v.departedAt, v.arrivedAt, v.submittedAt, v.status === "approved" ? v.reviewedAt : undefined];
 export function visitStep(v: Visit): number {
   return ({ pending: 0, confirmed: 1, departed: 2, arrived: 3, corrections: 3, submitted: 4, approved: 6 } as Record<string, number>)[v.status] ?? 0;
 }

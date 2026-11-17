@@ -18,7 +18,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useReportTask, useTasks } from "@/hooks/use-tasks";
 import { useEditing } from "@/hooks/use-workspace";
 import { useUi } from "@/hooks/use-ui-store";
-import { dueLabel, formatDay, formatRelative } from "@/lib/dates";
+import { dueLabel, formatDay, formatRelative, formatStamp } from "@/lib/dates";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from "@/components/ui/table";
 import { taskReportSchema } from "@/lib/schemas/sunroof";
 import { cn } from "@/lib/utils";
 import type { TaskRow } from "@/types/sunroof";
@@ -92,11 +93,14 @@ export function TasksScreen() {
         {(["toMe", "byMe", "done"] as const).map((key) => (
           <TabsContent key={key} value={key}>
             {lists[key].length ? (
-              <ul className="grid gap-3">
-                {lists[key].map((t) => (
-                  <TaskCard key={t.id + key} task={t} list={key} onOpen={() => open(t)} onReport={data?.writable && key === "toMe" ? () => setReporting(t) : undefined} />
-                ))}
-              </ul>
+              <>
+                <TaskTable rows={lists[key]} list={key} onOpen={open} onReport={data?.writable && key === "toMe" ? setReporting : undefined} />
+                <ul className="grid gap-3 md:hidden">
+                  {lists[key].map((t) => (
+                    <TaskCard key={t.id + key} task={t} list={key} onOpen={() => open(t)} onReport={data?.writable && key === "toMe" ? () => setReporting(t) : undefined} />
+                  ))}
+                </ul>
+              </>
             ) : (
               <EmptyState icon={key === "done" ? CheckCircle2 : ClipboardList} title={q ? "No tasks match your search" : empty[key][0]} description={q ? "Try another name or reference." : empty[key][1]} />
             )}
@@ -113,6 +117,57 @@ function Count({ n, danger }: { n: number; danger?: boolean }) {
   return <span className={cn("tabular rounded-full px-1.5 text-caption", danger ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted-foreground")}>{n}</span>;
 }
 
+/** +1, +2 … days past the due date, in red (owner, 17 Nov). Kept on closed tasks for the probability matrix. */
+function Late({ days }: { days?: number }) {
+  if (!days) return <span className="whitespace-nowrap text-muted-foreground">On time</span>;
+  return <Badge tone="danger" aria-label={`${days} day${days === 1 ? "" : "s"} late`}>+{days}</Badge>;
+}
+
+/** Laptop: one row per task with Given on, Due and Late columns. Phones get the cards below. */
+function TaskTable({ rows, list, onOpen, onReport }: { rows: TaskRow[]; list: Tab; onOpen: (t: TaskRow) => void; onReport?: (t: TaskRow) => void }) {
+  return (
+    <TableScroll className="hidden md:block">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Task</TableHead>
+            <TableHead>Client</TableHead>
+            <TableHead>Given by</TableHead>
+            <TableHead>{list === "byMe" ? "For" : "Given on"}</TableHead>
+            <TableHead>Due date</TableHead>
+            <TableHead>Late</TableHead>
+            {list === "done" && <TableHead>Closed</TableHead>}
+            <TableHead><span className="sr-only">Actions</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((t) => {
+            const late = list !== "done" && !!t.lateDays;
+            return (
+              <TableRow key={t.id + list} className={cn(late && "bg-danger-soft/40")}>
+                <TableCell className="font-medium">
+                  {t.title}
+                  {t.report && <Badge className="ml-2" tone={t.report.status === "done" ? "success" : "warning"}>Reported {t.report.status === "done" ? "done" : "not done"}</Badge>}
+                </TableCell>
+                <TableCell>{t.client} <span className="tabular text-muted-foreground">· {t.reference}</span></TableCell>
+                <TableCell>{t.by || "Workflow"}</TableCell>
+                <TableCell className="tabular">{list === "byMe" ? t.to : formatStamp(t.since)}</TableCell>
+                <TableCell className={cn("tabular", late && "font-semibold text-danger")}>{t.due ? formatDay(t.due) : "—"}</TableCell>
+                <TableCell><Late days={t.lateDays} /></TableCell>
+                {list === "done" && <TableCell className="tabular">{formatStamp(t.closedAt)}{t.closedBy ? ` · ${t.closedBy}` : ""}</TableCell>}
+                <TableCell className="whitespace-nowrap text-right">
+                  {onReport && <Button size="sm" variant="outline" onClick={() => onReport(t)}>Report</Button>}
+                  <Button size="sm" variant="secondary" className="ml-2" onClick={() => onOpen(t)} aria-label={`Open ${t.client} (${t.reference})`}>Open <ArrowUpRight aria-hidden /></Button>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableScroll>
+  );
+}
+
 function TaskCard({ task: t, list, onOpen, onReport }: { task: TaskRow; list: Tab; onOpen: () => void; onReport?: () => void }) {
   const due = list !== "done" ? dueLabel(t.due) : null;
   return (
@@ -122,6 +177,7 @@ function TaskCard({ task: t, list, onOpen, onReport }: { task: TaskRow; list: Ta
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-headline">{t.title}</p>
             {due && <Badge tone={due.tone}>{due.text}</Badge>}
+            {!!t.lateDays && <Badge tone="danger">+{t.lateDays} day{t.lateDays === 1 ? "" : "s"}</Badge>}
             {t.report && (
               <Badge tone={t.report.status === "done" ? "success" : "warning"}>
                 Reported {t.report.status === "done" ? "done" : "not done"}
@@ -133,7 +189,7 @@ function TaskCard({ task: t, list, onOpen, onReport }: { task: TaskRow; list: Ta
           </p>
           <p className="mt-1 text-footnote text-muted-foreground">
             Given by <span className="font-medium text-foreground">{t.by || "Workflow"}</span> · for {t.to}
-            {t.since && ` · since ${formatRelative(t.since)}`}
+            {t.since && ` · given ${formatStamp(t.since)} (${formatRelative(t.since)})`}
             {list === "done" && t.closedAt && ` · closed ${formatDay(t.closedAt)}${t.closedBy ? ` by ${t.closedBy}` : ""}`}
           </p>
           {t.report?.note && <p className="mt-1 text-footnote text-muted-foreground">“{t.report.note}”</p>}

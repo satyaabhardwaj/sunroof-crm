@@ -104,6 +104,11 @@ class Contact(Input):
     poc: str | None = Field(default=None, max_length=160)
     pocPhone: str | None = Field(default=None, max_length=40)
     billingName: str | None = Field(default=None, max_length=160)
+SITE_ASK_ITEMS = ('Contact person', 'Contact person phone', 'Site in-charge phone', 'Exact address', 'Google Maps location',
+                  'Floor', 'Architect', 'Site size', 'Site access or timing')
+class SiteAsk(Input):
+    items: list[Literal[SITE_ASK_ITEMS]] = Field(default_factory=list, max_length=len(SITE_ASK_ITEMS))
+    note: str = Field(default='', max_length=1000)
 class Profile(Input):
     clientType: Literal['normal', 'hni', 'celebrity'] | None = None
     celebrity: bool | None = None
@@ -243,6 +248,7 @@ def register(app, engine, who, settings=None):
         return out
 
     def person_name(data, user):
+        if user.get('name'): return user['name']  # a system actor such as the 30-minute auto-assign
         if user.get('department') == 'client': return 'Client'
         staff = next((p['name'] for p in data['designers'] + data['workers'] if user.get('staffId') and p['id'] == user['staffId']), None)
         return staff or {'admin': 'Admin', 'design-head': 'Design Head', 'accounts': 'Accounts', 'factory': 'Factory'}.get(user.get('department'), user.get('id', ''))
@@ -256,11 +262,17 @@ def register(app, engine, who, settings=None):
     def giver(data, order):
         """Who gave a task nobody recorded a giver for: whoever last moved the order (owner, 17 Nov: every task shows its giver)."""
         last = next((h.get('by', '') for h in reversed(order.get('history') or []) if h.get('by')), '')
-        named = {'sample-seed': 'Sample data', 'client-link': 'Client', 'zoho-import': 'Zoho import'}
+        named = {'sample-seed': 'Sample data', 'client-link': 'Client', 'zoho-import': 'Zoho import', 'auto-assign': 'Auto-assign (30 min)'}
         if last in named: return named[last]
         member = next((m for m in data.get('members', []) if m.get('userId') == last), None)
         if member: return person_name(data, {'id': last, 'department': member.get('department'), 'staffId': member.get('staffId')})
         return 'Admin' if last else 'Workflow'
+
+    def days_late(due, at=None):
+        """Whole days past the due date (IST), 0 when on time or undated. Kept on closed tasks for the probability matrix."""
+        if not due: return 0
+        day = datetime.fromisoformat(at).astimezone(R.IST).date() if at else datetime.now(R.IST).date()
+        return max(0, (day - Date.fromisoformat(str(due)[:10])).days)
 
     def sync_task(data, user, order):
         """Close the order's current task when the work moves on and open the next one, remembering who gave it."""
@@ -270,7 +282,7 @@ def register(app, engine, who, settings=None):
         if same:
             current['due'] = now_task['due']; return
         if current:
-            current.update(closedAt=now(), closedBy=person_name(data, user))
+            current.update(closedAt=now(), closedBy=person_name(data, user), lateDays=days_late(current.get('due'), now()))
             order.setdefault('taskLog', []).append(current); del order['taskLog'][:-50]
         order['task'] = {**now_task, 'id': str(uuid4()), 'by': person_name(data, user), 'byId': user.get('id', ''),
                          'byKey': next(iter(sorted(k for k in keys_of(user) if not k.startswith('dept:'))), 'dept:' + user.get('department', '')) if user.get('department') not in ('client', 'admin') else '',
@@ -285,7 +297,8 @@ def register(app, engine, who, settings=None):
             row = lambda t: {'id': t['id'], 'orderId': o['id'], 'reference': o.get('reference', ''), 'client': o.get('client', ''), 'title': t['title'],
                              'to': describe(data, t['to']), 'by': t.get('by') or giver(data, o), 'since': t.get('since', ''), 'due': t.get('due'),
                              'overdue': bool(t.get('due') and t['due'] < today and not t.get('closedAt')), 'report': t.get('report'),
-                             'closedAt': t.get('closedAt'), 'closedBy': t.get('closedBy')}
+                             'closedAt': t.get('closedAt'), 'closedBy': t.get('closedBy'),
+                             'lateDays': t['lateDays'] if 'lateDays' in t else days_late(t.get('due'), t.get('closedAt'))}
             if t:
                 if everyone or t['to'] in keys: to_me.append(row(t))
                 if t.get('byId') == user['id']: by_me.append(row(t))
@@ -410,8 +423,60 @@ def register(app, engine, who, settings=None):
             event(db, user['id'], (action_name(request) + ('.' + detail if detail else ''))[:80], order_id)
             return project(data, revision + 1, user, request)
 
+    # ------------------------------------------------------------ 30-minute auto-assign (owner, 17 Nov 2026)
+    # Only the Design Head assigns designers. An order waiting for a designer gets a 30-minute clock (`assignBy`);
+    # if the Design Head has not assigned it by then, the best-ranked designer gets it automatically. There is no
+    # scheduler on Vercel, so the clock is checked whenever any screen loads the workspace (every 10 s per open screen).
+    AUTO_ASSIGN_AFTER = timedelta(minutes=30)
+    SYSTEM = {'id': 'auto-assign', 'role': 'assigned', 'department': 'design-head', 'staffId': '', 'name': 'Auto-assign (30 min)'}
+
+    def waiting_for_designer(o): return not o.get('designerId') or o.get('stage') == 'assignment'
+
+    def sweep_assignments(data, moment):
+        """Start the clock on newly waiting orders and assign the ones whose 30 minutes are up. Returns changed order ids."""
+        touched = set()
+        for o in data['orders']:
+            if not waiting_for_designer(o):
+                if o.pop('assignBy', None) is not None: touched.add(o['id'])
+                continue
+            if not o.get('assignBy'):
+                o['assignBy'] = (moment + AUTO_ASSIGN_AFTER).isoformat(); touched.add(o['id']); continue
+            if datetime.fromisoformat(o['assignBy']) > moment: continue
+            ranked = R.rank_designers(o, data['designers'], data['orders'], data.get('allocation'))
+            if not ranked:
+                if not o.get('assignStuck'):
+                    o['assignStuck'] = moment.isoformat(); touched.add(o['id'])
+                    notify(data, 'dept:design-head', o, f"30 minutes passed but no designer can take {o.get('client', '')}: add designers or raise capacity")
+                continue
+            best = next((r for r in ranked if r['eligible']), ranked[0])
+            before = len(o.get('history', []))
+            o.update(designerId=best['designerId'], assignedAt=now())
+            o.pop('assignBy', None); o.pop('assignStuck', None)
+            if o['stage'] == 'assignment': o['stage'] = 'measurement'
+            reason = 'best skill match with the most room under the monthly target' if best['eligible'] else 'skills not rated yet, so the designer with the most room and fewest open orders'
+            record(o, SYSTEM, f"Designer auto-assigned after 30 minutes without the Design Head: {best['name']} ({reason})")
+            tell_owners(data, SYSTEM, o, 'design-head', before)
+            notify(data, 'dept:design-head', o, f"Auto-assigned {o.get('client', '')} to {best['name']} after 30 minutes")
+            touched.add(o['id'])
+        return touched
+
+    def sweep(db):
+        """Run the 30-minute clock and save only when something changed; a save racing another simply waits for the next look."""
+        rev, payload, data = read(db)
+        touched = sweep_assignments(data, datetime.now(timezone.utc))
+        if not touched: return
+        for o in data['orders']:
+            if o['id'] in touched: o['rev'] = rev + 1
+        db.execute(update(state).where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
+
+    def head_only(user):
+        if user['department'] != 'design-head':
+            raise HTTPException(403, 'Only the Design Head assigns designers.')
+
     @app.get('/api/sunroof/workspace')
     def workspace(request: Request):
+        with engine.begin() as db:
+            sweep(db)
         with engine.connect() as db:
             rev, _, data = read(db); user = identity(db, request, data)
             return project(data, rev, user, request)
@@ -492,11 +557,13 @@ def register(app, engine, who, settings=None):
             return {'ranking': R.rank_designers(order, data['designers'], data['orders'], data.get('allocation'))}
 
     def auto_assign(data, user, order):
+        head_only(user)
         ranked = R.rank_designers(order, data['designers'], data['orders'], data.get('allocation'))
         if not ranked: raise HTTPException(422, 'No designer can take this order. Add designers or raise capacity.')
         best = ranked[0]
         if not best['eligible']: raise HTTPException(422, 'No designer is rated for this order yet. Rate the team in the skill matrix.')
         order.update(designerId=best['designerId'], assignedAt=now())
+        order.pop('assignBy', None); order.pop('assignStuck', None)
         if order['stage'] == 'assignment': order['stage'] = 'measurement'
         # Revenue figures stay out of the order history (history reaches Design and Accounts); the ranking shows them to the Design Head.
         record(order, user, f"Designer auto-assigned: {best['name']} (skill {best['lowest']}+ for {', '.join(best['traits'])}; most room under the monthly target)")
@@ -508,6 +575,7 @@ def register(app, engine, who, settings=None):
     @app.post('/api/sunroof/auto-assign')
     def auto_assign_all(body: Input, request: Request):
         def op(data, user, order, db):
+            head_only(user)
             waiting = [o for o in data['orders'] if not o.get('designerId') or o.get('stage') == 'assignment']
             if not waiting: raise HTTPException(422, 'Every order already has a designer.')
             for o in waiting:
@@ -539,9 +607,11 @@ def register(app, engine, who, settings=None):
     @app.post('/api/sunroof/orders/{order_id}/assignment')
     def assign(order_id: str, body: Assignment, request: Request):
         def op(data, user, order, db):
+            head_only(user)
             designer = next((d for d in data['designers'] if d['id'] == body.designerId), None)
             if not designer: raise HTTPException(422, 'Choose a designer from the team.')
             order.update(designerId=designer['id'], assignedAt=now())
+            order.pop('assignBy', None); order.pop('assignStuck', None)
             if order['stage'] == 'assignment': order['stage'] = 'measurement'
             record(order, user, 'Designer assigned: ' + designer['name'])
         return change(request, body.revision, ['design-head'], op, order_id)
@@ -555,7 +625,22 @@ def register(app, engine, who, settings=None):
             new = {k: v for k, v in body.model_dump(exclude={'revision'}).items() if v is not None and v != order.get(k)}
             if not new: raise HTTPException(422, 'Nothing changed.')
             order.update(new); record(order, user, 'Client details updated: ' + ', '.join(new))
+            if (order.get('siteAsk') or {}).get('answeredAt') is None and order.get('siteAsk'):
+                order['siteAsk']['answeredAt'] = now()  # answered: the visit person hears through the order history
+                for v in order.get('visits', []):
+                    if v.get('workerId') and v['status'] not in ('approved', 'rejected'): notify(data, 'worker:' + v['workerId'], order, 'Designer updated the details you asked for: ' + ', '.join(new))
         return change(request, body.revision, DESIGN, op, order_id)
+
+    @app.post('/api/sunroof/orders/{order_id}/site-ask')
+    def site_ask(order_id: str, body: SiteAsk, request: Request):
+        # Measurement sends the order back to its designer for missing site or client details (owner, 17 Nov).
+        def op(data, user, order, db):
+            if not body.items and not body.note.strip(): raise HTTPException(422, 'Say what is missing.')
+            if not order.get('designerId'): raise HTTPException(422, 'This order has no designer yet.')
+            asked = ', '.join(body.items) + ((' · ' if body.items else '') + body.note.strip() if body.note.strip() else '')
+            order['siteAsk'] = {'items': list(body.items), 'note': body.note.strip(), 'at': now(), 'by': person_name(data, user), 'answeredAt': None}
+            record(order, user, 'Measurement asked the designer for: ' + asked)
+        return change(request, body.revision, ['measurement'], op, order_id)
 
     @app.post('/api/sunroof/orders/{order_id}/profile')
     def profile(order_id: str, body: Profile, request: Request):
@@ -611,11 +696,12 @@ def register(app, engine, who, settings=None):
         if kind == 'pdi' and not order.get('clientApproved'): raise HTTPException(422, 'Client-approved drawings are required before PDI.')
         if any(v['kind'] == kind and v['status'] not in ('rejected', 'approved') for v in order.get('visits', [])): raise HTTPException(422, 'This order already has an open visit.')
         worker = next((w for w in data['workers'] if w['id'] == worker_id), None)
-        if not worker: raise HTTPException(422, 'Choose a measurement team member.')
+        if not worker or worker.get('active') is False: raise HTTPException(422, 'Choose a measurement team member.')
         slot(data, worker_id, start, end)
         order.setdefault('visits', []).append({'id': str(uuid4()), 'kind': kind, 'workerId': worker_id,
             'start': start.isoformat(), 'end': end.isoformat(), 'status': 'confirmed' if worker['kind'] == 'executive' else 'pending',
-            'checklist': [], 'documents': [], 'reschedules': 0, 'log': []})
+            'checklist': [], 'documents': [], 'reschedules': 0, 'log': [], 'bookedAt': now(),
+            **({'confirmedAt': now()} if worker['kind'] == 'executive' else {})})
         notify(data, 'worker:' + worker_id, order, f"{'PDI' if kind == 'pdi' else 'Measurement'} assigned: {order.get('client', '')} · {start.astimezone(R.IST):%d %b %H:%M}")
         record(order, user, ('PDI' if kind == 'pdi' else 'Measurement') + ' booked with ' + worker['name'] + f" · {start.astimezone(R.IST):%d %b %H:%M}")
 
@@ -661,8 +747,8 @@ def register(app, engine, who, settings=None):
                 if visit['status'] not in ('pending', 'confirmed'): raise HTTPException(422, 'This visit cannot be accepted or declined now.')
                 if a == 'reject':
                     if not body.reason: raise HTTPException(422, 'A reason is required.')
-                    visit.update(status='rejected', reason=body.reason)
-                else: visit.update(status='confirmed')
+                    visit.update(status='rejected', reason=body.reason, rejectedAt=now())
+                else: visit.update(status='confirmed', confirmedAt=now())
             elif a == 'reschedule':
                 # Both Executives and Installation Managers may reschedule after speaking to the client; every one is counted.
                 if visit['status'] not in ('pending', 'confirmed'): raise HTTPException(422, 'This visit cannot be rescheduled now.')
@@ -686,7 +772,8 @@ def register(app, engine, who, settings=None):
                 if visit['status'] not in ('confirmed', 'departed', 'arrived', 'corrections'): raise HTTPException(422, 'Confirm the visit before submitting results.')
                 if not body.checklist or any(not x.strip() for x in body.checklist): raise HTTPException(422, 'Complete the measurement checklist.')
                 docs = [d for d in order.get('documents', []) if d['id'] in body.documents and d.get('visitId') == visit_id]
-                if not any(d['kind'] == 'drawing' for d in docs) or not any(d['kind'] == 'photo' for d in docs): raise HTTPException(422, 'Upload measurement drawings and site photos before submitting.')
+                if not all(any(d['kind'] == k for d in docs) for k in ('drawing', 'photo', 'video')): raise HTTPException(422, 'Upload the rough sketch, site photos and a site video before submitting.')
+                if not any(line.startswith('Google Maps location:') and line.split(':', 1)[1].strip() for line in body.checklist): raise HTTPException(422, 'Add the Google Maps location of the site.')
                 visit.update(status='submitted', checklist=body.checklist, documents=body.documents, submittedAt=now())
             words = {'depart': 'on the way', 'arrive': 'reached site' + (f" ({visit.get('lateMinutes')} min late)" if visit.get('lateMinutes') else ''),
                      'submit': 'done, sent for review', 'reschedule': f"rescheduled after speaking to {body.contact}"}
@@ -699,7 +786,7 @@ def register(app, engine, who, settings=None):
             visit = next((v for v in order.get('visits', []) if v['id'] == visit_id), None)
             if not visit or visit['status'] != 'submitted': raise HTTPException(422, 'No measurement submission is awaiting review.')
             if not body.approve and not body.reason: raise HTTPException(422, 'Explain the corrections needed.')
-            visit.update(status='approved' if body.approve else 'corrections', reviewNote=body.reason)
+            visit.update(status='approved' if body.approve else 'corrections', reviewNote=body.reason, reviewedAt=now())
             if body.approve and visit['kind'] == 'measurement': order['stage'] = 'drawings'
             if body.approve and visit['kind'] == 'pdi': order['pdiApproved'] = True
             if not body.approve: notify(data, 'worker:' + visit['workerId'], order, 'Corrections requested: ' + body.reason)
@@ -1055,19 +1142,25 @@ def register(app, engine, who, settings=None):
     # to a 60-second signed URL.
     files = Attachments(settings) if settings is not None else None
     MAX_FILE = 20 * 1024 * 1024
-    EXT = {'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'application/acad': '.dwg', 'image/vnd.dwg': '.dwg'}
+    # Site videos (owner, 17 Nov: compulsory on every measurement): up to 25 MB, the private bucket's per-file limit.
+    MAX_VIDEO = 25 * 1024 * 1024
+    EXT = {'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'application/acad': '.dwg', 'image/vnd.dwg': '.dwg',
+           'video/mp4': '.mp4', 'video/quicktime': '.mov'}
+    def max_size(kind): return MAX_VIDEO if kind == 'video' else MAX_FILE
 
     def allowed_types(kind):
         if kind == 'cad': return ('application/pdf', 'application/acad', 'image/vnd.dwg')
         if kind == 'client_pdf': return ('application/pdf',)
         if kind == 'photo': return ('image/png', 'image/jpeg')
+        if kind == 'video': return ('video/mp4', 'video/quicktime')
         return ('application/pdf', 'image/png', 'image/jpeg')
 
     def content_ok(mime, raw):
+        if mime in ('video/mp4', 'video/quicktime'): return raw[4:8] in (b'ftyp', b'moov', b'wide', b'mdat')  # ISO media box
         magic = {'application/pdf': b'%PDF-', 'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff', 'application/acad': b'AC10', 'image/vnd.dwg': b'AC10'}
         return raw.startswith(magic.get(mime, b'\0invalid'))
 
-    BAD_FILE = 'Use a valid file up to 20 MB: PDF/PNG/JPEG for visits, DWG or PDF for CAD, PDF for the client copy. Photos must be images.'
+    BAD_FILE = 'Use a valid file: PDF/PNG/JPEG up to 20 MB for visits, MP4 or MOV up to 25 MB for site videos, DWG or PDF for CAD, PDF for the client copy. Photos must be images.'
 
     def may_upload(user, order, kind, visitId):
         if kind in ('cad', 'client_pdf'):
@@ -1090,12 +1183,12 @@ def register(app, engine, who, settings=None):
             raise
 
     @app.put('/api/sunroof/orders/{order_id}/documents')
-    async def upload(order_id: str, request: Request, revision: int, kind: Literal['drawing', 'photo', 'cad', 'client_pdf'], visitId: str = ''):
+    async def upload(order_id: str, request: Request, revision: int, kind: Literal['drawing', 'photo', 'video', 'cad', 'client_pdf'], visitId: str = ''):
         # Direct upload (development, and small files anywhere the platform allows).
         if files is None: raise HTTPException(503, 'Sunroof document storage is not configured for this environment.')
         raw = await request.body()
         mime = request.headers.get('content-type', '').split(';')[0]
-        if mime not in allowed_types(kind) or not content_ok(mime, raw) or not 0 < len(raw) <= MAX_FILE: raise HTTPException(422, BAD_FILE)
+        if mime not in allowed_types(kind) or not content_ok(mime, raw) or not 0 < len(raw) <= max_size(kind): raise HTTPException(422, BAD_FILE)
         name = str(uuid4()) + EXT[mime]
         files.put('sunroof', name, raw, overwrite=False)
         return register_file(request, revision, order_id, kind, visitId, name, mime)
@@ -1103,10 +1196,10 @@ def register(app, engine, who, settings=None):
     class UploadTicket(BaseModel):
         model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
         revision: int | None = None  # accepted (every write sends it); asking for a ticket changes nothing
-        kind: Literal['drawing', 'photo', 'cad', 'client_pdf']
+        kind: Literal['drawing', 'photo', 'video', 'cad', 'client_pdf']
         visitId: str = Field(default='', max_length=80)
         contentType: str = Field(max_length=80)
-        size: int = Field(gt=0, le=MAX_FILE)
+        size: int = Field(gt=0, le=MAX_VIDEO)
 
     @app.post('/api/sunroof/orders/{order_id}/documents/upload-url')
     def upload_url(order_id: str, body: UploadTicket, request: Request):
@@ -1117,15 +1210,15 @@ def register(app, engine, who, settings=None):
             order = next((o for o in data['orders'] if o['id'] == order_id and scoped(o, user)), None)
             if not order: raise HTTPException(404, 'Order not found in your workspace.')
             may_upload(user, order, body.kind, body.visitId)
-        if body.contentType not in allowed_types(body.kind): raise HTTPException(422, BAD_FILE)
+        if body.contentType not in allowed_types(body.kind) or body.size > max_size(body.kind): raise HTTPException(422, BAD_FILE)
         if files is None or settings.storage_backend != 'supabase': return {'direct': True}
         name = str(uuid4()) + EXT[body.contentType]
         return {'direct': False, 'name': name, 'uploadUrl': files.signed_upload('sunroof', name)}
 
     class FileRegistration(Input):
-        kind: Literal['drawing', 'photo', 'cad', 'client_pdf']
+        kind: Literal['drawing', 'photo', 'video', 'cad', 'client_pdf']
         visitId: str = Field(default='', max_length=80)
-        name: str = Field(pattern=r'^[0-9a-f-]{36}\.(pdf|png|jpg|dwg)$')
+        name: str = Field(pattern=r'^[0-9a-f-]{36}\.(pdf|png|jpg|dwg|mp4|mov)$')
         contentType: str = Field(max_length=80)
 
     @app.post('/api/sunroof/orders/{order_id}/documents/register')
@@ -1134,7 +1227,7 @@ def register(app, engine, who, settings=None):
         if files is None: raise HTTPException(503, 'Sunroof document storage is not configured for this environment.')
         raw = files.get('sunroof', body.name)
         if body.contentType not in allowed_types(body.kind) or EXT[body.contentType] != '.' + body.name.rsplit('.', 1)[1] \
-                or not content_ok(body.contentType, raw) or not 0 < len(raw) <= MAX_FILE:
+                or not content_ok(body.contentType, raw) or not 0 < len(raw) <= max_size(body.kind):
             try: files.delete('sunroof', body.name)
             except HTTPException: pass
             raise HTTPException(422, BAD_FILE)

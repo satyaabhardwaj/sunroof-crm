@@ -30,7 +30,7 @@ LOGINS = (
     ('designhead@sunrooof.test', 'design-head', None, 'Design Head'),
     ('measurement@sunrooof.test', 'measurement', ('workers', 'Rahul'), 'Measurement (Rahul)'),
     ('executive@sunrooof.test', 'measurement', ('workers', 'Sohail'), 'Measurement executive (Sohail)'),
-    ('installation@sunrooof.test', 'measurement', ('workers', 'Vijay'), 'Installation manager (Vijay)'),
+    ('installation@sunrooof.test', 'measurement', ('workers', 'Anand'), 'Installation manager (Anand)'),
     ('accounts@sunrooof.test', 'accounts', None, 'Accounts'),
     ('factory@sunrooof.test', 'factory', None, 'Factory'),
 )

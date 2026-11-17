@@ -329,12 +329,27 @@ def region_of(place):
     return next((name for name, cities in REGIONS.items() if any(c in text for c in cities)), '')
 
 
+def active(workers):
+    """People still on the team; those taken off (active False) stay only on their old visits."""
+    return [w for w in workers if w.get('active', True)]
+
+
+def covers(worker, order):
+    """The installation manager's areas (owner, 17 Nov meeting) include the order's city or state."""
+    text = ' '.join(str((order or {}).get(k) or '') for k in ('city', 'state', 'location', 'shippingAddress')).casefold()
+    return any(area.casefold() in text for area in worker.get('areas') or [])
+
+
 def visit_team(workers, order):
-    """Who may be sent: the region's in-house executives, otherwise Installation Managers (nearest first)."""
-    region = region_of((order or {}).get('city') or (order or {}).get('location'))
+    """Who may be sent: the region's in-house executives (Delhi NCR, Mumbai); otherwise the installation managers whose
+    areas cover the site; otherwise every installation manager (nearest first), or a vendor arranged by hand."""
+    workers = active(workers)
+    region = region_of((order or {}).get('city') or (order or {}).get('location') or (order or {}).get('shippingAddress'))
     inhouse = [w for w in workers if w['kind'] == 'executive' and w.get('region') == region] if region else []
     if inhouse: return inhouse
     ims = [w for w in workers if w['kind'] == 'installation_manager']
+    covering = [w for w in ims if covers(w, order)]
+    if covering: return covering
     place = (order or {}).get('city') or (order or {}).get('location')
     return sorted(ims, key=lambda w: (not near(w.get('location'), place), w['name'])) or list(workers)
 
@@ -344,7 +359,7 @@ def calendar(orders, workers, first_day, days, order=None):
     now = datetime.now(IST)
     team = {w['id'] for w in visit_team(workers, order)} if order else set()
     rows = []
-    for w in workers:
+    for w in active(workers):
         days_out = []
         for n in range(days):
             day = first_day + timedelta(days=n)
@@ -354,6 +369,7 @@ def calendar(orders, workers, first_day, days, order=None):
                 slots.append('past' if start <= now else 'busy' if busy(orders, w['id'], start, end) else 'free')
             days_out.append({'date': day.isoformat(), 'slots': slots})
         rows.append({'workerId': w['id'], 'name': w['name'], 'kind': w['kind'], 'location': w.get('location', ''), 'region': w.get('region', ''),
+                     'areas': w.get('areas') or [],
                      'suggested': w['id'] in team, 'nearby': near(w.get('location'), (order or {}).get('city') or (order or {}).get('location')),
                      'available': available(w), 'days': days_out})
     return sorted(rows, key=lambda r: (not r['suggested'], not r['nearby'], r['name']))

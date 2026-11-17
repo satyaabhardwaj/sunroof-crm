@@ -33,6 +33,10 @@ export type Worker = {
   location: string;
   kind: "executive" | "installation_manager";
   region?: "Delhi NCR" | "Mumbai" | "";
+  /** States and cities an installation manager covers (owner's meeting, 17 Nov 2026). */
+  areas?: string[];
+  /** False once taken off the team: kept on old visits, hidden from every picker. */
+  active?: boolean;
   presence?: Presence;
   available?: boolean;
 };
@@ -50,8 +54,12 @@ export type Visit = {
   reschedules?: number;
   flagged?: boolean;
   log?: { at: string; by: string; from: string; to: string; contact: string; reason: string }[];
+  bookedAt?: string;
+  confirmedAt?: string;
   departedAt?: string;
   arrivedAt?: string;
+  reviewedAt?: string;
+  rejectedAt?: string;
   lateMinutes?: number;
   arrivalLocation?: [number, number];
   submittedAt?: string;
@@ -59,7 +67,7 @@ export type Visit = {
   documents: string[];
 };
 
-export type DocumentKind = "drawing" | "photo" | "cad" | "client_pdf";
+export type DocumentKind = "drawing" | "photo" | "video" | "cad" | "client_pdf";
 export type OrderDocument = { id: string; kind: DocumentKind | (string & {}); filename: string; visitId: string; mime?: string };
 
 export type Receipt = {
@@ -214,6 +222,11 @@ export type Order = {
   issues?: FactoryIssue[];
   dispatch?: Partial<Record<Part, DispatchPart>>;
   dates?: KeyDates;
+  /** When the 30-minute auto-assign runs if the Design Head has not assigned a designer (backend sweep). */
+  assignBy?: string;
+  assignStuck?: string;
+  /** Measurement asked the designer for missing site or client details; answered when the designer updates them. */
+  siteAsk?: { items: string[]; note: string; at: string; by: string; answeredAt: string | null } | null;
   /** Site facts brought in from Zoho (scripts/sunrooof_zoho_import.py); prefill the measurement checklist. */
   site?: { floor?: string; areas?: number | string; measurements?: string; map?: string; inChargePhone?: string };
   // money (absent for Measurement; Factory gets totals only)
@@ -264,6 +277,8 @@ export type TaskRow = {
   report?: TaskReport | null;
   closedAt?: string | null;
   closedBy?: string | null;
+  /** Whole days past the due date (kept on closed tasks for the probability matrix). */
+  lateDays?: number;
 };
 
 export type Allocation = { monthlyTarget: number; minimumSkill: number; largeSquareFeet: number | null };

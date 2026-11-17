@@ -185,7 +185,7 @@ export const arriveSchema = z.object({
 export const submitVisitSchema = z.object({
   action: z.literal("submit"),
   checklist: z.array(required(2000)).min(1, "Complete the measurement checklist.").max(100),
-  documents: z.array(z.string()).min(2, "Upload measurement drawings and site photos before submitting.").max(100),
+  documents: z.array(z.string()).min(3, "Upload the rough sketch, site photos and a site video before submitting.").max(100),
 });
 export const visitReviewSchema = decision("Explain the corrections needed.");
 
@@ -238,16 +238,19 @@ export const hideNoticesSchema = z.object({
 // ---------------------------------------------------------------- uploads
 
 export const UPLOAD_LIMIT = 20 * 1024 * 1024;
-export const UPLOAD_TYPES: Record<"drawing" | "photo" | "cad" | "client_pdf", Record<string, string>> = {
+export const VIDEO_LIMIT = 25 * 1024 * 1024;
+export const UPLOAD_TYPES: Record<"drawing" | "photo" | "video" | "cad" | "client_pdf", Record<string, string>> = {
   drawing: { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" },
   photo: { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" },
+  video: { mp4: "video/mp4", mov: "video/quicktime" },
   cad: { dwg: "application/acad", pdf: "application/pdf" },
   client_pdf: { pdf: "application/pdf" },
 };
 
 /** The content type the backend accepts for this file, from its extension (browsers leave .dwg empty). */
 export function uploadType(kind: keyof typeof UPLOAD_TYPES, file: { name: string; size: number }): { type: string } | { error: string } {
-  if (file.size <= 0 || file.size > UPLOAD_LIMIT) return { error: "Use a file up to 20 MB." };
+  const limit = kind === "video" ? VIDEO_LIMIT : UPLOAD_LIMIT;
+  if (file.size <= 0 || file.size > limit) return { error: kind === "video" ? "Use a video up to 25 MB (record a shorter clip, or at 720p)." : "Use a file up to 20 MB." };
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const type = UPLOAD_TYPES[kind][ext];
   if (!type) return { error: `Use ${Object.keys(UPLOAD_TYPES[kind]).join(", ").toUpperCase()} for this file.` };

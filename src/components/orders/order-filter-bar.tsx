@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Clock3, Layers, SlidersHorizontal, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { NO_FILTERS, type OrderFilters } from "@/hooks/use-ui-store";
 import { todayIST } from "@/lib/dates";
@@ -102,23 +103,27 @@ export function OrderFilterBar({
   const active = filters.due.length + (filters.where ? 1 : 0);
   const filtered = active > 0 || filters.scope !== "all" || !!filters.when;
 
-  const toggleDue = (k: string) => onChange({ ...filters, due: filters.due.includes(k) ? filters.due.filter((d) => d !== k) : [...filters.due, k] });
   const toggleWhen = (w: "overdue" | "soon") => onChange({ ...filters, when: filters.when === w ? null : w });
   const label = "shrink-0 text-footnote font-medium text-muted-foreground";
-  /** `short` drops the words the group label already says ("Payment due" -> "Payment"); the full name stays the accessible name. */
-  const dueChips = (short: boolean) => (
-    <div role="group" aria-label="What’s due (any of)" className="flex flex-wrap items-center gap-1.5">
-      <span aria-hidden className={label}>What’s due</span>
-      {DUE_KINDS.map(([k, name]) => (
-        <Chip key={k} label={short ? name.replace(" due", "") : name} name={name} count={stats.due[k].count} urgency={stats.due[k].urgency} selected={filters.due.includes(k)} onClick={() => toggleDue(k)} />
-      ))}
+  /** Due (owner, 17 Nov): one dropdown filter instead of a second row of chips, so it is not confused with Stage. */
+  const dueChips = (_short: boolean) => (
+    <div className="flex items-center gap-2">
+      <span aria-hidden className={label}>Due</span>
+      <div className="w-44">
+        <Select aria-label="Due" value={filters.due[0] ?? ""} onChange={(e) => onChange({ ...filters, due: e.target.value ? [e.target.value] : [] })}>
+          <option value="">Anything</option>
+          {DUE_KINDS.map(([k, name]) => (
+            <option key={k} value={k}>{name}{stats.due[k].count ? ` (${stats.due[k].count}${stats.due[k].urgency === "overdue" ? ", overdue" : ""})` : ""}</option>
+          ))}
+        </Select>
+      </div>
     </div>
   );
   const whereChips = (short: boolean) => (
-    <div role="group" aria-label="Where it is (one)" className="flex flex-wrap items-center gap-1.5">
-      <span aria-hidden className={label}>Where it is</span>
+    <div role="group" aria-label="Stage (one)" className="flex flex-wrap items-center gap-1.5">
+      <span aria-hidden className={label}>Stage</span>
       {WHERE_KEYS.flatMap(([k, name]) => [
-        <Chip key={k} label={short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />,
+        <Chip key={k} label={k === "design" ? "Design total" : short ? name.replace(/^(With|At) (.)/, (_, _w, c: string) => c.toUpperCase()) : name} name={k === "design" ? "Design total" : name} count={stats.where[k].count} urgency={stats.where[k].urgency} selected={filters.where === k} onClick={() => onChange({ ...filters, where: filters.where === k ? null : k })} />,
         // The two design steps sit right after Design: a narrower pick inside it.
         ...(k === "design" ? DESIGN_STEPS.map(([d, dname]) => (
           <Chip key={d} label={dname} name={dname} count={stats.where[d].count} urgency={stats.where[d].urgency} selected={filters.where === d} onClick={() => onChange({ ...filters, where: filters.where === d ? null : d })} />
@@ -141,8 +146,8 @@ export function OrderFilterBar({
           Filter{active ? ` · ${active}` : ""}
         </Button>
         <div className="hidden sm:contents">
-          {dueChips(true)}
           {whereChips(true)}
+          {dueChips(true)}
         </div>
         {filtered && (
           <button type="button" onClick={() => onChange(NO_FILTERS)} className="ml-auto shrink-0 rounded-sm px-1 text-footnote font-medium text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
@@ -153,8 +158,8 @@ export function OrderFilterBar({
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent side="bottom" header={<SheetTitle className="text-headline">Filter</SheetTitle>} aria-describedby={undefined}>
           <div className="grid gap-5 [&_[role=group]>span]:w-full">
-            {dueChips(false)}
             {whereChips(false)}
+            {dueChips(false)}
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => onChange({ ...filters, due: [], where: null })} disabled={!active}>Clear</Button>
               <Button className="flex-1" onClick={() => setSheet(false)}>Show {shown} order{shown === 1 ? "" : "s"}</Button>

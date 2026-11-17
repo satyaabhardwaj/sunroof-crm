@@ -12,7 +12,7 @@ import { documentUrl } from "@/hooks/use-uploads";
 import { workerName } from "@/hooks/use-orders";
 import { formatDay, formatTime } from "@/lib/dates";
 import type { Order, Visit, Workspace } from "@/types/sunroof";
-import { Section, Steps, VISIT_STEPS, VisitBadge, openVisit, visitStep } from "./parts";
+import { Section, Steps, VISIT_STEPS, VisitBadge, openVisit, visitStep, visitTimes } from "./parts";
 import { SlotCalendar, type SlotChoice } from "./slot-calendar";
 
 /** Book the measurement (or PDI), follow it, and approve it or ask for corrections. */
@@ -52,7 +52,7 @@ function VisitCard({ order: o, visit: v, ws }: { order: Order; visit: Visit; ws:
   const files = (o.documents ?? []).filter((d) => d.visitId === v.id);
   return (
     <div className="grid gap-3">
-      <Steps label="Visit progress" steps={VISIT_STEPS} current={visitStep(v)} />
+      <Steps label="Visit progress" steps={VISIT_STEPS} current={visitStep(v)} times={visitTimes(v)} />
       <p className="text-callout">
         <span className="font-medium">{workerName(ws, v.workerId)}</span> · {formatDay(v.start)}, {formatTime(v.start)}–{formatTime(v.end)}
         {v.lateMinutes ? <span className="text-warning"> · reached {v.lateMinutes} min late</span> : null}

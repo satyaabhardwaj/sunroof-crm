@@ -68,7 +68,16 @@ export function MeasurementWorkspace() {
         <div className="w-full sm:w-64">
           <Select aria-label="Visit person" value={person} onChange={(e) => setPerson(e.target.value)}>
             <option value="">Everyone</option>
-            {data.workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            {([["executive", "Measurement executives"], ["installation_manager", "Installation managers"]] as const).map(([kind, label]) => (
+              <optgroup key={kind} label={label}>
+                {data.workers.filter((w) => w.kind === kind && w.active !== false).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                    {(w.areas ?? []).length ? ` · ${w.areas!.slice(0, 3).join(", ")}${w.areas!.length > 3 ? "…" : ""}` : kind === "installation_manager" ? " · area to confirm" : ""}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </Select>
         </div>
       )}
