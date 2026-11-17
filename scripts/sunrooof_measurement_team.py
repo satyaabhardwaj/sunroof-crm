@@ -6,8 +6,8 @@
 
 Measurement executives (in-house, proper measurement): Rahul and Amit for Delhi NCR, Sohail and Anas for Mumbai.
 Installation managers by area: Anand (Pune, rest of Maharashtra, Hyderabad and Telangana), Girdhar (Bangalore,
-Karnataka), Merson (Tamil Nadu, Kerala), Vishal (Gujarat), Ashish (Punjab, Himachal, Rajasthan, UP), Deepak (area
-not clear in the recording: to confirm). Anywhere else: an installation manager or a vendor, arranged by hand.
+Karnataka), Merson (Tamil Nadu, Kerala), Vishal (Gujarat), Ashish (Punjab, Himachal, Rajasthan, UP), Deepak (Bangalore
+and the area around it, shared with Girdhar; owner, 17 Nov). Anywhere else: an installation manager or a vendor, arranged by hand.
 Everyone else on the visit list is taken off (active False): kept on their old visits, hidden from every picker.
 Matching is by first name, so Zoho records ("GIRIDHAR KUMAR") are reused; Anas, who is not in Zoho, is added.
 """
@@ -32,7 +32,7 @@ TEAM = (
     ('Merson', 'installation_manager', '', ['Tamil Nadu', 'Chennai', 'Kerala']),
     ('Vishal', 'installation_manager', '', ['Gujarat', 'Ahmedabad', 'Surat', 'Vadodara']),
     ('Ashish', 'installation_manager', '', ['Punjab', 'Chandigarh', 'Himachal', 'Rajasthan', 'Jaipur', 'Uttar Pradesh', 'Lucknow']),
-    ('Deepak', 'installation_manager', '', []),  # area to confirm
+    ('Deepak', 'installation_manager', '', ['Bangalore', 'Bengaluru', 'Karnataka']),  # owner, 17 Nov: Bangalore and the area around it
 )
 first = lambda name: (name or '').split()[0].casefold().replace('giridhar', 'girdhar')  # noqa: E731
 
