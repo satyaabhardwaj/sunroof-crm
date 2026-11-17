@@ -12,6 +12,7 @@ import { documentUrl } from "@/hooks/use-uploads";
 import { workerName } from "@/hooks/use-orders";
 import { formatDay, formatTime } from "@/lib/dates";
 import type { Order, Visit, Workspace } from "@/types/sunroof";
+import { ChecklistPdfButton } from "@/components/measurement/checklist-pdf-button";
 import { Section, Steps, VISIT_STEPS, VisitBadge, openVisit, visitStep, visitTimes } from "./parts";
 import { SlotCalendar, type SlotChoice } from "./slot-calendar";
 
@@ -74,7 +75,7 @@ function VisitCard({ order: o, visit: v, ws }: { order: Order; visit: Visit; ws:
             <li key={d.id}>
               <a href={documentUrl(o.id, d.id)} target="_blank" rel="noopener" className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-border px-3 text-callout hover:bg-surface-2 [@media(pointer:coarse)]:min-h-tap">
                 {d.kind === "photo" ? <ImageIcon className="size-4" aria-hidden /> : <FileText className="size-4" aria-hidden />}
-                {d.kind === "photo" ? "Site photo" : "Measurement drawing"}
+                {d.kind === "photo" ? "Site photo" : d.kind === "video" ? "Site video" : "Rough sketch"}
               </a>
             </li>
           ))}
@@ -82,6 +83,9 @@ function VisitCard({ order: o, visit: v, ws }: { order: Order; visit: Visit; ws:
       )}
       {v.checklist.length > 0 && v.status === "submitted" && (
         <ul className="list-inside list-disc text-callout">{v.checklist.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      )}
+      {v.checklist.length > 0 && ["submitted", "approved", "corrections"].includes(v.status) && (
+        <ChecklistPdfButton className="justify-self-start" order={o} visit={v} worker={workerName(ws, v.workerId)} designer={ws.designers.find((d) => d.id === o.designerId)?.name} />
       )}
       {v.status === "submitted" && ws.writable && (
         <div className="flex flex-wrap gap-2">

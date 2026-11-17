@@ -14,6 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Notice } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
 import { FilePick } from "@/components/orders/drawings-panel";
+import { ChecklistPdfButton } from "./checklist-pdf-button";
 import { ReasonDialog } from "@/components/orders/measurement-panel";
 import { Facts, Section, Steps, VISIT_STEPS, VisitBadge, visitStep, visitTimes } from "@/components/orders/parts";
 import { SlotCalendar, type SlotChoice } from "@/components/orders/slot-calendar";
@@ -107,9 +108,12 @@ function VisitDetail({ order: o, visit: v, ws }: { order: Order; visit: Visit; w
           <MapPin aria-hidden /> Reached site
         </Button>
       )}
-      {(v.status === "confirmed" || v.status === "departed" || next === "results") && ws.writable && <Results order={o} visit={v} />}
+      {(v.status === "confirmed" || v.status === "departed" || next === "results") && ws.writable && <Results order={o} visit={v} worker={worker?.name} designer={designer} />}
       {v.status === "submitted" && <Notice tone="info">Sent {formatRelative(v.submittedAt)}. The designer reviews it; you are told if anything needs correcting.</Notice>}
       {v.status === "approved" && <Notice tone="success">Approved by the designer.</Notice>}
+      {(v.status === "submitted" || v.status === "approved") && v.checklist.length > 0 && (
+        <ChecklistPdfButton className="justify-self-start" order={o} visit={v} worker={worker?.name} designer={designer} />
+      )}
       {v.status === "rejected" && <Notice tone="danger">Declined{v.reason ? `: ${v.reason}` : ""}. The designer will rebook.</Notice>}
 
       <Section title="Site and client">
@@ -236,7 +240,7 @@ function MoveDialog({ open, onClose, order: o, visit: v }: { open: boolean; onCl
  * site photos and a site video (camera on phones), then the checklist and the sign-off. Mandatory per the owner's
  * meeting: sketch, photos, video and the Google Maps location (src/lib/measurement-checklist.ts).
  */
-function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
+function Results({ order: o, visit: v, worker, designer }: { order: Order; visit: Visit; worker?: string; designer?: string }) {
   const upload = useUpload();
   const act = useVisitAction();
   const [start] = useState(() => fromLines(v.checklist, o));
@@ -333,9 +337,12 @@ function Results({ order: o, visit: v }: { order: Order; visit: Visit }) {
         <span>I confirm the above was captured accurately at site and is submitted with the rough sketch, photos and videos for the designer.</span>
       </label>
       {error && <Notice tone="danger">{error}</Notice>}
-      <Button size="lg" loading={act.isPending} onClick={submit}>
-        <Send aria-hidden /> Send to the designer
-      </Button>
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Button size="lg" loading={act.isPending} onClick={submit}>
+          <Send aria-hidden /> Send to the designer
+        </Button>
+        <ChecklistPdfButton order={o} visit={v} worker={worker} designer={designer} draft={{ values, notes, signed }} />
+      </div>
       {v.status === "confirmed" && <p className="text-footnote text-muted-foreground">You can add results now; marking “on the way” and “reached” helps the designer follow the visit.</p>}
     </Section>
   );
