@@ -181,6 +181,48 @@ def balance(order, milestone):
     target = targets(order).get(milestone)
     return None if target is None else max(0, target - received(order))
 
+def _rupee(paise):
+    """Round to the whole rupee, as the Accounts sheet does line by line."""
+    return int(round(paise / 100)) * 100
+
+
+def split(order):
+    """CRM-CLAUDE's money maths (Accounts sheet "Correct Data", Manish, 19 Oct 2026), in paise.
+
+    OBV (offer basic value) is what the client is shown. Bank part = OBV x bank %, GST 18% on the bank part only.
+    The rest (100% - bank %) is the management discount, no GST. Free accessories % is on the management part.
+    Total payable = bank part + GST + management discount + free accessories. Net inflow leaves out GST and success fees.
+    None until OBV and bank % are both set.
+    """
+    obv, bank_pct = order.get('obv'), order.get('bankPct')
+    if not obv or bank_pct is None: return None
+    fa_pct, arch_pct = order.get('faPct') or 0, order.get('archPct') or 0
+    md_x = obv * (100 - bank_pct) / 100
+    base_x = obv - md_x
+    gst_x = base_x * 0.18
+    fa_x = md_x * fa_pct / 100
+    bank, mgmt = _rupee(base_x + gst_x), _rupee(md_x + fa_x)
+    success = _rupee(obv * arch_pct / 100)
+    gst = _rupee(gst_x)
+    return {'obv': obv, 'bankPct': bank_pct, 'faPct': fa_pct, 'archPct': arch_pct,
+            'bankBase': _rupee(base_x), 'gst': gst, 'bank': bank,
+            'managementDiscount': _rupee(md_x), 'freeAccessories': _rupee(fa_x), 'management': mgmt,
+            'total': bank + mgmt, 'successFees': success, 'net': bank + mgmt - gst - success}
+
+
+def ledger(order):
+    """The plan's shares in order, each with what is paid against it (money fills the first share first)."""
+    value, shares = order.get('value'), PLANS.get(order.get('plan') or '')
+    if not value or not shares: return []
+    left, given, rows = received(order), 0, []
+    for i, (name, pct) in enumerate(shares):
+        amount = value - given if i == len(shares) - 1 else round(value * pct / 100)
+        given += amount
+        paid = min(left, amount)
+        left -= paid
+        rows.append({'name': name, 'percent': pct, 'amount': amount, 'paid': paid, 'due': amount - paid})
+    return rows
+
 # ---------------------------------------------------------------- Sales hand-over checks
 
 INDIAN_STATES = {s.casefold() for s in (

@@ -16,7 +16,7 @@ from .config import Settings
 from .local import load
 from .models import credentials, state, users
 
-DEPARTMENTS = ('design', 'design-head', 'measurement', 'accounts', 'factory')
+DEPARTMENTS = ('design', 'design-head', 'measurement', 'accounts', 'factory', 'sales-head', 'sales-manager')
 
 
 def staff(engine):
@@ -37,10 +37,13 @@ def link(engine, email, department, staff_id=''):
         row = db.execute(select(state).where(state.c.id == 1)).mappings().first()
         if not row: raise ValueError('The CRM database has no workspace yet.')
         payload = row['payload']; data = payload.setdefault('sunroof', {})
-        if department in ('design', 'measurement'):
+        if department == 'sales-manager':
+            from .sales_sheet import sm_tabs
+            if staff_id not in sm_tabs(): raise ValueError('Give --staff-id = the sales manager\'s sheet tab, one of: ' + ', '.join(sm_tabs()))
+        elif department in ('design', 'measurement'):
             roster = data.get('designers' if department == 'design' else 'workers', [])
             if not any(p['id'] == staff_id for p in roster): raise ValueError('Give --staff-id from --list for designers and visit people.')
-        else:
+        elif department != 'sales-manager':
             staff_id = ''
         data['members'] = [m for m in data.get('members', []) if m['userId'] != uid] + [{'userId': uid, 'department': department, 'staffId': staff_id}]
         changed = db.execute(update(state).where(state.c.id == 1, state.c.rev == row['rev']).values(payload=payload, rev=row['rev'] + 1))

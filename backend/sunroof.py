@@ -21,6 +21,7 @@ from .repository import event
 from .storage import Attachments
 from . import sunroof_rules as R
 from .sunroof_rules import FACTORY_STAGES
+from . import zoho_push
 
 DEPARTMENTS = ('design', 'design-head', 'measurement', 'accounts', 'factory')
 DESIGN = ['design', 'design-head']
@@ -56,7 +57,7 @@ class Allocation(Input):
     largeSquareFeet: int | None = Field(default=None, ge=1, le=1000000)
 class Membership(Input):
     userId: str = Field(min_length=1, max_length=100)
-    department: Literal['design', 'design-head', 'measurement', 'accounts', 'factory']
+    department: Literal['design', 'design-head', 'measurement', 'accounts', 'factory', 'sales-head', 'sales-manager']  # sales-head: Sameer's dashboard only (backend/sales_sheet.py)
     staffId: str = Field(default='', max_length=100)
 class Booking(Input):
     workerId: str = Field(min_length=1, max_length=80)
@@ -118,6 +119,10 @@ class Profile(Input):
     squareFeet: int | None = Field(default=None, ge=0, le=10000000)
 class Money(Input):
     value: int | None = Field(default=None, ge=0, le=100000000000)  # total payable, paise
+    obv: int | None = Field(default=None, ge=0, le=100000000000)  # offer basic value, paise (CRM-CLAUDE split)
+    bankPct: float | None = Field(default=None, ge=0, le=100)
+    faPct: float | None = Field(default=None, ge=0, le=100)  # free accessories, % of the management part
+    archPct: float | None = Field(default=None, ge=0, le=100)  # success fees, % of OBV
     plan: Literal['SM', 'AVP', 'Founder', 'Custom'] | None = None
     receivedBeforeDesign: int | None = Field(default=None, ge=0, le=100000000000)
 class DrawingVersion(Input):
@@ -186,6 +191,12 @@ def cash_summary(order):
             'received': sum(r['amount'] for r in confirmed if r['milestone'] == milestone),
             'pending': sum(r['amount'] for r in receipts if r['milestone'] == milestone and r['status'] == 'requested'),
             'balance': R.balance(order, milestone)}
+    parts = R.split(order)
+    if parts:
+        result['split'] = parts
+        result['bankDue'] = max(0, parts['bank'] - result['bank'])
+        result['managementDue'] = max(0, parts['management'] - result['management'])
+    result['ledger'] = R.ledger(order)
     return result
 
 def search_text(order):
@@ -193,6 +204,7 @@ def search_text(order):
     return ' '.join([str(order.get(k) or '') for k in keys] + list(order.get('aliases') or [])).casefold()
 
 def register(app, engine, who, settings=None):
+    zoho_push.start_clock(engine)
     def read(db):
         row = db.execute(select(state).where(state.c.id == 1)).mappings().first()
         if not row: raise HTTPException(503, 'Configure an isolated Sunroof database first.')
@@ -219,6 +231,7 @@ def register(app, engine, who, settings=None):
         if role in ('admin', 'observer', 'design-head', 'accounts'): return True
         if role == 'design': return order.get('designerId') == user['staffId']
         if role == 'measurement': return any(v['workerId'] == user['staffId'] for v in order.get('visits', []))
+        if role in ('sales-head', 'sales-manager'): return False  # sales work on the sheet, not on these orders
         return order.get('stage') in FACTORY_STAGES
 
     def keys_of(user):
@@ -330,6 +343,8 @@ def register(app, engine, who, settings=None):
                 o['balances'] = {s: R.balance(o, s) for s in R.MILESTONES}
             if dept in ('measurement', 'factory'):
                 o.pop('receipts', None); o.pop('dues', None); o.pop('value', None); o.pop('receivedBeforeDesign', None)
+                for k in ('obv', 'bankPct', 'faPct', 'archPct'): o.pop(k, None)
+                if 'cashFlow' in o: o['cashFlow'].pop('split', None)
                 o['history'] = [h for h in o.get('history', []) if not h['text'].startswith('Payment') and '₹' not in h['text']]
             if dept not in DESIGN:  # client approval links are for Design only
                 for d in o.get('drawings', []): d.pop('share', None)
@@ -420,6 +435,7 @@ def register(app, engine, who, settings=None):
             if shared_view(initial) != shared_view(data): data['sharedRev'] = revision + 1
             elif 'sharedRev' not in data: data['sharedRev'] = revision
             db.execute(update(state).where(state.c.id == 1).values(payload=payload))
+            zoho_push.queue_stage_changes(db, initial['orders'], data['orders'], user.get('id', ''))
             event(db, user['id'], (action_name(request) + ('.' + detail if detail else ''))[:80], order_id)
             return project(data, revision + 1, user, request)
 
@@ -463,11 +479,15 @@ def register(app, engine, who, settings=None):
     def sweep(db):
         """Run the 30-minute clock and save only when something changed; a save racing another simply waits for the next look."""
         rev, payload, data = read(db)
+        before = deepcopy(data['orders'])
         touched = sweep_assignments(data, datetime.now(timezone.utc))
         if not touched: return
         for o in data['orders']:
             if o['id'] in touched: o['rev'] = rev + 1
-        db.execute(update(state).where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
+        saved = db.execute(update(state).where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
+        # Zoho hears only about a move that was saved; a sweep that lost the race queues nothing.
+        if saved.rowcount == 1:
+            zoho_push.queue_stage_changes(db, before, data['orders'], 'auto-assign')
 
     def head_only(user):
         if user['department'] != 'design-head':
@@ -590,6 +610,9 @@ def register(app, engine, who, settings=None):
             if body.department in ('design', 'measurement'):
                 roster = data['designers'] if body.department == 'design' else data['workers']
                 if not any(p['id'] == body.staffId for p in roster): raise HTTPException(422, 'Choose a valid staff record.')
+            if body.department == 'sales-manager':
+                from .sales_sheet import sm_tabs
+                if body.staffId not in sm_tabs(): raise HTTPException(422, 'Choose the sales manager: one of the sheet tabs, ' + ', '.join(sm_tabs()) + '.')
             data['members'] = [m for m in data['members'] if m['userId'] != body.userId] + [body.model_dump(exclude={'revision'})]
         return change(request, body.revision, [], op)
 
@@ -655,7 +678,13 @@ def register(app, engine, who, settings=None):
         def op(data, user, order, db):
             new = {k: v for k, v in body.model_dump(exclude={'revision'}).items() if v is not None and v != order.get(k)}
             if not new: raise HTTPException(422, 'Nothing changed.')
-            order.update(new); record(order, user, 'Payment plan updated: ' + ', '.join(new))
+            bank_before = (R.split(order) or {}).get('bank')
+            order.update(new)
+            parts = R.split(order)
+            if parts and 'value' not in new:  # with OBV and bank % set, the total payable is worked out, not typed
+                order['value'] = parts['total']
+            record(order, user, 'Payment plan updated: ' + ', '.join(new))
+            if parts and parts['bank'] != bank_before: zoho_push.queue_order_amount(db, order, user['id'])  # Zoho gets the bank part only, when it changes
         return change(request, body.revision, ['accounts'], op, order_id)
 
     @app.post('/api/sunroof/orders/{order_id}/areas')
@@ -819,10 +848,15 @@ def register(app, engine, who, settings=None):
         def op(data, user, order, db):
             receipt = next((r for r in order.get('receipts', []) if r['id'] == receipt_id), None)
             if not receipt or receipt['status'] != 'requested': raise HTTPException(422, 'Payment is not awaiting verification.')
+            # A payment Sales added is confirmed only after the Sales Head approved it (Sales → Sales Head → Accounts).
+            if body.approve and receipt.get('source') == 'sales' and receipt.get('smApproved') is not True:
+                raise HTTPException(422, 'The Sales Head has not approved this payment yet.')
             if not body.approve and not body.reason: raise HTTPException(422, 'A rejection reason is mandatory.')
             receipt.update(status='confirmed' if body.approve else 'rejected', reason=body.reason, notes=body.notes, reviewedAt=now(), reviewedBy=user['id'])
             record(order, user, 'Payment confirmed by Accounts' if body.approve else 'Payment rejected by Accounts: ' + body.reason)
-            if body.approve: auto_request(order, user)
+            if body.approve:
+                auto_request(order, user)
+                zoho_push.queue_payment(db, order, receipt, user['id'])  # bank money only; management never goes to Zoho
         return change(request, body.revision, ['accounts'], op, order_id, detail='confirm' if body.approve else 'reject')
 
     # ------------------------------------------------------------ design and client approval
@@ -969,6 +1003,7 @@ def register(app, engine, who, settings=None):
         with engine.begin() as db:
             rev, payload, data = read(db)
             order, d = by_token(data, token)
+            was = [deepcopy(order)]
             before = R.journey(order)['owner']; start = len(order.get('history', []))
             decide(order, d['version'], body.approve, body.reason, 'client-link')
             order['history'].append({'at': now(), 'by': 'client-link', 'text': (f"Client approved V{d['version']} by link" if body.approve else f"Client asked for changes on V{d['version']}: {body.reason}")})
@@ -976,6 +1011,7 @@ def register(app, engine, who, settings=None):
             order['rev'] = rev + 1
             changed = db.execute(update(state).where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
             if changed.rowcount != 1: raise HTTPException(409, 'Please try again in a moment.')
+            zoho_push.queue_stage_changes(db, was, [order], 'client-link')
             event(db, 'client-link', 'sunroof.client.decision', order['id'])
         return {'ok': True}
 

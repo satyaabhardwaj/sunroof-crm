@@ -180,6 +180,8 @@ function OrdersTable({ orders, onOpen }: { orders: Order[]; onOpen: (o: Order) =
       { header: "Value", id: "value", accessorFn: (o) => o.value ?? 0, meta: { align: "right" }, cell: ({ row }) => formatMoney(row.original.value) },
       { header: "Confirmed", id: "received", accessorFn: (o) => o.cashFlow?.received ?? 0, meta: { align: "right" }, cell: ({ row }) => formatMoney((row.original.cashFlow?.received ?? 0) + (row.original.cashFlow?.beforeDesign ?? 0)) },
       { header: "With you", id: "pending", accessorFn: (o) => o.cashFlow?.pending ?? 0, meta: { align: "right" }, cell: ({ row }) => (row.original.cashFlow?.pending ? formatMoney(row.original.cashFlow.pending) : "—") },
+      { header: "Bank due", id: "bankDue", accessorFn: (o) => o.cashFlow?.bankDue ?? -1, meta: { align: "right" }, cell: ({ row }) => (row.original.cashFlow?.split ? formatMoney(row.original.cashFlow.bankDue) : "—") },
+      { header: "Mgmt due", id: "managementDue", accessorFn: (o) => o.cashFlow?.managementDue ?? -1, meta: { align: "right" }, cell: ({ row }) => (row.original.cashFlow?.split ? formatMoney(row.original.cashFlow.managementDue) : "—") },
       { header: "Due · production", id: "production", accessorFn: (o) => o.balances?.production ?? -1, meta: { align: "right" }, cell: ({ row }) => formatMoney(row.original.balances?.production) },
       { header: "Due · rafters", id: "rafter", accessorFn: (o) => o.balances?.rafter ?? -1, meta: { align: "right" }, cell: ({ row }) => formatMoney(row.original.balances?.rafter) },
       { header: "Due · consoles", id: "dispatch", accessorFn: (o) => o.balances?.dispatch ?? -1, meta: { align: "right" }, cell: ({ row }) => formatMoney(row.original.balances?.dispatch) },

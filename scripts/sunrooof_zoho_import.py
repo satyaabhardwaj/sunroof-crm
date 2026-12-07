@@ -212,7 +212,8 @@ def order(z, plan, workers, milestones, stamp):
     products = z.get('Product_Names') or []
     quantity = int(z.get('Total_Quantity') or 0) or 1
     dispatch_day = z.get('Aligned_Dispatch_Date') or z.get('Expected_Dispatch_Date') or z.get('Tentative_Dispatch_Date_Designer')
-    o = {'id': MARK + z['id'], 'source': 'zoho', 'zohoId': z['id'], 'zohoStage': stage_text(z),
+    deal = (z.get('Opportunity') or {}).get('id') if isinstance(z.get('Opportunity'), dict) else None
+    o = {'id': MARK + z['id'], 'source': 'zoho', 'zohoId': z['id'], 'zohoStage': stage_text(z), 'dealId': deal, 'opportunityId': deal,
          'reference': z.get('OID') or z.get('UID') or ('Z-' + z['id'][-6:]), 'client': z.get('Name') or name_of(z.get('Contact_Name')) or 'Unnamed',
          'location': city, 'city': city, 'state': z.get('Shipping_Address_State_Province') or z.get('Mailing_State') or '', 'country': 'India',
          'phone': z.get('Mobile') or '', 'email': z.get('Email') or '', 'shippingAddress': z.get('Shipping_Address') or '',

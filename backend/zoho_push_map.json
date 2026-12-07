@@ -1,0 +1,97 @@
+{
+  "_about": "What the CRM sends to Zoho (backend/zoho_push.py). Stage map = the CRM's journey stage (sunroof_rules.STAGES) to Zoho Orders V2 'Order_Status'. Drafted 7 Dec 2026 from Zoho's picklist; TO CONFIRM with Operations before ZOHO_PUSH=live. Null = send nothing for that stage. Zoho's Order Status blueprint may refuse a direct update while the blueprint is active.",
+  "module": "Orders_V2",
+  "field": "Order_Status",
+  "stages": {
+    "designer_to_assign": null,
+    "measurement_to_assign": "Designer Assigned",
+    "measurement_in_progress": "Align Measurement",
+    "measurement_done": "Measurement Done",
+    "design_in_progress": "Production Drawing in Process",
+    "approval_pending": "Production Drawing Discussion",
+    "approved": "Production Drawing Discussion",
+    "production_payment_pending": "Pending Production Payment",
+    "production_payment_verification": "Pending Production Payment",
+    "handover_to_factory": "Handover to Factory",
+    "production_pending": "Handover to Production",
+    "production_started": "Production Started",
+    "qc": "Produced",
+    "ready_packed": "Ready for Dispatch",
+    "rafter_payment_pending": "Pending Rafter Payment",
+    "rafter_payment_verification": "Pending Rafter Payment",
+    "request_dispatch": "Request Rafter Dispatch",
+    "dispatch_pending": "Approved for Dispatch",
+    "ready_to_dispatch": "Ready for Dispatch",
+    "dispatched": "Rafter Dispatched"
+  },
+  "batch": {
+    "_about": "Batches go at these hours (IST): every 3 hours, day and night (owner, 8 Dec 2026). Several changes to one record in a batch become one update.",
+    "hours": [
+      0,
+      3,
+      6,
+      9,
+      12,
+      15,
+      18,
+      21
+    ]
+  },
+  "closure": {
+    "_about": "The order closure form as sent to Orders V2. Only the bank money goes to Zoho (owner, 8 Dec 2026): these fields are never sent.",
+    "omit": [
+      "Management_Discount"
+    ]
+  },
+  "orderAmount": {
+    "_about": "Once an order's bank / management split is set, Zoho's order amount is the bank part (with GST), never the management part.",
+    "module": "Orders_V2",
+    "field": "Order_Amount"
+  },
+  "payments": {
+    "_about": "A payment Accounts confirms in the CRM updates that order's Zoho Payment Milestone. Bank money only: management receipts are never sent. Statuses are Zoho's own.",
+    "module": "Payment_Milestones",
+    "orderLookup": "Order_Name",
+    "milestoneField": "Milestone_Number",
+    "owedField": "Amount_To_Be_Paid",
+    "fields": {
+      "received": "Amount_Received",
+      "status": "Payment_Status",
+      "date": "Amount_Received_Date",
+      "reference": "Reference_No",
+      "mode": "Mode_of_Payment",
+      "confirmed": "Confirmed_By_Accounts"
+    },
+    "status": {
+      "full": "Paid/Confirmed",
+      "part": "Partially Confirmed"
+    },
+    "shares": {
+      "booking": [
+        "Order Booking Amount",
+        "Payment Milestone 1"
+      ],
+      "production": [
+        "Before Production",
+        "Payment Milestone 2"
+      ],
+      "rafter": [
+        "Before Rafters Dispatch",
+        "Before Rafter Dispatch",
+        "Payment Milestone 3"
+      ],
+      "dispatch": [
+        "Before Console Dispatch",
+        "Payment Milestone 4"
+      ]
+    },
+    "modes": {
+      "Bank transfer": "Bank Transfer",
+      "UPI": "UPI",
+      "Cheque": "Cheque Deposit",
+      "Card": "Debit Card",
+      "Cash": "Others",
+      "Other": "Others"
+    }
+  }
+}

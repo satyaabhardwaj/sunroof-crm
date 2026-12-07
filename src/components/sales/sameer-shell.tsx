@@ -1,0 +1,167 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { createApiClient } from "@/lib/api-client";
+import {
+  BadgePercent,
+  LayoutDashboard,
+  Plus,
+  Sheet as SheetIcon,
+  Table2,
+  UserRound,
+  Users,
+} from "lucide-react";
+import { NotificationBell } from "@/components/layout/notification-bell";
+import { ProfileMenu } from "@/components/layout/profile-menu";
+import { ThemeSync } from "@/components/layout/theme";
+import { useIdleSession } from "@/hooks/use-idle-session";
+import { useRealtime } from "@/hooks/use-realtime";
+import { cn } from "@/lib/utils";
+import { NewOrderDialog } from "./new-order-dialog";
+
+const TABS = [
+  { href: "/sales-head", label: "Master Sheet", icon: SheetIcon },
+  { href: "/sales-head/data", label: "Master data", icon: Table2 },
+  { href: "/sales-head/sm", label: "Sales managers", icon: Users },
+  { href: "/sales-head/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/sales-head/incentive", label: "Incentives", icon: BadgePercent },
+];
+/** A sales manager's own login sees only their page. */
+const SM_TABS = [{ href: "/my-sheet", label: "My sheet", icon: UserRound }];
+const api = createApiClient();
+const today = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+/**
+ * Sameer's dashboard (8 Dec 2026): no sidebar. One dark bar on top — the Sunrooof sidebar's look (navy, the sunroom photo faded in,
+ * gold for the open page) laid flat — with his four pages and New order. Everything else stays out of his way.
+ */
+export function SameerShell({
+  email,
+  role,
+  children,
+}: {
+  email: string;
+  role: string;
+  children: React.ReactNode;
+}) {
+  const path = usePathname() || "/sales-head";
+  const [newOrder, setNewOrder] = useState(false);
+  const router = useRouter();
+  // Which pages this login gets: the Sales Head's, or one sales manager's own (backend/sales_sheet.py /api/sales/me).
+  const me = useQuery({
+    queryKey: ["sales-me"],
+    queryFn: async () =>
+      (await api.get<{ sm: string | null; canEdit: boolean }>("/api/sales/me"))
+        .data,
+    staleTime: 300_000,
+  });
+  const sm = me.data?.sm ?? null;
+  const tabs = sm ? SM_TABS : TABS;
+  const home = sm ? "/my-sheet" : "/sales-head";
+  useEffect(() => {
+    if (sm && path.startsWith("/sales-head")) router.replace("/my-sheet");
+  }, [sm, path, router]);
+  useRealtime();
+  useIdleSession();
+  return (
+    <div className="min-h-dvh bg-background">
+      <ThemeSync />
+      <header className="sticky top-0 z-30 print:hidden">
+        <div className="relative overflow-hidden bg-[#0f1733] text-white">
+          {/* The sunroom photo, faded behind the bar like the sidebar. */}
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-[url('/brand/sunroom.webp')] bg-cover bg-center opacity-[0.16]"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-gradient-to-r from-[#0f1733] via-[#0f1733]/85 to-[#0f1733]/60"
+          />
+          <div className="relative mx-auto flex h-14 max-w-[1800px] items-center gap-4 px-4 lg:px-6">
+            <Link
+              href={home}
+              className="flex shrink-0 items-center gap-3 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e3b04b]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/sunrooof-logo-white.png"
+                alt="Sunrooof"
+                className="h-[18px] w-auto"
+              />
+              <span className="hidden border-l border-white/20 pl-3 text-footnote text-white/70 md:inline">
+                {sm ? "Sales manager" : "Sales Head"}
+              </span>
+            </Link>
+            <nav
+              aria-label="Sales"
+              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+            >
+              {tabs.map((t) => {
+                const on =
+                  t.href === "/sales-head"
+                    ? path === "/sales-head"
+                    : path.startsWith(t.href);
+                return (
+                  <Link
+                    key={t.href}
+                    href={t.href}
+                    aria-current={on ? "page" : undefined}
+                    className={cn(
+                      "flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-callout transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e3b04b]",
+                      on
+                        ? "bg-white/[.12] font-semibold text-[#f2c66d] shadow-[inset_0_0_0_1px_rgba(242,198,109,0.35)]"
+                        : "text-white/75 hover:bg-white/[.08] hover:text-white",
+                    )}
+                  >
+                    <t.icon aria-hidden className="size-4" />
+                    {t.label}
+                  </Link>
+                );
+              })}
+            </nav>
+            {role !== "assigned" && (
+              // Admins and readers come here from the main app; Sameer himself has only these pages.
+              <Link
+                href="/accounts"
+                className="hidden rounded-full px-3 py-1.5 text-footnote text-white/75 hover:bg-white/[.08] hover:text-white 2xl:inline"
+              >
+                All workspaces
+              </Link>
+            )}
+            <span className="hidden text-footnote text-white/60 2xl:inline">
+              {today.format(new Date())}
+            </span>
+            {me.data?.canEdit && (
+              <button
+                type="button"
+                onClick={() => setNewOrder(true)}
+                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#f2c66d] px-4 text-callout font-semibold text-[#1b1a14] hover:bg-[#f5d184] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <Plus aria-hidden className="size-4" /> New order
+              </button>
+            )}
+            <div className="flex shrink-0 items-center gap-1 [&_button]:text-white">
+              <NotificationBell department="sales-head" />
+              <ProfileMenu
+                email={email}
+                role={role}
+                departmentLabel={sm ? "Sales manager · " + sm : "Sales Head"}
+              />
+            </div>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-[1800px] px-3 pb-36 pt-4 lg:px-6">
+        {children}
+      </main>
+      <NewOrderDialog open={newOrder} onClose={() => setNewOrder(false)} />
+    </div>
+  );
+}

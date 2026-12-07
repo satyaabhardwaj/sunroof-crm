@@ -1,0 +1,400 @@
+{
+ "_about": "The order closure form (Zoho Orders V2 create layout, fetched 26 Nov 2026; field keys = Zoho api names). Filled on Sameer's sheet when a deal goes to Closed; saved in sales_closures and queued as a new Orders V2 record linked to the deal (dry run until ZOHO_PUSH=live). Payment plans from Zoho's Payment Milestones (milestones: Order Booking Amount, Before Production, Before Rafters Dispatch, Before Console Dispatch). The closure-form file upload is not here yet.",
+ "groups": [
+  {
+   "group": "The order",
+   "fields": [
+    {
+     "key": "Name",
+     "label": "Order",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Mobile",
+     "label": "Mobile",
+     "type": "tel",
+     "required": true
+    },
+    {
+     "key": "Order_Type",
+     "label": "Order type",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "Full",
+      "Split"
+     ]
+    },
+    {
+     "key": "Product_Names",
+     "label": "Products",
+     "type": "multi",
+     "options": [
+      "Classical",
+      "Modern",
+      "Green",
+      "Minimilist",
+      "Window"
+     ]
+    },
+    {
+     "key": "Order_Amount",
+     "label": "Order amount",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "Date_OF_Booking_By_Admin",
+     "label": "Booking date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "Selected_Milestone",
+     "label": "Payment plan",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "25 · 25 · 25 · 25",
+      "25 · 25 · 50",
+      "50 · 50",
+      "50 · 25 · 25"
+     ]
+    }
+   ],
+   "hint": "Filled in from the lead where Zoho has it. Check and add what is missing."
+  },
+  {
+   "group": "Where",
+   "fields": [
+    {
+     "key": "Shipping_Address_City",
+     "label": "City",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Region",
+     "label": "Region",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "Delhi NCR",
+      "North India",
+      "Central India",
+      "East India",
+      "West India",
+      "South India"
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Architect",
+   "fields": [
+    {
+     "key": "Architect_Involved",
+     "label": "Architect involved",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "hidden": true
+    },
+    {
+     "key": "Architect",
+     "label": "Architect",
+     "type": "text"
+    },
+    {
+     "key": "Ar_Phone",
+     "label": "Architect phone",
+     "type": "tel"
+    },
+    {
+     "key": "Architect_Commission",
+     "label": "Architect commission %",
+     "type": "percent"
+    }
+   ],
+   "reveal": {
+    "label": "An architect is involved",
+    "key": "Architect_Involved",
+    "on": "Yes",
+    "off": "No"
+   }
+  },
+  {
+   "group": "Interior designer",
+   "fields": [
+    {
+     "key": "Interior_Designer_Phone",
+     "label": "Interior designer phone",
+     "type": "tel"
+    }
+   ],
+   "reveal": {
+    "label": "An interior designer is involved"
+   }
+  },
+  {
+   "group": "Site contact",
+   "fields": [
+    {
+     "key": "Site_in_charge_Phone",
+     "label": "Site in-charge phone",
+     "type": "tel"
+    }
+   ],
+   "reveal": {
+    "label": "Someone on site to call"
+   }
+  },
+  {
+   "group": "Full site address",
+   "fields": [
+    {
+     "key": "Shipping_Address_Flat_House_No_Building_Apartment",
+     "label": "Flat / house / building",
+     "type": "text"
+    },
+    {
+     "key": "Shipping_Address_Street_Address",
+     "label": "Street",
+     "type": "text"
+    },
+    {
+     "key": "Shipping_Address_State_Province",
+     "label": "State",
+     "type": "pick",
+     "options": [
+      "Andaman and Nicobar Islands",
+      "Andhra Pradesh",
+      "Arunachal Pradesh",
+      "Assam",
+      "Bihar",
+      "Chandigarh",
+      "Chhattisgarh",
+      "Dadra and Nagar Haveli and Daman and Diu",
+      "Delhi",
+      "Goa",
+      "Gujarat",
+      "Haryana",
+      "Himachal Pradesh",
+      "Jammu and Kashmir",
+      "Jharkhand",
+      "Karnataka",
+      "Kerala",
+      "Ladakh",
+      "Lakshadweep",
+      "Madhya Pradesh",
+      "Maharashtra",
+      "Manipur",
+      "Meghalaya",
+      "Mizoram",
+      "Nagaland",
+      "Odisha",
+      "Puducherry",
+      "Rajasthan",
+      "Sikkim",
+      "Tamil Nadu",
+      "Telangana",
+      "Tripura",
+      "Uttar Pradesh",
+      "Uttarakhand",
+      "West Bengal"
+     ]
+    },
+    {
+     "key": "Shipping_Address_Zip_Postal_Code",
+     "label": "PIN code",
+     "type": "text"
+    },
+    {
+     "key": "Shipping_Floor",
+     "label": "Floor",
+     "type": "text"
+    },
+    {
+     "key": "Google_Map_Location",
+     "label": "Google Maps link",
+     "type": "url"
+    }
+   ],
+   "reveal": {
+    "label": "Add the full site address"
+   }
+  },
+  {
+   "group": "Price breakdown",
+   "fields": [
+    {
+     "key": "Details_Offer_Price",
+     "label": "Offer price",
+     "type": "money"
+    },
+    {
+     "key": "Details_Discount",
+     "label": "Discount",
+     "type": "money"
+    },
+    {
+     "key": "Details_Final_Price",
+     "label": "Final price",
+     "type": "money"
+    },
+    {
+     "key": "Details_GST",
+     "label": "GST",
+     "type": "money"
+    },
+    {
+     "key": "Tax_Type",
+     "label": "Tax",
+     "type": "pick",
+     "options": [
+      "TAX@18",
+      "VAT@5",
+      "No Tax"
+     ]
+    },
+    {
+     "key": "Freight",
+     "label": "Freight",
+     "type": "money"
+    },
+    {
+     "key": "Management_Discount",
+     "label": "Management discount",
+     "type": "money"
+    }
+   ],
+   "reveal": {
+    "label": "Add the price breakdown"
+   }
+  },
+  {
+   "group": "Money already received",
+   "fields": [
+    {
+     "key": "Details_Advance_Paid",
+     "label": "Advance paid",
+     "type": "money"
+    },
+    {
+     "key": "Details_Prod_Payment",
+     "label": "Production payment",
+     "type": "money"
+    },
+    {
+     "key": "Details_Reqd_Dispatch",
+     "label": "Due before dispatch",
+     "type": "money"
+    }
+   ],
+   "reveal": {
+    "label": "Money already received"
+   }
+  },
+  {
+   "group": "More about the client",
+   "fields": [
+    {
+     "key": "First_Name",
+     "label": "First Name",
+     "type": "text"
+    },
+    {
+     "key": "Last_Name",
+     "label": "Last Name",
+     "type": "text"
+    },
+    {
+     "key": "Email",
+     "label": "Email",
+     "type": "email"
+    },
+    {
+     "key": "Phone",
+     "label": "Other phone",
+     "type": "tel"
+    }
+   ],
+   "reveal": {
+    "label": "More about the client"
+   }
+  },
+  {
+   "group": "Dispatch, finish and quotation",
+   "fields": [
+    {
+     "key": "Expected_Dispatch_Date",
+     "label": "Expected dispatch",
+     "type": "date"
+    },
+    {
+     "key": "Metalic_Finish",
+     "label": "Metallic finish",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "key": "Quotation_Link",
+     "label": "Quotation link",
+     "type": "url"
+    }
+   ],
+   "reveal": {
+    "label": "Dispatch date, finish or quotation"
+   }
+  }
+ ],
+ "prefill": {
+  "Name": [
+   "Deal_Name",
+   "Contact_Name"
+  ],
+  "Mobile": [
+   "Mobile"
+  ],
+  "Email": [
+   "Email"
+  ],
+  "Order_Amount": [
+   "Net_Sales",
+   "Sub_Total_Include_Freight",
+   "Amount"
+  ],
+  "Region": [
+   "Region"
+  ],
+  "Shipping_Address_City": [
+   "Shipping_Address_City",
+   "Mailing_City",
+   "Billing_Address_City"
+  ],
+  "Tax_Type": [
+   "Tax_Type"
+  ],
+  "Management_Discount": [
+   "Management_Discount"
+  ],
+  "Freight": [
+   "Freight"
+  ],
+  "Architect_Involved": [
+   "Architect_Involved"
+  ],
+  "Quotation_Link": [
+   "Layout_Link"
+  ]
+ },
+ "dealStage": "Closed",
+ "dealLookup": "Deal_Name",
+ "_simple": "8 Dec 2026, from the owner: ask little. Two groups are always shown (the order, where); every other group sits behind a switch (\"reveal\") and opens only when needed, or by itself when one of its fields already has a value. A switch with \"key\" writes that Zoho field (on/off), e.g. Architect_Involved Yes/No. Turning a switch off clears its fields. Fields with \"hidden\" are set by the form, never typed."
+}

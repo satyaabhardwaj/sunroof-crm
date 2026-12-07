@@ -270,6 +270,32 @@
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(23 43 77 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.5);
 }
+/*
+ * Final CRM, 8 Dec 2026: the Sunrooof sidebar from the prototype's design (the user's screenshot) — always dark navy, the sunroom
+ * photo faded in at the top, white logo, gold for the open page. Overrides the powder blue above.
+ */
+.sidebar-brand {
+  background:
+    linear-gradient(180deg, rgb(15 23 51 / 0.55) 0%, rgb(15 23 51 / 0.92) 34%, #0f1733 60%),
+    url("/brand/sunroom.webp") center top / cover no-repeat,
+    #0f1733;
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.06);
+}
+.sidebar-brand::before, .sidebar-brand::after { display: none; }
+.sidebar-brand .sunrooof-brand { filter: brightness(0) invert(1); }
+.sidebar-brand .side-label { color: rgb(255 255 255 / 0.5); letter-spacing: 0.08em; }
+.sidebar-brand .side-link { color: rgb(255 255 255 / 0.78); background: transparent; position: relative; }
+.sidebar-brand .side-link:hover { background: rgb(255 255 255 / 0.07); color: #fff; }
+.sidebar-brand .side-link[aria-current="page"] {
+  background: rgb(255 255 255 / 0.09);
+  color: #f2c66d;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgb(242 198 109 / 0.22);
+}
+.sidebar-brand .side-link[aria-current="page"]::before {
+  content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: #f2c66d;
+}
 @media (forced-colors: active) {
   .sidebar-brand { background: Canvas; }
 }

@@ -2,7 +2,7 @@
 **/keys.env
 *.env
 !*.env.example
-data/
+/data/
 uploads/
 backups/
 online/index.html
@@ -56,3 +56,6 @@ out/
 
 # Clean copy of the backend made by scripts/deploy_api.sh
 .vercel-api-build/
+
+# The earlier prototype and reference copies (real client data, Zoho dumps, keys): never committed.
+_reference/

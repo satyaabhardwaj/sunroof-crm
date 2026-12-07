@@ -1,0 +1,792 @@
+{
+ "name": "Deal Stage Wise",
+ "module": "Potentials",
+ "field": "Stage",
+ "transitions": [
+  {
+   "from": "Drawings Received",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Closure",
+   "to": "Closure"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Ringing No Response",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Call Back Later",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Call Back Later",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Call Back Later",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Ringing No Response",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Call Back Later",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Ringing No Response",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Stalled",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Stalled",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Stalled",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Stalled",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Stalled",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Stalled",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Closure",
+   "action": "Pending From SM",
+   "to": "Pending From SM"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Completed From SM",
+   "to": "Closure"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "New Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Closure",
+   "action": "Received Remaining Amount",
+   "to": "Closure"
+  },
+  {
+   "from": "Closure",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Call Back Later",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Reverse",
+   "to": "Drawings Received"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Approve/Revise Quote",
+   "to": "Approved/Revised Quote"
+  },
+  {
+   "from": "Not Interested",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "Priority Prospect",
+   "to": "Priority Prospect."
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Handled By WS",
+   "to": "Handled By SM."
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Sent to Approval",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Dis-Qualified Quote",
+   "to": "Dis-Qualified Quote"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Closure",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Not Interested",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Ringing No Response",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Dis-Qualified Quote",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Handled By SM.",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Priority Prospect.",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Pending From SM",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Closure",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Not Interested",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Price Discussion",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Design Discussion",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Call Back Later",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Ringing No Response",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Stalled",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "Test Order V2",
+   "to": "Closure"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Validate Quote by WS",
+   "to": "Validate Quote by SM"
+  },
+  {
+   "from": "Validate Quote by SM",
+   "action": "Revision",
+   "to": "Revised Quote"
+  },
+  {
+   "from": "Approved/Revised Quote",
+   "action": "Sent for Approval",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Revision",
+   "to": "Revised Quote"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Payment Awaited",
+   "action": "ab",
+   "to": "Closure"
+  },
+  {
+   "from": "Revised Quote",
+   "action": "sd",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Reverse12",
+   "to": "Approved/Revised Quote"
+  },
+  {
+   "from": "Raw Quote",
+   "action": "Test Reverse",
+   "to": "Drawings Received"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "test kajal",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Created Quote",
+   "action": "Approve/Revise test",
+   "to": "Approved/Revised Quote"
+  },
+  {
+   "from": "Drawings Received",
+   "action": "abc",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Raw Quote",
+   "to": "Raw Quote"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Price Discussion",
+   "to": "Price Discussion"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Payment Awaited",
+   "to": "Payment Awaited"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Not Interested",
+   "to": "Not Interested"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Design Discussion",
+   "to": "Design Discussion"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Ringing No Response",
+   "to": "Ringing No Response"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Call Back Later",
+   "to": "Call Back Later"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Stalled",
+   "to": "Stalled"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Request Quote",
+   "to": "Created Quote"
+  },
+  {
+   "from": "Qualified Lead",
+   "action": "Revision",
+   "to": "Revised Quote"
+  }
+ ]
+}

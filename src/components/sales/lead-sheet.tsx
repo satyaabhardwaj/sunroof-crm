@@ -1,0 +1,77 @@
+"use client";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { FileSignature } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { ClosureDialog } from "./closure-dialog";
+import { ZohoJourney } from "./journey";
+import { SalesPayments } from "./payments-panel";
+import { lakh, type Row } from "./sales-data";
+
+/** One lead, everything about it in one place: its Zoho journey, its payments (once closed) and the order closure form. */
+/** canClose: may fill the order closure form (the Sales Head); a sales manager only looks at it. */
+export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: Row | null; onClose: () => void; onSaved: () => void; canClose?: boolean }) {
+  const [tab, setTab] = useState<"journey" | "payments">("journey");
+  const [closing, setClosing] = useState<string | null>(null);
+  const qc = useQueryClient();
+  return (
+    <>
+      <Sheet open={!!lead} onOpenChange={(o) => !o && onClose()}>
+        {lead && (
+          <SheetContent
+            width="sm:max-w-3xl"
+            aria-describedby={undefined}
+            header={
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <SheetTitle className="truncate text-headline">{lead.Client_Name ?? "Lead"}</SheetTitle>
+                  <SheetDescription className="truncate text-footnote text-muted-foreground">
+                    {[lead.sm, lead.Area, lead.Mobile, lead.Value ? lakh(lead.Value) : null].filter(Boolean).join(" · ")}
+                  </SheetDescription>
+                </div>
+                {canClose && (
+                  <Button size="sm" variant="outline" onClick={() => setClosing(lead.dealId)}>
+                    <FileSignature aria-hidden /> Order closure form
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            <div role="tablist" aria-label="Lead" className="mb-4 flex gap-1 rounded-full bg-surface-2 p-1">
+              {(["journey", "payments"] as const).map((t) => (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={cn("flex-1 rounded-full py-1.5 text-callout", tab === t ? "bg-surface font-semibold shadow-1" : "text-muted-foreground")}
+                >
+                  {t === "journey" ? "Zoho journey" : "Payments and accounts"}
+                </button>
+              ))}
+            </div>
+            {tab === "journey" ? (
+              lead.dealId.startsWith("crm-") ? (
+                <p className="text-callout text-muted-foreground">Added in the CRM; it has no Zoho journey until Zoho has it.</p>
+              ) : (
+                <ZohoJourney dealId={lead.dealId} />
+              )
+            ) : (
+              <SalesPayments dealId={lead.dealId} onClosure={canClose ? () => setClosing(lead.dealId) : undefined} />
+            )}
+          </SheetContent>
+        )}
+      </Sheet>
+      <ClosureDialog
+        dealId={closing}
+        onClose={() => setClosing(null)}
+        onSaved={() => {
+          if (closing) qc.invalidateQueries({ queryKey: ["sales-money", closing] });
+          onSaved();
+        }}
+      />
+    </>
+  );
+}

@@ -1,0 +1,174 @@
+{
+  "_about": "Sameer's dashboard: the Pipeline Grip sheet (backend/sheet/pipeline-grip.json, from the Google Sheet) fed by the Zoho mirror's Qualified Leads (Deals). Copied from the Sunrooof CRM prototype's config on 7 Dec 2026.",
+  "masterTab": "Master Dashboard",
+  "dataFirstRow": 31,
+  "dataColumns": {
+    "A": "#",
+    "B": "Client_Name",
+    "C": "Date_Given",
+    "D": "Pipeline_Disposition",
+    "E": "Zoho_Disposition",
+    "F": "Value",
+    "G": "Closure_Week",
+    "H": "Lead_Source"
+  },
+  "dateColumns": [
+    "C"
+  ],
+  "numberColumns": [
+    "F"
+  ],
+  "targets": {
+    "names": "T6:T18",
+    "months": "U5:AF5"
+  },
+  "newLeadColumn": "B",
+  "fyStartMonth": 4,
+  "zoho": {
+    "module": "Deals",
+    "fields": {
+      "Client_Name": [
+        "Deal_Name",
+        "Contact_Name"
+      ],
+      "Value": [
+        "Net_Sales",
+        "Sub_Total_Include_Freight",
+        "Amount"
+      ],
+      "Closure_Date": [
+        "Actual_Deal_Closure_Date",
+        "Closing_Date"
+      ],
+      "Date_Given": [
+        "Lead_Qualified_Date",
+        "Created_Time"
+      ],
+      "Mobile": [
+        "Mobile"
+      ],
+      "Area": [
+        "Shipping_Address_City",
+        "Mailing_City",
+        "Billing_Address_City"
+      ]
+    },
+    "owner": "Owner",
+    "psm": "Created_By",
+    "stages": {
+      "Qualified Lead": "New",
+      "Quotation Form Filled": "New",
+      "Drawings Received": "New",
+      "Priority Prospect": "New",
+      "Pending From SM": "New",
+      "Raw Quote": "Design Discussion",
+      "Validate Quote by SM": "Design Discussion",
+      "Created Quote": "Design Discussion",
+      "Approved/Revised Quote": "Design Discussion",
+      "Revised Quote": "Design Discussion",
+      "Design Discussion": "Design Discussion",
+      "Price Discussion": "Price Discussion",
+      "Payment Awaited": "Payment Awaited",
+      "Closed": "Closed",
+      "Closure": "Closed",
+      "Lost": "Lost",
+      "Not Interested": "Lost",
+      "Dis-Qualified Quote": "Lost",
+      "Stalled": "Stalled",
+      "Call Back Later": "Stalled",
+      "Ringing No Response": "Stalled"
+    },
+    "sourceIfPsm": "PSM QL",
+    "sourceElse": "SM QL"
+  },
+  "toZoho": {
+    "_about": "A Zoho disposition changed on the sheet is queued for Zoho (dry run until ZOHO_PUSH=live) as this Deal Stage. To confirm: Zoho's Deal Stage blueprint may ask for fields on each move.",
+    "New": "Qualified Lead",
+    "Design Discussion": "Design Discussion",
+    "Price Discussion": "Price Discussion",
+    "Payment Awaited": "Payment Awaited",
+    "Stalled": "Stalled",
+    "Lost": "Lost",
+    "Closed": "Closed"
+  },
+  "dispositions": [
+    "Confirmed",
+    "Closed",
+    "Maybe",
+    "Uncertain",
+    "Lost"
+  ],
+  "incentive": {
+    "_about": "SM monthly incentive (sheet 'SM Monthly Incentive Earning opportunity as of 1st Oct 2026'). Rate by achievement % of the month's target, paid on the achieved value; half is paid once half the money of those closures is collected, the rest once all of it is.",
+    "asOf": "2026-10-01",
+    "slabs": [
+      [
+        50,
+        1.0
+      ],
+      [
+        60,
+        1.5
+      ],
+      [
+        70,
+        1.6
+      ],
+      [
+        80,
+        1.7
+      ],
+      [
+        90,
+        2.2
+      ],
+      [
+        100,
+        2.5
+      ]
+    ],
+    "base": "achieved",
+    "payout": [
+      [
+        100,
+        100
+      ],
+      [
+        50,
+        50
+      ]
+    ],
+    "paidStatuses": [
+      "Paid/Confirmed",
+      "Paid",
+      "Partially Paid",
+      "Partially Confirmed"
+    ],
+    "settledStatuses": [
+      "Discounted"
+    ]
+  },
+  "stageTones": {
+    "_about": "One colour per Zoho disposition, for its pill and its whole row on every sales page (the prototype's sheetTones). Names from src/components/sales/tones.ts.",
+    "New": "sky",
+    "Design Discussion": "violet",
+    "Price Discussion": "yellow",
+    "Payment Awaited": "orange",
+    "Stalled": "slate",
+    "Lost": "red",
+    "Closed": "green"
+  },
+  "dispositionTones": {
+    "_about": "Colours of Sameer's Pipeline disposition pills.",
+    "Confirmed": "blue",
+    "Closed": "green",
+    "Maybe": "amber",
+    "Uncertain": "slate",
+    "Lost": "red"
+  },
+  "openStages": [
+    "Design Discussion",
+    "Price Discussion",
+    "Payment Awaited"
+  ]
+}

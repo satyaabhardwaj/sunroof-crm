@@ -44,7 +44,9 @@ def database_url(target):
             raise SystemExit('Refused: .local/hosted.env points at this computer; use --target local.')
         return url
     url = env_value(ROOT / '.env.local', 'DATABASE_URL')
-    if urlsplit(url).hostname not in ('localhost', '127.0.0.1'):
+    # A socket inside this project's .local folder (pgserver, scripts/local_pg.py) is on this computer too.
+    on_socket = urlsplit(url).hostname is None and ('host=' + str(ROOT / '.local')) in url
+    if urlsplit(url).hostname not in ('localhost', '127.0.0.1') and not on_socket:
         raise SystemExit('Refused: --target local needs a database on this computer.')
     return url
 

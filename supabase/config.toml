@@ -1,4 +1,4 @@
-project_id = "magppie-crm-dev"
+project_id = "project-crm-final"
 [api]
 enabled = true
 port = 56321

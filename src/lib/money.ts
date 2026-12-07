@@ -17,10 +17,13 @@ export function formatRupeeInput(paise: number): string {
   return grouping.format(paise / 100);
 }
 
-/** Paise -> "₹1,50,000". null/undefined -> "—". */
+const withPaise = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Paise -> "₹1,50,000", or "₹94,207.80" when there are paise (never one decimal). null/undefined -> "—". */
 export function formatMoney(paise: number | null | undefined): string {
   if (paise == null) return "—";
-  return "₹" + grouping.format(paise / 100);
+  const r = Math.round(paise) / 100;
+  return "₹" + (Number.isInteger(r) ? grouping : withPaise).format(r);
 }
 
 /** Paise -> "₹12.5 lakh" / "₹1.2 crore" for summaries. */

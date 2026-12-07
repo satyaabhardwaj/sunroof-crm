@@ -8,7 +8,8 @@ import { NotificationBell } from "./notification-bell";
 import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 import { ProfileMenu } from "./profile-menu";
 import { ThemeSync } from "./theme";
-import { DEPARTMENT_NAV, SETTINGS_NAV, TASKS_NAV, type NavItem } from "./nav";
+import { COMPANY_NAV, DEPARTMENT_NAV, OPERATIONS_NAV, SETTINGS_NAV, TASKS_NAV, type NavItem } from "./nav";
+import { OPS } from "@/components/operations/operations-frame";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { SkeletonList } from "@/components/ui/skeleton";
@@ -46,7 +47,8 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   const workspaces = allowed.map((d) => DEPARTMENT_NAV[d]);
   const tasksDue = data?.tasks?.toMe.length ?? 0;
   const overdue = data?.tasks?.toMe.filter((t) => t.overdue).length ?? 0;
-  const active = (href: string) => path === href || path.startsWith(href + "/");
+  // A more specific menu link wins: /sales-head/incentive lights "SM incentives", not also "Sales Head sheet".
+  const active = (href: string) => path === href || (path.startsWith(href + "/") && !COMPANY_NAV.some((n) => n.href !== href && n.href.startsWith(href + "/") && path.startsWith(n.href)));
   const current = workspaces.find((w) => active(w.href));
   const many = workspaces.length > 1;
   const router = useRouter();
@@ -144,6 +146,14 @@ export function AppShell({ email, role, children }: { email: string; role: strin
           <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3" aria-label="Workspaces">
             {!collapsed && workspaces.length > 0 && <p className="side-label px-3 pb-1 pt-2 text-caption font-semibold uppercase tracking-wider">Workspaces</p>}
             {workspaces.map((w) => sideLink(w))}
+            {(role === "admin" || role === "reader") && (
+              <>
+                {!collapsed && <p className="side-label px-3 pb-1 pt-4 text-caption font-semibold uppercase tracking-wider">Company</p>}
+                {COMPANY_NAV.map((item) => sideLink(item))}
+                {OPS && !collapsed && <p className="side-label px-3 pb-1 pt-4 text-caption font-semibold uppercase tracking-wider">Operations</p>}
+                {OPS && OPERATIONS_NAV.map((item) => sideLink(item))}
+              </>
+            )}
             {!collapsed && <p className="side-label px-3 pb-1 pt-4 text-caption font-semibold uppercase tracking-wider">You</p>}
             {sideLink(TASKS_NAV, taskBadge)}
             {sideLink(SETTINGS_NAV)}

@@ -1,3 +1,4 @@
+import os
 import time
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ from sqlalchemy import create_engine, select, update, delete, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 from .config import Settings, ROOT
-from .models import clients, state, grants, sessions, credentials, auth_sessions
+from .models import clients, state, grants, sessions, credentials, auth_sessions, users
 from . import auth, repository
 from core.security import public_file
 
@@ -67,8 +68,23 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
         response.headers['Referrer-Policy']='no-referrer' if request.url.path in ('/reset-password', '/forgot-password') else 'same-origin'
         return response
 
+    def local_mode(request):
+        """Local mode (8 Dec 2026, the owner: "no sign-in page on this Mac for now"): CRM_LOCAL_NO_LOGIN=1 in .env.local.
+        Honoured only in development and only for requests from this Mac itself (the servers listen on 127.0.0.1 only)."""
+        return (os.environ.get('CRM_LOCAL_NO_LOGIN') == '1' and settings.environment == 'development'
+                and request.client is not None and request.client.host in ('127.0.0.1', '::1'))
+
     def signed_in(db, request):
-        return auth.identity(db,request.cookies.get('crm_session'),realm)
+        try:
+            return auth.identity(db,request.cookies.get('crm_session'),realm)
+        except HTTPException as error:
+            if error.status_code != 401 or request.cookies.get('crm_session') or not local_mode(request):
+                raise  # a real login whose session ended signs in again; it never turns into the admin
+            # No session at all in local mode: the local admin, as if signed in.
+            user = db.execute(select(users).where(users.c.role == 'admin', users.c.active == 1).order_by(users.c.id).limit(1)).mappings().first()
+            if not user:
+                raise
+            return dict(user, local=True)
 
     from .mfa import MFA
     mfa = MFA(engine, settings)
@@ -128,6 +144,8 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
         with engine.connect() as db:
             user = signed_in(db,request)
             email = db.execute(select(credentials.c.email).where(credentials.c.user_id==user['id'])).scalar_one_or_none()
+            if user.get('local'):  # local mode: no session, so no idle sign-out either
+                return {**user, 'email': email, 'localMode': True, 'mfa_enrollment_required': False}
             expires=db.scalar(select(sessions.c.expires).where(sessions.c.hash==auth.digest(request.cookies.get('crm_session',''))))
             return {**user, 'email': email, 'sessionExpiresAt': expires * 1000, 'mfa_enrollment_required': mfa.enrollment_required(db,user)}
 
@@ -135,7 +153,8 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
     def activity(request:Request):
         # Only explicit user activity renews the idle deadline. GET polling never does.
         with engine.begin() as db:
-            signed_in(db,request)
+            if signed_in(db,request).get('local'):
+                return {'expiresAt': None, 'localMode': True}
             stamp=int(time.time()); key=auth.digest(request.cookies.get('crm_session',''))
             # Sessions from before the cap was added count from now; afterwards activity never renews past the cap.
             db.execute(update(sessions).where(sessions.c.hash==key,sessions.c.created.is_(None)).values(created=stamp))
@@ -204,6 +223,13 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
     from .sunroof import register as register_sunroof
     register_sunroof(app, engine, who, settings)
 
+    # Zoho as a database: search, one record, mirror and push status (backend/zoho_api.py).
+    from .zoho_api import register as register_zoho
+    register_zoho(app, engine, who)
+    # Sameer's dashboard: the Pipeline Grip sheet on the Zoho mirror (backend/sales_sheet.py).
+    from .sales_sheet import register as register_sales_sheet
+    register_sales_sheet(app, engine, who)
+
     from .recovery import register_recovery
     register_recovery(app, engine, settings, recovery_sender)
 
@@ -218,7 +244,13 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
     @app.get('/forgot-password')
     @app.get('/reset-password')
     @app.get('/login')
-    def login_page(): return FileResponse(ROOT/'backend/web/login.html')
+    def login_page(request: Request):
+        # Local mode: nothing to sign in to, so drop any ended session and go straight in.
+        if local_mode(request):
+            response = RedirectResponse('/', status_code=307)
+            response.delete_cookie('crm_session', path='/')
+            return response
+        return FileResponse(ROOT/'backend/web/login.html')
 
     @app.get('/login.js')
     def login_script(): return RedirectResponse('/auth-assets/login.js',status_code=307)

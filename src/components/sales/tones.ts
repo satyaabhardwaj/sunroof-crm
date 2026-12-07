@@ -1,0 +1,27 @@
+/**
+ * The colour names the sales config uses (backend/sales_sheet.json stageTones / dispositionTones) as classes: a row
+ * tint, a pill and a dot each. Which stage gets which colour is config; only the palette lives here (full class
+ * names, so Tailwind keeps them).
+ */
+export type Tone = { row: string; pill: string; dot: string };
+
+const PALETTE: Record<string, Tone> = {
+  sky: { row: "bg-sky-50/80 dark:bg-sky-400/5", pill: "bg-sky-100 text-sky-800 dark:bg-sky-400/15 dark:text-sky-200", dot: "bg-sky-500" },
+  violet: { row: "bg-violet-50/80 dark:bg-violet-400/5", pill: "bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-200", dot: "bg-violet-500" },
+  yellow: { row: "bg-yellow-50/90 dark:bg-yellow-400/5", pill: "bg-yellow-100 text-yellow-900 dark:bg-yellow-400/15 dark:text-yellow-200", dot: "bg-yellow-600" },
+  orange: { row: "bg-orange-50/90 dark:bg-orange-400/5", pill: "bg-orange-100 text-orange-900 dark:bg-orange-400/15 dark:text-orange-200", dot: "bg-orange-400" },
+  slate: { row: "bg-slate-50 dark:bg-white/[.03]", pill: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-200", dot: "bg-slate-500" },
+  red: { row: "bg-red-50/80 dark:bg-red-400/5", pill: "bg-red-100 text-red-800 dark:bg-red-400/15 dark:text-red-200", dot: "bg-red-500" },
+  green: { row: "bg-green-50/80 dark:bg-green-400/5", pill: "bg-green-100 text-green-800 dark:bg-green-400/15 dark:text-green-200", dot: "bg-green-600" },
+  blue: { row: "bg-blue-50/80 dark:bg-blue-400/5", pill: "bg-blue-100 text-blue-800 dark:bg-blue-400/15 dark:text-blue-200", dot: "bg-blue-500" },
+  amber: { row: "bg-amber-50/80 dark:bg-amber-400/5", pill: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200", dot: "bg-amber-500" },
+};
+const NONE: Tone = { row: "", pill: "bg-surface-2 text-muted-foreground", dot: "bg-border" };
+
+/** The classes for a colour name from config (unknown or missing → neutral). */
+export const tone = (name?: string | null): Tone => (name && PALETTE[name]) || NONE;
+
+/** A light colour per period of the year (the prototype's periodTones): YTD sky, Q1 amber, Q2 blue, Q3 green, Q4 violet. */
+export const PERIOD_ROW: Record<string, string> = {
+  YTD: PALETTE.sky.row, Q1: PALETTE.amber.row, Q2: PALETTE.blue.row, Q3: PALETTE.green.row, Q4: PALETTE.violet.row,
+};

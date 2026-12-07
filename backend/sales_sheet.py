@@ -1,0 +1,585 @@
+"""Sameer's dashboard: the Pipeline Grip sheet on the Zoho mirror (7 Dec 2026).
+
+GET  /api/sales/sheet            layout + every sales manager's lead rows + targets + the sheet's own edits
+POST /api/sales/sheet/lead       one lead cell: Pipeline disposition, week of closure, value (CRM), Zoho disposition
+                                 (queued for Zoho: dry run until ZOHO_PUSH=live)
+POST /api/sales/sheet/target     one monthly target of one sales manager
+POST /api/sales/sheet/cell       any other cell of the sheet (a value or a formula)
+Who: admin, or the Sales Head department (sunroof member "sales-head") to change; readers may look.
+Sales managers are the sheet's tabs; each is matched to the Zoho owner of the same name.
+"""
+import json
+import math
+import re
+import time
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+from fastapi import HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, text
+
+from .models import state
+from . import zoho_push
+
+HERE = Path(__file__).resolve().parent
+CFG = json.loads((HERE / 'sales_sheet.json').read_text(encoding='utf-8'))
+CLOSURE = json.loads((HERE / 'closure_form.json').read_text(encoding='utf-8'))
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+EDITORS = ('sales-head',)
+SM_DEPARTMENT = 'sales-manager'  # a sales manager's own login: their tab only, no Pipeline disposition (8 Dec 2026)
+
+
+@lru_cache(maxsize=1)
+def layout():
+    return json.loads((HERE / 'sheet' / 'pipeline-grip.json').read_text(encoding='utf-8'))
+
+
+def fy_week(day, start=CFG['fyStartMonth']):
+    """'FY26/27 Q3 Week 7 (November)': 4 weeks a month, 12 a quarter, the year from April (the sheet's own words)."""
+    y, m, d = int(day[:4]), int(day[5:7]), int(day[8:10])
+    fy = y if m >= start else y - 1
+    k = (m - start) % 12
+    return 'FY%02d/%02d Q%d Week %d (%s)' % (fy % 100, (fy + 1) % 100, k // 3 + 1, (k % 3) * 4 + min(4, (d - 1) // 7 + 1), MONTHS[m - 1])
+
+
+def sheet_amount(text):
+    """A Value typed on the sheet ('₹1,50,000') as rupees. "nan" and "inf" parse as floats, and stored they made the whole
+    sheet fail to load for everyone, so only a finite amount from ₹0 up is taken."""
+    try:
+        v = float(re.sub(r'[₹,\s]', '', text))
+    except ValueError:
+        raise HTTPException(422, 'Type an amount.') from None
+    if not math.isfinite(v) or v < 0 or v > 1e11:
+        raise HTTPException(422, 'Type an amount of ₹0 or more.')
+    return v
+
+
+def public(d):
+    """A config map without its own notes (keys starting with _)."""
+    return {k: v for k, v in d.items() if not k.startswith('_')}
+
+
+def deal_keys():
+    """The Deal fields the sheet and incentives read: every candidate in zoho.fields, plus Owner, Stage and the PSM field."""
+    z = CFG['zoho']
+    return sorted({k for keys in z['fields'].values() for k in keys} | {'Owner', 'Stage', z['psm']})
+
+
+# Only those keys leave the database: a Deal has hundreds of fields, and fetching them whole made the sheet take ~4 s.
+SLIM = "(select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from jsonb_each(data) where key = any(:keys))"
+
+
+def first(data, keys):
+    for k in keys:
+        v = data.get(k)
+        if isinstance(v, dict):
+            v = v.get('name')
+        if v not in (None, '', []):
+            return v
+    return None
+
+
+def fy_start(today=None):
+    today = today or date.today()
+    y = today.year if today.month >= CFG['fyStartMonth'] else today.year - 1
+    return '%04d-%02d-01' % (y, CFG['fyStartMonth'])
+
+
+def sm_tabs():
+    return [t['name'] for t in layout()['tabs'] if t['name'] != CFG['masterTab']]
+
+
+def register(app, engine, who):
+    Z = CFG['zoho']
+
+    def viewer(request):
+        """Who is looking: (user, can_edit, sm). sm is the sheet tab of a sales manager's own login (workspace member with
+        department 'sales-manager' and staffId = their tab, e.g. 'Ankul Sama'); None for the Sales Head, admins and readers."""
+        with engine.connect() as db:
+            user = who(db, request)
+            row = db.execute(select(state.c.payload).where(state.c.id == 1)).first()
+        members = ((row[0] or {}).get('sunroof') or {}).get('members', []) if row else []
+        member = next((m for m in members if m.get('userId') == user['id']), None) or {}
+        dept = member.get('department')
+        if user['role'] == 'admin' or dept in EDITORS:
+            return user, True, None
+        if dept == SM_DEPARTMENT and member.get('staffId') in sm_tabs():
+            return user, False, member['staffId']
+        if user['role'] == 'reader':
+            return user, False, None
+        raise HTTPException(403, "Sameer's dashboard belongs to the Sales Head.")
+
+    def owns(sm, deal_id):
+        """A sales manager's own lead: the deal's Zoho owner is them."""
+        with engine.connect() as db:
+            sm_id = team(db).get(sm)
+            owner = db.execute(text("select data->'Owner'->>'id' from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar()
+        return bool(sm_id) and owner == sm_id
+
+    def access(request, change=False, deal=None, sm_may=False):
+        """(user, can_edit). The Sales Head and admins do everything; readers look. A sales manager reaches only routes that
+        name a deal, only for their own deals, and changes only where the route allows it (sm_may: adding a payment).
+        user['sm'] carries the sales manager's tab (None for everyone else)."""
+        user, can, sm = viewer(request)
+        user = dict(user, sm=sm)
+        if sm:
+            if deal is None or (change and not sm_may):
+                raise HTTPException(403, 'This belongs to the Sales Head.')
+            if not owns(sm, deal):
+                raise HTTPException(404, 'Unknown lead.')  # never confirm that someone else's lead exists
+            return user, bool(change)
+        if change and not can:
+            raise HTTPException(403, "Sameer's dashboard belongs to the Sales Head.")
+        return user, can
+
+    team_cache = {'at': 0.0, 'value': None}
+
+    def team(db):
+        """Each sheet tab's sales manager: the Zoho owner of the same name (case and spaces ignored).
+        Kept 5 minutes: owners change only after a Zoho pull, and finding them reads every Deal (~1 s)."""
+        if team_cache['value'] is not None and time.time() - team_cache['at'] < 300:
+            return dict(team_cache['value'])
+        tabs = {re.sub(r'\s+', ' ', t).strip().lower(): t for t in sm_tabs()}
+        out = {}
+        for oid, name in db.execute(text("""select distinct data->'Owner'->>'id', data->'Owner'->>'name' from zoho_records
+                                            where module = 'Deals' and data->'Owner'->>'id' is not null""")):
+            tab = tabs.get(re.sub(r'\s+', ' ', name or '').strip().lower())
+            if tab:
+                out[tab] = oid
+        team_cache.update(at=time.time(), value=dict(out))
+        return out
+
+    register_closure(app, engine, who, access)
+    from .sales_incentive import register as register_incentive
+    register_incentive(app, engine, who, access, team)
+    from .sales_payments import register as register_payments
+    register_payments(app, engine, who, access)
+    from .zoho_journey import register as register_journey
+    register_journey(app, engine, who, access)
+
+    @app.get('/api/sales/me')
+    def sales_me(request: Request):
+        """Which sales pages this login gets: the Sales Head's (sm null) or one sales manager's own (sm = their tab)."""
+        user, can, me = viewer(request)
+        return {'sm': me, 'canEdit': can, 'head': not me}
+
+    @app.get('/api/sales/sheet/layout')
+    def sheet_layout(request: Request, response: Response):
+        """The Google Sheet's fixed layout (536 KB): fetched once and cached, never in the 30-second poll."""
+        access(request)
+        response.headers['Cache-Control'] = 'private, max-age=3600'
+        return layout()
+
+    @app.get('/api/sales/sheet')
+    def sheet(request: Request):
+        user, can, me = viewer(request)
+        since = fy_start()
+        with engine.connect() as db:
+            sms = team(db)
+            if me:  # a sales manager's own login: only their tab leaves the server
+                sms = {me: sms[me]} if me in sms else {}
+            owners = {v: k for k, v in sms.items()}
+            marks = {r.deal_id: r for r in db.execute(text('select * from sales_marks'))}
+            rows = {t: [] for t in (sm_tabs() if not me else [me])}
+            for r in db.execute(text("""select id, """ + SLIM + """ as data from zoho_records where module = 'Deals' and data->'Owner'->>'id' = any(:ids)
+                                        and coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)) >= :since
+                                        order by coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)), id"""),
+                                   {'ids': list(owners), 'since': since, 'keys': deal_keys()}):
+                d = r.data
+                tab = owners[d['Owner']['id']]
+                m = marks.get(r.id)
+                closed_on = first(d, Z['fields']['Closure_Date'])
+                creator = str((d.get(Z['psm']) or {}).get('id', ''))
+                rows[tab].append({
+                    'dealId': r.id,
+                    'Client_Name': first(d, Z['fields']['Client_Name']),
+                    'Date_Given': str(first(d, Z['fields']['Date_Given']) or '')[:10] or None,
+                    'Pipeline_Disposition': m.pipeline_disposition if m else None,
+                    'Zoho_Disposition': Z['stages'].get(d.get('Stage'), d.get('Stage')),
+                    'Zoho_Stage': d.get('Stage'),
+                    'Value': float(m.value) if m and m.value is not None else first(d, Z['fields']['Value']),
+                    'Closure_Week': (m.closure_week if m and m.closure_week else (fy_week(str(closed_on)[:10]) if closed_on else None)),
+                    'Lead_Source': Z['sourceElse'] if creator in owners else Z['sourceIfPsm'],
+                    'Mobile': first(d, Z['fields']['Mobile']), 'Area': first(d, Z['fields']['Area']),
+                })
+            targets = {}
+            for t in db.execute(text('select sm_id, month, amount from sales_targets')):
+                tab = owners.get(t.sm_id)
+                if tab:
+                    targets.setdefault(tab, {})[t.month] = float(t.amount)
+            edits = {} if me else {r.tab + '!' + r.ref: r.value for r in db.execute(text('select tab, ref, value from sheet_edits'))}
+            pending = [r[0] for r in db.execute(text("select distinct crm_ref from zoho_outbox where status = 'queued' and module = 'Deals'"))]
+        # Achieved = the value of leads the Sales Head marked Closed, in the month of their week of closure. Worked out here,
+        # so a sales manager sees their figure without seeing anyone's Pipeline disposition.
+        from .sales_incentive import week_month
+        achieved = {}
+        for tab, leads in rows.items():
+            for x in leads:
+                month = week_month(x['Closure_Week']) if x['Pipeline_Disposition'] == 'Closed' else None
+                if month:
+                    achieved.setdefault(tab, {})[month] = achieved.get(tab, {}).get(month, 0) + float(x['Value'] or 0)
+                if me:
+                    x['Pipeline_Disposition'] = None  # the Sales Head's own call: never sent to a sales manager
+        config = {k: CFG[k] for k in ('masterTab', 'dataFirstRow', 'dataColumns', 'dateColumns', 'numberColumns', 'targets', 'fyStartMonth', 'dispositions', 'openStages')}
+        config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']])
+        return {'config': config,
+                'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
+                'zohoChoices': list(public(CFG['toZoho'])), 'pendingZoho': pending, 'pushMode': 'live' if zoho_push.live() else 'dry_run'}
+
+    class Lead(BaseModel):
+        model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+        dealId: str = Field(min_length=1, max_length=40)
+        column: str = Field(pattern='^(Pipeline_Disposition|Closure_Week|Value|Zoho_Disposition)$')
+        value: str | None = Field(default=None, max_length=200)
+
+    @app.post('/api/sales/sheet/lead')
+    def lead(body: Lead, request: Request):
+        # A sales manager may move their own leads along (the stage). Value, week of closure and Pipeline disposition decide
+        # achieved and incentives, so they stay with the Sales Head.
+        user, _ = access(request, change=True, deal=body.dealId, sm_may=True)
+        if user.get('sm') and body.column != 'Zoho_Disposition':
+            raise HTTPException(403, 'Only the Sales Head changes this.')
+        v = body.value or None
+        with engine.begin() as db:
+            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': body.dealId}).first()
+            if not deal:
+                raise HTTPException(404, 'That lead is not in the Zoho mirror.')
+            if body.column == 'Zoho_Disposition':
+                if v == 'Closed':
+                    raise HTTPException(422, 'Closed needs the order closure form.')
+                choices = list(public(CFG['toZoho']))  # the config's own notes (_about) are never a choice
+                stage = CFG['toZoho'].get(v) if v in choices else None
+                if not stage:
+                    raise HTTPException(422, 'Choose one of: ' + ', '.join(choices))
+                # The mirror shows the new stage at once; Zoho gets it in the next batch (dry run until approved).
+                db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) where module = 'Deals' and id = :i"""),
+                           {'s': stage, 'i': body.dealId})
+                zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', {'Stage': stage}, 'Zoho disposition on the sheet → %s by %s' % (v, user['id']))
+                return {'ok': True, 'queued': True}
+            if body.column == 'Pipeline_Disposition' and v and v not in CFG['dispositions']:
+                raise HTTPException(422, 'Choose one of: ' + ', '.join(CFG['dispositions']))
+            if body.column == 'Value' and v is not None:
+                v = sheet_amount(v)
+            col = {'Pipeline_Disposition': 'pipeline_disposition', 'Closure_Week': 'closure_week', 'Value': 'value'}[body.column]
+            db.execute(text(f"""insert into sales_marks (deal_id, {col}, updated_by) values (:i, :v, :u)
+                                on conflict (deal_id) do update set {col} = excluded.{col}, updated_by = excluded.updated_by, updated_at = now()"""),
+                       {'i': body.dealId, 'v': v, 'u': user['id']})
+        return {'ok': True}
+
+    class Target(BaseModel):
+        model_config = ConfigDict(extra='forbid')
+        smId: str = Field(min_length=1, max_length=40)
+        month: str = Field(pattern=r'^\d{4}-\d{2}$')
+        amount: float | None = Field(default=None, ge=0, le=1e12)
+
+    class NewLead(BaseModel):
+        model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+        name: str = Field(min_length=2, max_length=160)
+        sm: str = Field(min_length=1, max_length=80)
+        mobile: str = Field(default='', max_length=40)
+        city: str = Field(default='', max_length=120)
+        value: float | None = Field(default=None, ge=0, le=1e11)
+
+    @app.post('/api/sales/leads')
+    def new_lead(body: NewLead, request: Request):
+        """Sameer's own new client (8 Dec 2026): a CRM lead on that SM's tab, then the closure form. Kept in the mirror with a
+        crm- id (a Zoho pull never touches it) and queued for Zoho as a new Deal (dry run until sending is live)."""
+        import uuid
+        from datetime import datetime, timezone
+        user, _ = access(request, change=True)
+        with engine.begin() as db:
+            sm_id = team(db).get(body.sm)
+            if not sm_id:
+                raise HTTPException(422, 'Choose one of the sales managers on the sheet.')
+            now = datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')
+            deal_id = 'crm-' + uuid.uuid4().hex[:12]
+            data = {'id': deal_id, 'Deal_Name': body.name, 'Mobile': body.mobile or None, 'Shipping_Address_City': body.city or None,
+                    'Owner': {'id': sm_id, 'name': body.sm}, 'Created_By': {'id': sm_id, 'name': body.sm}, 'Stage': 'Qualified Lead',
+                    'Lead_Qualified_Date': now[:10], 'Created_Time': now, 'Modified_Time': now, 'Amount': body.value, 'Source_CRM': 'Created by the Sales Head'}
+            db.execute(text("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                               values ('Deals', :i, now(), now(), :o, :t, cast(:d as jsonb), now())"""),
+                       {'i': deal_id, 'o': body.sm, 't': body.name, 'd': json.dumps(data)})
+            zoho_push.enqueue(db, 'Deals', None, deal_id, 'create',
+                              {k: v for k, v in {'Deal_Name': body.name, 'Mobile': body.mobile or None, 'Stage': 'Qualified Lead',
+                                                 'Owner': {'id': sm_id}, 'Amount': body.value}.items() if v is not None},
+                              'New client added by the Sales Head ' + user['id'])
+        return {'dealId': deal_id}
+
+    @app.post('/api/sales/sheet/target')
+    def target(body: Target, request: Request):
+        user, _ = access(request, change=True)
+        with engine.begin() as db:
+            if body.amount is None:
+                db.execute(text('delete from sales_targets where sm_id = :s and month = :m'), {'s': body.smId, 'm': body.month})
+            else:
+                db.execute(text("""insert into sales_targets (sm_id, month, amount, updated_by) values (:s, :m, :a, :u)
+                                   on conflict (sm_id, month) do update set amount = excluded.amount, updated_by = excluded.updated_by, updated_at = now()"""),
+                           {'s': body.smId, 'm': body.month, 'a': body.amount, 'u': user['id']})
+        return {'ok': True}
+
+    class Cell(BaseModel):
+        model_config = ConfigDict(extra='forbid')
+        tab: str = Field(min_length=1, max_length=80)
+        ref: str = Field(pattern=r'^[A-Z]{1,3}\d{1,5}$')
+        value: str = Field(max_length=2000)
+
+    @app.post('/api/sales/sheet/cell')
+    def cell(body: Cell, request: Request):
+        user, _ = access(request, change=True)
+        if body.tab not in [t['name'] for t in layout()['tabs']]:
+            raise HTTPException(404, 'No such tab.')
+        with engine.begin() as db:
+            if body.value == '':
+                db.execute(text('delete from sheet_edits where tab = :t and ref = :r'), {'t': body.tab, 'r': body.ref})
+            else:
+                db.execute(text("""insert into sheet_edits (tab, ref, value, updated_by) values (:t, :r, :v, :u)
+                                   on conflict (tab, ref) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()"""),
+                           {'t': body.tab, 'r': body.ref, 'v': body.value, 'u': user['id']})
+        return {'ok': True}
+
+
+def closure_fields():
+    return {f['key']: f for g in CLOSURE['groups'] for f in g['fields']}
+
+
+def fit(f, v):
+    """A deal's value made to fit the order form's field: true/false to its Yes/No, text without stray punctuation,
+    a dropdown value only when it is in the list (else left for the person to choose)."""
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        v = 'Yes' if v else 'No'
+    if isinstance(v, str):
+        v = re.sub(r'[\s,;.]+$', '', v.strip())
+    if f.get('type') == 'pick' and f.get('options') and v not in f['options']:
+        return None
+    return v
+
+
+def clean_closure(raw):
+    """The closure form as Zoho would take it: required fields there, numbers as numbers, dates as YYYY-MM-DD,
+    dropdowns from their own lists. Returns (fields, problems)."""
+    out, problems = {}, []
+    for key, f in closure_fields().items():
+        v = raw.get(key)
+        if isinstance(v, str):
+            v = v.strip()
+        if v in (None, '', []):
+            if f.get('required'):
+                problems.append(f['label'] + ' is needed')
+            continue
+        t = f['type']
+        if t in ('money', 'number', 'percent'):
+            try:
+                v = float(re.sub(r'[₹,%\s]', '', str(v)))
+            except ValueError:
+                problems.append(f['label'] + ': type a number'); continue
+            if not math.isfinite(v) or v < 0:
+                problems.append(f['label'] + ': type a number of 0 or more'); continue
+        elif t == 'date':
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(v)):
+                problems.append(f['label'] + ': pick a date'); continue
+        elif t == 'pick':
+            if f.get('options') and v not in f['options']:
+                problems.append(f['label'] + ': choose from the list'); continue
+        elif t == 'multi':
+            v = [x for x in (v if isinstance(v, list) else [v]) if x]
+            if f.get('options') and any(x not in f['options'] for x in v):
+                problems.append(f['label'] + ': choose from the list'); continue
+        elif t == 'tel':
+            if not re.fullmatch(r'[+\d][\d\s-]{6,19}', str(v)):
+                problems.append(f['label'] + ': type a phone number'); continue
+        else:
+            v = str(v)[:500]
+        out[key] = v
+    return out, problems
+
+
+def register_closure(app, engine, who, access):
+    @app.get('/api/sales/closure/{deal_id}')
+    def closure_form(deal_id: str, request: Request):
+        access(request, deal=deal_id)
+        with engine.connect() as db:
+            deal = db.execute(text("select title, data from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).first()
+            if not deal:
+                raise HTTPException(404, 'That lead is not in the Zoho mirror.')
+            saved = db.execute(text('select fields, closed_by, closed_at, zoho_order_id from sales_closures where deal_id = :i'), {'i': deal_id}).first()
+        values = dict(saved.fields) if saved else {k: fit(closure_fields()[k], first(deal.data, src)) for k, src in CLOSURE['prefill'].items()}
+        return {'dealId': deal_id, 'title': deal.title, 'owner': (deal.data.get('Owner') or {}).get('name'), 'groups': CLOSURE['groups'],
+                'values': {k: v for k, v in values.items() if v not in (None, '')}, 'closedAt': saved.closed_at.isoformat() if saved else None,
+                'zohoOrderId': saved.zoho_order_id if saved else None}
+
+    class Closure(BaseModel):
+        model_config = ConfigDict(extra='forbid')
+        dealId: str = Field(min_length=1, max_length=40)
+        fields: dict
+
+    @app.get('/api/sales/closure/{deal_id}/files')
+    def closure_files(deal_id: str, request: Request, fresh: bool = False):
+        access(request, deal=deal_id)
+        if deal_id.startswith('crm-'):
+            return {'dealId': deal_id, 'files': []}  # a client added in the CRM has no Zoho files yet
+        if not re.fullmatch(r'\d{6,25}', deal_id):
+            raise HTTPException(404, 'Unknown deal.')
+        from measurement.backend.mapping import ZohoError
+        try:
+            return {'dealId': deal_id, 'files': deal_files(deal_id, fresh)}
+        except ZohoError as error:
+            raise HTTPException(502, str(error)) from None
+
+    @app.get('/api/sales/closure/{deal_id}/files/{kind}/{file_id}')
+    def closure_file(deal_id: str, kind: str, file_id: str, request: Request):
+        """One closure file, streamed from Zoho. Only a file listed on that deal may be fetched."""
+        from fastapi.responses import Response
+        from urllib.parse import quote
+        from measurement.backend.mapping import ZohoError
+        from .zoho_mirror import Zoho
+        access(request, deal=deal_id)
+        if not re.fullmatch(r'\d{6,25}', deal_id) or kind not in ('field', 'attachment'):
+            raise HTTPException(404, 'Unknown deal.')
+        try:
+            f = next((x for x in deal_files(deal_id) if x['kind'] == kind and x['id'] == file_id), None)
+            if not f:
+                raise HTTPException(404, 'That file is not on this deal.')
+            z = Zoho()
+            ctype, body = z.download('files', {'id': file_id}) if kind == 'field' else z.download('Deals/' + deal_id + '/Attachments/' + file_id)
+        except ZohoError as error:
+            raise HTTPException(502, str(error)) from None
+        name = f['name'] or 'closure-form'
+        # Only PDFs and pictures open in the browser; anything else (HTML, office files) downloads, so no file runs as a page here.
+        ctype = ctype.split(';')[0].strip().lower()
+        safe = ctype == 'application/pdf' or ctype in ('image/png', 'image/jpeg', 'image/webp', 'image/gif')
+        if not safe:
+            ctype = 'application/octet-stream'
+        return Response(body, media_type=ctype, headers={'Content-Disposition': ('inline' if safe else 'attachment') + "; filename*=UTF-8''" + quote(name),
+                                                         'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=600'})
+
+    @app.post('/api/sales/closure')
+    def close(body: Closure, request: Request):
+        user, _ = access(request, change=True, deal=body.dealId, sm_may=True)  # a sales manager closes their own deals
+        fields, problems = clean_closure(body.fields)
+        if problems:
+            raise HTTPException(422, '; '.join(problems[:4]) + ('…' if len(problems) > 4 else ''))
+        with engine.begin() as db:
+            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': body.dealId}).first()
+            if not deal:
+                raise HTTPException(404, 'That lead is not in the Zoho mirror.')
+            again = db.execute(text('select zoho_order_id from sales_closures where deal_id = :i'), {'i': body.dealId}).first()
+            in_zoho = again.zoho_order_id if again else None
+            if not in_zoho:
+                # A deal Zoho already holds an order for (closed there before the CRM): update that order, never create a second one.
+                in_zoho = db.execute(text("""select id from zoho_records where module = 'Orders_V2' and data->'Opportunity'->>'id' = :i
+                                              order by modified_time desc nulls last limit 1"""), {'i': body.dealId}).scalar()
+            db.execute(text("""insert into sales_closures (deal_id, fields, closed_by) values (:i, cast(:f as jsonb), :u)
+                               on conflict (deal_id) do update set fields = excluded.fields, closed_by = excluded.closed_by, closed_at = now()"""),
+                       {'i': body.dealId, 'f': json.dumps(fields), 'u': user['id']})
+            if in_zoho:
+                db.execute(text('update sales_closures set zoho_order_id = :z, linked_at = coalesce(linked_at, now()) where deal_id = :i and zoho_order_id is null'),
+                           {'z': in_zoho, 'i': body.dealId})
+            db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) where module = 'Deals' and id = :i"""),
+                       {'s': CLOSURE['dealStage'], 'i': body.dealId})
+            owner = (deal.data.get('Owner') or {}).get('id')
+            order = dict(fields, **{CLOSURE['dealLookup']: {'id': body.dealId}}, **({'Owner': {'id': owner}} if owner else {}))
+            if again:
+                # A corrected form: the order queued before (if still unsent) is replaced, never sent twice.
+                db.execute(text("delete from zoho_outbox where status = 'queued' and module = 'Orders_V2' and action = 'create' and crm_ref = :r"), {'r': body.dealId})
+            zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', {'Stage': CLOSURE['dealStage']}, 'Closed on the sheet with the closure form by ' + user['id'])
+            if in_zoho:
+                # Zoho already has this order (a live batch created it): the corrected form updates that record, never a second one.
+                zoho_push.enqueue(db, 'Orders_V2', in_zoho, body.dealId, 'update', zoho_push.closure_payload(order), 'Closure form corrected by ' + user['id'])
+            else:
+                zoho_push.queue_closure(db, body.dealId, order)
+            ref = open_order(db, body.dealId, deal.data, fields, user['id'])
+        return {'ok': True, 'pushMode': 'live' if zoho_push.live() else 'dry_run', 'order': ref, 'zohoOrderId': in_zoho}
+
+
+CLOSURE_FILE_FIELD = 'Upload_Order_Closure_Form'  # on Deals; Orders V2's own Order_Closure_Form was empty on all 1,448 orders (7 Dec 2026)
+_files_cache = {}
+
+
+def deal_files(deal_id, fresh=False):
+    """The closure form files of one Zoho deal: its 'Upload Order Closure Form' field and its attachments
+    (an attachment counts as the closure form when its name says so). Two GETs, kept for 10 minutes."""
+    import time
+    from .zoho_mirror import Zoho
+    hit = _files_cache.get(deal_id)
+    if hit and not fresh and time.time() - hit[0] < 600:
+        return hit[1]
+    z = Zoho()
+    out = []
+    status, payload = z.get('Deals/' + deal_id, {'fields': 'id,' + CLOSURE_FILE_FIELD})
+    if status == 200:
+        for f in ((payload.get('data') or [{}])[0].get(CLOSURE_FILE_FIELD) or []):
+            out.append({'kind': 'field', 'id': f.get('File_Id__s'), 'name': f.get('File_Name__s'), 'size': f.get('Size__s'),
+                        'at': f.get('Created_Time__s'), 'by': (f.get('Created_By__s') or {}).get('name'), 'closure': True})
+    status, payload = z.get('Deals/' + deal_id + '/Attachments', {'fields': 'id,File_Name,Size,Created_Time,Created_By'})
+    if status == 200:
+        for a in payload.get('data') or []:
+            name = a.get('File_Name') or ''
+            out.append({'kind': 'attachment', 'id': a.get('id'), 'name': name, 'size': int(a.get('Size') or 0) or None, 'at': a.get('Created_Time'),
+                        'by': (a.get('Created_By') or {}).get('name'), 'closure': bool(re.search(r'closure|\bocf\b', name, re.I))})
+    out = [f for f in out if f['id']]
+    out.sort(key=lambda f: (not f['closure'], f['kind'] != 'field', -(int(re.sub(r'\D', '', f['at'] or '') or 0))))
+    _files_cache[deal_id] = (time.time(), out)
+    while len(_files_cache) > 500:  # bounded: oldest first
+        _files_cache.pop(min(_files_cache, key=lambda k: _files_cache[k][0]))
+    return out
+
+
+def plan_dues(plan, value):
+    """The closure's payment plan ('50 · 25 · 25' = booking · production · rafters [· consoles]) as the workspace's gate
+    dues in paise: the booking share comes before design, the rest falls due at production, rafter and dispatch."""
+    shares = [int(x) for x in re.findall(r'\d+', plan or '')]
+    if not shares or sum(shares) != 100 or not value:
+        return {}
+    gates = ['production', 'rafter', 'dispatch']
+    return {g: round(value * shares[i + 1] / 100) for i, g in enumerate(gates) if i + 1 < len(shares)}
+
+
+def open_order(db, deal_id, deal, fields, by):
+    """A closed deal becomes the CRM's own Sunrooof order (Design Head → measurement → design → Accounts → factory).
+    Once per deal; a corrected closure form updates the order while nobody has started on it yet."""
+    from uuid import uuid4
+    from datetime import datetime, timezone
+    row = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1)).first()
+    if not row:
+        return None
+    rev, payload = row
+    data = payload.setdefault('sunroof', {})
+    orders, notes = data.setdefault('orders', []), data.setdefault('notifications', [])
+    oid, at = 'crm-deal-' + deal_id, datetime.now(timezone.utc).isoformat()
+    value = round(float(fields.get('Order_Amount') or 0) * 100)
+    city = fields.get('Shipping_Address_City') or ''
+    o = next((x for x in orders if x['id'] == oid), None)
+    imported = next((x for x in orders if x.get('dealId') == deal_id and x['id'] != oid and not x.get('parentId')), None)
+    if imported and not o:
+        return imported.get('reference')  # the deal already has an order (brought in from Zoho): no second one for the Design Head
+    base = {'client': fields.get('Name') or deal.get('Deal_Name') or 'Unnamed', 'phone': fields.get('Mobile') or '', 'email': fields.get('Email') or '',
+            'city': city, 'location': city, 'state': fields.get('Shipping_Address_State_Province') or '', 'country': 'India',
+            'shippingAddress': ', '.join(str(fields[k]) for k in ('Shipping_Address_Flat_House_No_Building_Apartment', 'Shipping_Address_Street_Address', 'Shipping_Address_City', 'Shipping_Address_Zip_Postal_Code') if fields.get(k)),
+            'architect': fields.get('Architect') or '', 'value': value, 'dues': plan_dues(fields.get('Selected_Milestone'), value),
+            'site': {k: v for k, v in (('floor', fields.get('Shipping_Floor')), ('map', fields.get('Google_Map_Location')), ('inChargePhone', fields.get('Site_in_charge_Phone'))) if v},
+            'dates': {k: v for k, v in (('requiredDispatch', fields.get('Expected_Dispatch_Date')),) if v}}
+    if o:
+        if o.get('stage') != 'assignment':
+            return o.get('reference')
+        o.update(base)
+        o.setdefault('history', []).append({'at': at, 'by': by, 'text': 'Closure form corrected on the sales sheet'})
+    else:
+        n = 1 + sum(1 for x in orders if str(x.get('id', '')).startswith('crm-deal-'))
+        o = dict(base, id=oid, source='crm-closure', dealId=deal_id, zohoId=None, reference='SR-%04d' % n, stage='assignment', designerId='',
+                 models=[{'code': p, 'quantity': 1} for p in (fields.get('Product_Names') or [])] or [{'code': 'Sunrooof', 'quantity': 1}],
+                 plan='SM', receipts=[], receivedBeforeDesign=0, clientType='normal', projectType='residential', createdAt=at,
+                 history=[{'at': at, 'by': by, 'text': 'Order closed on the sales sheet (closure form); waiting for the Design Head to assign a designer'}])
+        orders.append(o)
+        notes.append({'id': str(uuid4()), 'to': 'dept:design-head', 'orderId': oid, 'reference': o['reference'],
+                      'text': 'New order closed by Sales: %s (%s). Assign a designer' % (o['client'], city or 'city not given'), 'at': at, 'read': False})
+        del notes[:-1000]
+    o['rev'] = rev + 1
+    data['sharedRev'] = data.get('sharedRev', rev)
+    moved = db.execute(state.update().where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
+    if moved.rowcount != 1:
+        raise HTTPException(409, 'Another team saved at the same moment. Save the closure form again.')
+    return o['reference']

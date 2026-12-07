@@ -73,6 +73,11 @@ export function useIdleSession() {
         if (r.status === 401) return end();
         if (!r.ok) return;
         const me = await r.json();
+        // Local mode (no sign-in on this Mac): there is no session to time out.
+        if (me.localMode) {
+          ended = true;
+          return;
+        }
         if (typeof me.sessionExpiresAt === "number" && !pending && !lastSent)
           deadline = me.sessionExpiresAt;
         check();

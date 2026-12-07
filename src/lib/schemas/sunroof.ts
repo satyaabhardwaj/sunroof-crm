@@ -131,7 +131,7 @@ export const factoryDateSchema = z.object({ requiredDispatch: isoDate });
 // ---------------------------------------------------------------- money (Design submits, Accounts decides)
 
 export const MODES = ["Bank transfer", "UPI", "Cheque", "Cash", "Card", "Other"] as const;
-export const MILESTONE_LABEL = { production: "Production", rafter: "Rafter dispatch", dispatch: "Console dispatch" } as const;
+export const MILESTONE_LABEL: Record<string, string> = { booking: "Booking", production: "Production", rafter: "Rafter dispatch", dispatch: "Console dispatch" };
 
 export const receiptSchema = z.object({
   amount: paise().positive("Enter an amount above zero."),
@@ -150,6 +150,10 @@ export const moneySchema = z.object({
   value: paise("Order value").min(0).optional(),
   plan: z.enum(["SM", "AVP", "Founder", "Custom"]).optional(),
   receivedBeforeDesign: paise("Received before Design").min(0).optional(),
+  obv: paise("Offer basic value").min(0).optional(),
+  bankPct: z.number().min(0).max(100).optional(),
+  faPct: z.number().min(0).max(100).optional(),
+  archPct: z.number().min(0).max(100).optional(),
 });
 
 // ---------------------------------------------------------------- visits (Design books, Measurement works)

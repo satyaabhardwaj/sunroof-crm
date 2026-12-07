@@ -1,0 +1,52 @@
+/* Sameer's dashboard: the Pipeline Grip sheet drawn as in Google Sheets (ported from the prototype's look.css, 7 Dec 2026). The sheet keeps its own white paper and colours in dark mode too, like Google Sheets. */
+.gs { display: grid; gap: 10px; }
+.gs-bar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; } .gs-bar b { font-size: 22px; letter-spacing: -.01em; } .gs-bar small { color: rgb(var(--muted-foreground)); } .gs-bar .link-btn { margin-left: auto; }
+.gs-scroll { overflow: auto; max-height: calc(100dvh - 330px); /* room for the sheet tabs above the bottom search */ background: #fff; border: 1px solid #c7c7c7; border-radius: 8px 8px 0 0; }
+table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-family: Arial, Helvetica, sans-serif; font-size: 13.33px; color: #000; background: #fff; }
+.gs-grid td { padding: 0 3px; border-right: 1px solid #e2e3e3; border-bottom: 1px solid #e2e3e3; white-space: nowrap; overflow: hidden; text-overflow: clip; vertical-align: bottom; line-height: 1.2; }
+.gs-grid thead th { position: sticky; top: 0; z-index: 4; height: 22px; background: #f8f9fa; color: #5f6368; font: 500 11px Arial, sans-serif; text-align: center; border-right: 1px solid #c7c7c7; border-bottom: 1px solid #c7c7c7; }
+.gs-grid .gs-corner { left: 0; z-index: 6 !important; }
+.gs-grid .gs-rownum { position: sticky; left: 0; z-index: 3; background: #f8f9fa; color: #5f6368; font: 500 11px Arial, sans-serif; text-align: center; border-right: 1px solid #c7c7c7; border-bottom: 1px solid #c7c7c7; }
+.gs-grid tr.gs-frozen > * { position: sticky; top: var(--gs-top); z-index: 2; }
+.gs-grid tr.gs-frozen > .gs-rownum { z-index: 5; }
+.gs-grid tr.gs-frozen:last-of-type > *, .gs-grid tr.gs-frozen + tr:not(.gs-frozen) > * { }
+.gs-grid tr.gs-lead { cursor: pointer; } .gs-grid tr.gs-lead:hover td { box-shadow: inset 0 0 0 9999px rgb(26 115 232 / .06); }
+.gs-grid td.gs-edit { cursor: pointer; } .gs-grid td.gs-edit:hover { outline: 2px solid #1a73e8; outline-offset: -2px; }
+.gs-grid td.gs-ddcell { padding: 0 1px; }
+.gs-dd { width: 100%; height: 100%; min-height: 20px; border: 0; background: transparent; font: inherit; color: inherit; font-weight: inherit; cursor: pointer; }
+.gs-dd:focus { outline: 2px solid #1a73e8; }
+.gs-tabs { display: flex; gap: 0; overflow-x: auto; margin-top: -10px; padding: 0 6px; background: #f8f9fa; border: 1px solid #c7c7c7; border-top: 0; border-radius: 0 0 8px 8px; scrollbar-width: thin; }
+.gs-tabs button { flex: none; border: 0; padding: 8px 16px; background: none; font: 500 13px Arial, sans-serif; color: #444746; cursor: pointer; border-bottom: 3px solid transparent; }
+.gs-tabs button:hover { background: #e9eef6; } .gs-tabs button[aria-pressed="true"] { color: #0b57d0; background: #e1e9f7; border-bottom-color: #0b57d0; }
+.gs-fxbar { display: flex; align-items: center; gap: 0; height: 32px; margin-bottom: -10px; background: #fff; border: 1px solid #c7c7c7; border-bottom: 0; border-radius: 8px 8px 0 0; font: 13px Arial, sans-serif; overflow: hidden; }
+.gs-name { width: 86px; padding: 0 10px; color: #1f1f1f; border-right: 1px solid #c7c7c7; height: 100%; display: flex; align-items: center; font-weight: 500; }
+.gs-fxlabel { padding: 0 10px; color: #80868b; font-style: italic; font-weight: 600; border-right: 1px solid #e2e3e3; height: 100%; display: flex; align-items: center; }
+.gs-fx { flex: 1; height: 100%; border: 0; padding: 0 10px; font: 13px Arial, sans-serif; color: #1f1f1f; outline: none; background: #fff; }
+.gs-fx:focus { box-shadow: inset 0 -2px 0 #1a73e8; }
+.gs-scroll { border-radius: 0; } .gs-scroll:focus { outline: none; }
+.gs-grid td.gs-sel { outline: 2px solid #1a73e8; outline-offset: -2px; position: relative; z-index: 1; }
+.gs-grid th.gs-hl { background: #d3e3fd !important; color: #0b57d0 !important; }
+.gs-grid td.gs-editing { position: relative; overflow: visible; padding: 0; }
+.gs-editor { position: absolute; inset: 0; min-width: 100%; width: max-content; max-width: 420px; height: 100%; z-index: 6; border: 2px solid #1a73e8; padding: 0 3px; font: inherit; color: #000; background: #fff; outline: none; box-shadow: 0 2px 6px rgb(0 0 0 / .2); }
+select.gs-editor { width: 100%; }
+.gs-grid tr.gs-lead { cursor: default; } .gs-grid tr.gs-lead:hover td { box-shadow: none; }
+.gs-grid th.gs-rownum.gs-open { cursor: pointer; } .gs-grid th.gs-rownum.gs-open:hover { background: #d3e3fd; color: #0b57d0; }
+.gs-grid td.gs-has-dd::after { content: '▾'; float: right; color: #80868b; font-size: 10px; }
+.gs-help { font-size: 12.5px; color: rgb(var(--muted-foreground)); } .gs-help summary { cursor: pointer; font-weight: 600; } .gs-help p { margin: 6px 0 0; max-width: 820px; }
+.gs-bar .gs-help { margin-left: auto; } .gs-bar .link-btn { margin-left: 0; }
+table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-family: Arial, Helvetica, sans-serif; font-size: 13.33px; color: #000; background: #fff; }
+
+/* Bottom search on the Master tab: the leads that match, each opening its SM tab (8 Dec 2026). */
+.gs-hits { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); width: min(720px, calc(100vw - 32px)); max-height: 46vh; overflow: auto;
+  background: rgb(var(--surface, 255 255 255) / 0.96); backdrop-filter: blur(16px); border: 1px solid rgb(var(--border, 0 0 0) / 0.6); border-radius: 18px;
+  box-shadow: 0 12px 40px rgb(23 32 74 / 0.18); padding: 12px; z-index: 39; }
+.gs-hits ul { display: grid; gap: 2px; margin-top: 6px; }
+.gs-hits button { display: flex; width: 100%; gap: 10px; align-items: baseline; text-align: left; padding: 7px 10px; border-radius: 10px; font-size: 13px; }
+.gs-hits button:hover { background: rgb(var(--foreground, 0 0 0) / 0.06); }
+.gs-hits button span { color: rgb(var(--muted-foreground, 0 0 0) / 0.9); font-size: 12px; }
+.gs { padding-bottom: 120px; }
+.gs-rownum.gs-open button { width: 100%; height: 100%; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
+.gs-rownum.gs-open button:hover { color: #1a56db; }
+.gs-smlink { margin-left: auto; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; background: #0f1733; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.gs-smlink:hover { background: #1b2550; }
+.gs-bar .gs-smlink ~ .gs-help { margin-left: 0; }

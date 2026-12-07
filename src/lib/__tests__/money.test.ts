@@ -42,3 +42,12 @@ describe("cn keeps colour and size classes together", () => {
     expect(cn("px-3", "pl-7")).toBe("px-3 pl-7");
   });
 });
+
+describe("formatMoney paise", () => {
+  it("shows two decimals when there are paise, none when whole", async () => {
+    const { formatMoney } = await import("../money");
+    expect(formatMoney(9420780)).toBe("₹94,207.80");
+    expect(formatMoney(15701300)).toBe("₹1,57,013");
+    expect(formatMoney(4790227)).toBe("₹47,902.27");
+  });
+});

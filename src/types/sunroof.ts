@@ -2,7 +2,7 @@
  * Data the FastAPI backend sends, as built by backend/sunroof.py `project()` (GET /api/sunroof/workspace and
  * every write). Money is integer paise. Dates are ISO strings: date-only "YYYY-MM-DD", times with offset.
  */
-export type Department = "design" | "design-head" | "measurement" | "accounts" | "factory";
+export type Department = "design" | "design-head" | "measurement" | "accounts" | "factory" | "sales-head" | "sales-manager";
 export type Access = Department | "admin" | "observer";
 export type Milestone = "production" | "rafter" | "dispatch";
 export type Part = "rafter" | "console";
@@ -97,6 +97,18 @@ export type CashFlow = {
   production: Gate;
   rafter?: Gate;
   dispatch: Gate;
+  /** CRM-CLAUDE's split, once OBV and bank % are set (paise). */
+  split?: MoneySplit;
+  bankDue?: number;
+  managementDue?: number;
+  ledger?: { name: string; percent: number; amount: number; paid: number; due: number }[];
+};
+
+export type MoneySplit = {
+  obv: number; bankPct: number; faPct: number; archPct: number;
+  bankBase: number; gst: number; bank: number;
+  managementDiscount: number; freeAccessories: number; management: number;
+  total: number; successFees: number; net: number;
 };
 
 export type Share = {
@@ -233,6 +245,10 @@ export type Order = {
   value?: number;
   plan?: "SM" | "AVP" | "Founder" | "Custom";
   receivedBeforeDesign?: number;
+  obv?: number;
+  bankPct?: number;
+  faPct?: number;
+  archPct?: number;
   receipts?: Receipt[];
   dues?: Partial<Record<Milestone | (string & {}), number>>;
   cashFlow?: CashFlow;
