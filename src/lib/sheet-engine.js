@@ -27,7 +27,8 @@ import { install } from './sheet-functions.js';
       if (ch === '"') { let j = i + 1, s = ''; while (j < src.length) { if (src[j] === '"') { if (src[j + 1] === '"') { s += '"'; j += 2; continue; } break; } s += src[j++]; } out.push({ t: 'str', v: s }); i = j + 1; continue; }
       let m;
       if ((m = /^\d+(\.\d+)?([eE][+-]?\d+)?/.exec(rest))) { out.push({ t: 'num', v: parseFloat(m[0]) }); i += m[0].length; continue; }
-      if ((m = REF.exec(rest)) && src[i + m[0].length] !== '(') { out.push({ t: 'ref', tab: m[1] ? m[1].replace(/''/g, "'") : m[2] || null, a: m[3], b: m[4] || null }); i += m[0].length; continue; }
+      // A reference never runs straight into more of a name: BIN2DEC( is a function, not the cell BIN2.
+      if ((m = REF.exec(rest)) && !/[(A-Za-z0-9_.]/.test(src[i + m[0].length] || '')) { out.push({ t: 'ref', tab: m[1] ? m[1].replace(/''/g, "'") : m[2] || null, a: m[3], b: m[4] || null }); i += m[0].length; continue; }
       if ((m = /^(TRUE|FALSE)\b/i.exec(rest)) && !/^(TRUE|FALSE)\(/i.test(rest)) { out.push({ t: 'bool', v: m[1].toUpperCase() === 'TRUE' }); i += m[0].length; continue; }
       if ((m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest))) {
         const name = m[0]; i += name.length;

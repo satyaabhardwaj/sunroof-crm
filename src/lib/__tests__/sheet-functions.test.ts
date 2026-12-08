@@ -9,6 +9,8 @@ import { Sheet } from "../sheet-engine";
  *   D/E/F (lookup table, rows 1–4): Key Name Price / 1 Pen 10 / 2 Book 50 / 3 Bag 300
  *   G: 2 4 4 4 5 5 7 9    H: 46357 (1 Dec 2026, a Tuesday) 46387 (31 Dec 2026) 46023 (1 Jan 2026)
  *   I: -1 0 1.5 "7" (text)  J: Delhi Mumbai Delhi Pune delhi
+ *   K/L/M (database, rows 1–5): Name Region Sales / A North 10 / B South 20 / C North 30 / D East 40
+ *   O1:O3 Region / North / East   P1:P2 Sales / >35   Q1:Q2 Region / North
  */
 type Workbook = { eval: (n: unknown, ctx: unknown) => unknown; ast: (s: string) => unknown; scalar: (v: unknown) => unknown; values: (v: unknown) => unknown[] };
 const cells: Record<string, { v: unknown; input: true }> = {};
@@ -23,6 +25,13 @@ put("G", [2, 4, 4, 4, 5, 5, 7, 9]);
 put("H", [46357, 46387, 46023]);
 put("I", [-1, 0, 1.5, "7"]);
 put("J", ["Delhi", "Mumbai", "Delhi", "Pune", "delhi"]);
+// A small database for DSUM… and QUERY: K/L/M = Name, Region, Sales; O = criteria Region (North, East); P = criteria Sales (>35).
+put("K", ["Name", "A", "B", "C", "D"]);
+put("L", ["Region", "North", "South", "North", "East"]);
+put("M", ["Sales", 10, 20, 30, 40]);
+put("O", ["Region", "North", "East"]);
+put("P", ["Sales", ">35"]);
+put("Q", ["Region", "North"]);
 const wb = new (Sheet.Workbook as unknown as new (tabs: unknown) => Workbook)([{ name: "T", cells, lastRow: 8 }]);
 const run = (f: string) => {
   const v = wb.eval(wb.ast(f), { tab: "T", r: 10, c: 11, vars: {} });
@@ -150,6 +159,46 @@ const CASES: [string, unknown][] = [
   ["FV(0,10,-100)", 1000], ["PV(0.01,12,-100)", 1125.5077473484703], ["PV(0,10,-100)", 1000], ["NPER(0.01,-100,1000)", 10.588644459423299],
   ["NPV(0.1,100,100)", 173.55371900826447], ["NPV(0,1,2,3)", 6], ["IRR({-100,60,60})", 0.13066238629180732], ["RATE(12,-100,1000)", 0.029228540769133532],
   ["EFFECT(0.12,12)", 0.12682503013196977], ["NOMINAL(0.12682503013196977,12)", 0.12], ["SLN(1000,100,9)", 100], ["SLN(1000,100,0)", E("#DIV/0!")],
+  // ---------- engineering ----------
+  ['BIN2DEC("1010")', 10], ['BIN2DEC("1111111111")', -1], ['BIN2DEC("2")', E("#NUM!")], ["DEC2BIN(10)", "1010"], ["DEC2BIN(-1)", "1111111111"], ["DEC2BIN(5,8)", "00000101"], ["DEC2BIN(512)", E("#NUM!")],
+  ['HEX2DEC("FF")', 255], ['HEX2DEC("FFFFFFFFFF")', -1], ['HEX2DEC("ff")', 255], ["DEC2HEX(255)", "FF"], ["DEC2HEX(-1)", "FFFFFFFFFF"], ["DEC2HEX(10,4)", "000A"],
+  ['OCT2DEC("17")', 15], ["DEC2OCT(8)", "10"], ['BIN2HEX("1111")', "F"], ['HEX2BIN("F")', "1111"], ['BIN2OCT("111")', "7"], ['OCT2BIN("7")', "111"], ['HEX2OCT("F")', "17"], ['OCT2HEX("17")', "F"],
+  ["BITAND(12,10)", 8], ["BITOR(12,10)", 14], ["BITXOR(12,10)", 6], ["BITLSHIFT(1,4)", 16], ["BITRSHIFT(16,4)", 1], ["DELTA(2,2)", 1], ["DELTA(2,3)", 0], ["DELTA(0)", 1], ["GESTEP(5,4)", 1], ["GESTEP(3,4)", 0],
+  ["ERF(1)", 0.8427007929497148], ["ERF(0,0.5)", 0.5204998778130465], ["ERFC(1)", 0.15729920705028516], ["ERFC(3.5)", 7.43098372341413e-7], ["ERF.PRECISE(1)", 0.8427007929497148],
+  ['CONVERT(1,"m","cm")', 100], ['CONVERT(1,"kg","g")', 1000], ['CONVERT(32,"F","C")', 0], ['CONVERT(100,"C","F")', 212], ['CONVERT(0,"C","K")', 273.15], ['CONVERT(1,"hr","mn")', 60],
+  ['CONVERT(1,"in","cm")', 2.54], ['CONVERT(1,"mi","km")', 1.609344], ['CONVERT(1,"gal","l")', 3.785411784], ['CONVERT(1,"m","kg")', E("#N/A")], ['CONVERT(1,"kWh","J")', 3600000], ['CONVERT(1,"atm","Pa")', 101325], ["DEC2BIN(0)", "0"],
+  // ---------- database ----------
+  ['DSUM(K1:M5,"Sales",Q1:Q2)', 40], ['DSUM(K1:M5,3,Q1:Q2)', 40], ['DSUM(K1:M5,"Sales",O1:O3)', 80], ['DAVERAGE(K1:M5,"Sales",Q1:Q2)', 20], ['DCOUNT(K1:M5,"Sales",Q1:Q2)', 2],
+  ['DCOUNTA(K1:M5,"Name",O1:O3)', 3], ['DMAX(K1:M5,"Sales",Q1:Q2)', 30], ['DMIN(K1:M5,"Sales",Q1:Q2)', 10], ['DPRODUCT(K1:M5,"Sales",Q1:Q2)', 300],
+  ['DSTDEV(K1:M5,"Sales",Q1:Q2)', 14.142135623730951], ['DSTDEVP(K1:M5,"Sales",Q1:Q2)', 10], ['DVAR(K1:M5,"Sales",Q1:Q2)', 200], ['DVARP(K1:M5,"Sales",Q1:Q2)', 100],
+  ['DGET(K1:M5,"Name",P1:P2)', "D"], ['DGET(K1:M5,"Name",Q1:Q2)', E("#NUM!")], ['DSUM(K1:M5,"Nope",Q1:Q2)', E("#VALUE!")],
+  // ---------- distributions ----------
+  ["NORM.S.DIST(1,TRUE)", 0.8413447460685429], ["NORM.S.DIST(1,FALSE)", 0.24197072451914337], ["NORMSDIST(1)", 0.8413447460685429], ["NORM.S.DIST(-4,TRUE)", 3.167124183311996e-5],
+  ["NORM.DIST(12,10,2,TRUE)", 0.8413447460685429], ["NORM.DIST(10,10,2,FALSE)", 0.19947114020071635], ["NORMDIST(10,10,2,TRUE)", 0.5], ["NORM.DIST(1,0,0,TRUE)", E("#NUM!")],
+  ["NORM.S.INV(0.975)", 1.959963984540054], ["NORM.S.INV(0.5)", 0], ["NORMSINV(0.025)", -1.959963984540054], ["NORM.INV(0.5,10,2)", 10], ["NORM.INV(0.8413447460685429,10,2)", 12], ["NORM.S.INV(1)", E("#NUM!")],
+  ["LOGNORM.DIST(1,0,1,TRUE)", 0.5], ["LOGNORM.DIST(2,0,1,FALSE)", 0.1568740192789811], ["LOGNORM.INV(0.5,0,1)", 1],
+  ["EXPON.DIST(1,1,TRUE)", 0.6321205588285577], ["EXPON.DIST(1,1,FALSE)", 0.36787944117144233], ["EXPONDIST(2,0.5,TRUE)", 0.6321205588285577],
+  ["POISSON.DIST(2,3,FALSE)", 0.22404180765538775], ["POISSON.DIST(2,3,TRUE)", 0.42319008112684353], ["POISSON(0,1,FALSE)", 0.36787944117144233],
+  ["BINOM.DIST(3,10,0.5,FALSE)", 0.1171875], ["BINOM.DIST(3,10,0.5,TRUE)", 0.171875], ["BINOMDIST(10,10,0.5,TRUE)", 1], ["BINOM.DIST(11,10,0.5,FALSE)", E("#NUM!")],
+  ["WEIBULL.DIST(1,1,1,TRUE)", 0.6321205588285577], ["WEIBULL.DIST(1,2,1,FALSE)", 0.7357588823428847],
+  ["GAMMA(5)", 24], ["GAMMA(0.5)", 1.7724538509055159], ["GAMMA(-1.5)", 2.3632718012073544], ["GAMMA(0)", E("#NUM!")], ["GAMMALN(10)", 12.801827480081467], ["GAMMALN(0)", E("#NUM!")],
+  ["CONFIDENCE.NORM(0.05,1,100)", 0.1959963984540054], ["CONFIDENCE(0.05,2,4)", 1.959963984540054], ["PHI(0)", 0.3989422804014327], ["Z.TEST(A1:A5,2)", 0.07864960352514261],
+  ["SKEW(G1:G8)", 0.8184875533567997], ["KURT(A1:A5)", -1.2], ["SKEW(1,2)", E("#DIV/0!")],
+  ["SUBTOTAL(9,A1:A5)", 15], ["SUBTOTAL(1,A1:A5)", 3], ["SUBTOTAL(2,C1:C5)", 2], ["SUBTOTAL(3,C1:C5)", 4], ["SUBTOTAL(4,A1:A5)", 5], ["SUBTOTAL(104,A1:A5)", 5], ["SUBTOTAL(5,A1:A5)", 1], ["SUBTOTAL(6,A1:A3)", 6], ["SUBTOTAL(10,A1:A5)", 2.5], ["SUBTOTAL(99,A1:A5)", E("#VALUE!")],
+  // ---------- QUERY ----------
+  ['QUERY(K1:M5,"select K where M > 15")', ["Name", "B", "C", "D"]], ["QUERY(K1:M5,\"select K, M where L = 'North' order by M desc\")", ["Name", "Sales", "C", 30, "A", 10]],
+  ["QUERY(K1:M5,\"select sum(M) where L = 'North'\")", ["sum Sales", 40]], ['QUERY(K1:M5,"select count(K)")', ["count Name", 4]], ['QUERY(K1:M5,"select avg(M)")', ["avg Sales", 25]],
+  ["QUERY(K1:M5,\"select K where L contains 'th' limit 2\")", ["Name", "A", "B"]], ["QUERY(K1:M5,\"select K where L starts with 'E'\")", ["Name", "D"]], ['QUERY(K1:M5,"select max(M), min(M)")', ["max Sales", "min Sales", 40, 10]],
+  ["QUERY(K1:M5,\"select K where L = 'North' or M >= 40\")", ["Name", "A", "C", "D"]], ['QUERY(K1:M5,"select K order by K desc limit 1")', ["Name", "D"]], ['QUERY(K1:M5,"select *  where M = 20")', ["Name", "Region", "Sales", "B", "South", 20]],
+  ['QUERY(K1:M5,"select Z")', E("#VALUE!")], ['QUERY(K1:M5,"select K where M > 99")', ["Name"]],
+  // ---------- operators as functions ----------
+  ["ADD(1,2)", 3], ["MINUS(5,3)", 2], ["MULTIPLY(2,3)", 6], ["DIVIDE(6,3)", 2], ["DIVIDE(1,0)", E("#DIV/0!")], ["POW(2,5)", 32], ["UMINUS(4)", -4], ["UPLUS(4)", 4], ["UNARY_PERCENT(50)", 0.5],
+  ["EQ(1,1)", true], ["EQ(\"a\",\"A\")", true], ["NE(1,2)", true], ["GT(2,1)", true], ["GTE(2,2)", true], ["LT(1,2)", true], ["LTE(3,2)", false],
+  ["ISBETWEEN(5,1,10)", true], ["ISBETWEEN(1,1,10,FALSE)", false], ["ISBETWEEN(10,1,10,TRUE,FALSE)", false], ['ISURL("https://sunrooof.com")', true], ['ISURL("not a url")', false],
+  ['ISEMAIL("sameer@sunrooof.com")', true], ['ISEMAIL("sameer@")', false], ['ENCODEURL("a b&c")', "a%20b%26c"], ["TO_TEXT(5)", "5"], ['TO_PURE_NUMBER("50%")', 0.5], ['TO_PURE_NUMBER("₹1,000")', 1000],
+  ["TO_DATE(46357)", 46357], ["TO_DOLLARS(5)", 5], ["TO_PERCENT(0.5)", 0.5], ["EPOCHTODATE(0)", 25569], ["EPOCHTODATE(86400)", 25570], ["EPOCHTODATE(86400000,2)", 25570],
+  ["ARRAY_CONSTRAIN(A1:A5,2,1)", [1, 2]], ["ARRAY_CONSTRAIN(A1:A5,9,1)", [1, 2, 3, 4, 5]], ['HYPERLINK("https://sunrooof.com","Sunrooof")', "Sunrooof"], ['HYPERLINK("https://sunrooof.com")', "https://sunrooof.com"], ['IMAGE("https://x/y.png")', ""],
+  ['GOOGLEFINANCE("NSE:TCS")', E("#N/A")], ['IMPORTRANGE("x","A1")', E("#N/A")],
 ];
 
 describe("Google Sheets functions in the CRM's sheet", () => {
@@ -159,7 +208,7 @@ describe("Google Sheets functions in the CRM's sheet", () => {
   });
   afterAll(() => vi.useRealTimers());
 
-  it("covers at least 500 cases", () => expect(CASES.length).toBeGreaterThanOrEqual(500));
+  it("covers at least 700 cases", () => expect(CASES.length).toBeGreaterThanOrEqual(700));
 
   it.each(CASES)("=%s", (formula, want) => {
     const got = run(formula);

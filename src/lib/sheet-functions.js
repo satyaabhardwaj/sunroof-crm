@@ -5,6 +5,8 @@
 // Google's rules: in ranges only numbers count (text and TRUE/FALSE are skipped), typed arguments count as given
 // ("3" is 3, TRUE is 1); errors pass through; dates are serial numbers (30 Dec 1899 = 0). Each one is tested in
 // src/lib/__tests__/sheet-functions.test.ts against the result Google gives.
+import { installMore } from './sheet-functions-more.js';
+
 export function install(h) {
   const { FN, ERR, isErr, isArr, isRg, num, str, truthy, compare, criterion, multi, DATE, toSerial, fromSerial, textFmt, format } = h;
 
@@ -246,6 +248,7 @@ export function install(h) {
     SLN: function (c, s, l) { return this.lift([c, s, l], function (a, b, d) { a = num(a); b = num(b); d = num(d); return d === 0 ? ERR('#DIV/0!') : (a - b) / d; }); }
   });
   FN['STDEV.S'] = FN.STDEV; FN['STDEV.P'] = FN.STDEVP; FN['VAR.S'] = FN.VAR; FN['VAR.P'] = FN.VARP; FN['MODE.SNGL'] = FN.MODE; FN['RANK.EQ'] = FN.RANK;
+  installMore(h, { numbers: numbers });
   FN['PERCENTILE.INC'] = FN.PERCENTILE; FN['QUARTILE.INC'] = FN.QUARTILE; FN['COVARIANCE.P'] = FN.COVAR; FN.PEARSON = FN.CORREL; FN.CEILING_MATH = FN['CEILING.MATH'];
 
   // Pairs of number lists for CORREL / SLOPE…: only positions where both are numbers.
