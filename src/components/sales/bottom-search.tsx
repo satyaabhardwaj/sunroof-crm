@@ -21,7 +21,8 @@ export function BottomSearch({ count, total, noun = "leads", placeholder, docked
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-      if ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey))) {
+      // "/" or ⌘K anywhere; ⌘F too where the search is a screen's own find (the Master Sheet, as Google's ⌘F).
+      if ((e.key === "/" && !typing) || ((e.key.toLowerCase() === "k" || (docked && e.key.toLowerCase() === "f")) && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         box.current?.focus();
         box.current?.select();
@@ -29,11 +30,11 @@ export function BottomSearch({ count, total, noun = "leads", placeholder, docked
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [docked]);
 
   return (
     // Docked: in a screen's own bar (the Master Sheet, which fills the screen); otherwise pinned to the bottom.
-    <div className={docked ? "relative min-w-0 flex-1 print:hidden" : "pointer-events-none fixed inset-x-0 bottom-0 z-40 print:hidden"}>
+    <div className={docked ? "relative min-w-[220px] max-w-[560px] flex-1 print:hidden" : "pointer-events-none fixed inset-x-0 bottom-0 z-40 print:hidden"}>
       {/* A soft fade of the page colour, so the bar sits on calm ground instead of on top of rows. */}
       {!docked && <div aria-hidden className="h-24 bg-gradient-to-t from-background via-background/80 to-transparent" />}
       <div className={docked ? "flex flex-col gap-2" : "absolute inset-x-0 bottom-5 flex flex-col items-center gap-2 px-4"}>

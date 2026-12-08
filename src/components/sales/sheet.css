@@ -75,3 +75,34 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%235f6368'/%3E%3C/svg%3E") no-repeat right 5px center; }
 .gs-grid td.gs-spill-c { position: relative; } .gs-grid tr.gs-frozen > td.gs-spill-c { position: sticky; }
 .gs-grid td.gs-spill-c > .gs-t { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+
+/* Google Sheets' handles: drag a column's right edge or a row's bottom edge; double-click a column edge to fit. */
+.gs-grid thead th { position: sticky; }
+.gs-cres { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 7; touch-action: none; }
+.gs-cres:hover, .gs-rres:hover { background: #1a73e8; opacity: .55; }
+.gs-grid th.gs-rownum { position: sticky; }
+.gs-rres { position: absolute; left: 0; bottom: -3px; width: 100%; height: 7px; cursor: row-resize; z-index: 7; touch-action: none; }
+.gs-grid thead th:not(.gs-corner), .gs-grid th.gs-rownum { user-select: none; }
+.gs-grid thead th:not(.gs-corner) { cursor: default; }
+/* A selected range: Google's light blue wash over the cells. */
+.gs-grid td.gs-inrange { box-shadow: inset 0 0 0 9999px rgb(26 115 232 / .12); }
+.gs-scroll { user-select: none; }
+.gs-editor { user-select: text; }
+/* Toolbar beside the search: zoom, sort, download, print. */
+.gs-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.gs-tools label { display: inline-flex; align-items: center; gap: 4px; color: rgb(var(--muted-foreground)); }
+.gs-tools select, .gs-tools > button, .gs-menu summary { height: 30px; padding: 0 10px; border: 1px solid #c7c7c7; border-radius: 999px; background: #fff; color: #1f1f1f; font: 500 12.5px Arial, sans-serif; cursor: pointer; }
+.gs-tools select { padding-right: 6px; max-width: 220px; }
+.gs-menu { position: relative; } .gs-menu summary { list-style: none; display: inline-flex; align-items: center; } .gs-menu summary::-webkit-details-marker { display: none; }
+.gs-menu > div { position: absolute; z-index: 30; top: 36px; right: 0; display: grid; min-width: 220px; padding: 6px; background: #fff; border: 1px solid #c7c7c7; border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.gs-menu > div button { text-align: left; padding: 8px 10px; border-radius: 8px; font: 13px Arial, sans-serif; } .gs-menu > div button:hover { background: #e9eef6; }
+/* Google's sum line, above the sheet tabs. */
+.gs-stats { flex: none; display: flex; justify-content: flex-end; gap: 16px; margin: 0; padding: 4px 14px; font: 12.5px Arial, sans-serif; color: #444746; background: #f8f9fa; border-top: 1px solid #e2e3e3; }
+.gs-stats b { color: #1f1f1f; font-weight: 600; }
+@media (max-width: 640px) { .gs-tools label span { display: none; } .gs-stats { gap: 10px; overflow-x: auto; } }
+/* Print: only the grid, its full size, no bars. */
+@media print {
+  .sales-ui header, .gs-bar, .gs-fxbar, .gs-tabs, .gs-stats { display: none !important; }
+  .gs { position: static; display: block; } .gs-scroll { overflow: visible; max-height: none; }
+  .gs-grid tr.gs-frozen > *, .gs-grid thead th { position: static !important; }
+}

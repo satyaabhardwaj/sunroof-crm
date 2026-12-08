@@ -59,6 +59,16 @@ const isoToSerial = (s: unknown) => {
   return m ? Sheet.toSerial(+m[1], +m[2] - 1, +m[3]) : null;
 };
 
+/** Order of two cell values for a sort (A→Z): numbers before text, text without case, blanks last. */
+function compareValues(a: unknown, b: unknown) {
+  const blank = (v: unknown) => v == null || v === "";
+  if (blank(a) || blank(b)) return blank(a) === blank(b) ? 0 : blank(a) ? 1 : -1;
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  if (typeof a === "number") return -1;
+  if (typeof b === "number") return 1;
+  return String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true });
+}
+
 /** What a typed text means: a number ("1,00,000", "₹5,000", "20%"), TRUE/FALSE, or the text itself. */
 function literal(raw: string) {
   const t = String(raw).trim();
@@ -145,6 +155,12 @@ export function SheetScreen() {
 function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { data: Data; tabName: string | null; setTabName: (t: string) => void; picks: Record<string, string>; setPicks: (p: Record<string, string>) => void; reload: () => Promise<void> }) {
   const { layout, config: sc } = data;
   const cur = layout.tabs.find((t) => t.name === tabName) || layout.tabs[0];
+  // Each person's own view, as in Google Sheets: column widths and row heights they dragged, the zoom, and a sort of
+  // the lead rows per tab (the sheet's formulas count every row whatever the order).
+  const [sizes, setSizes] = usePref<Record<string, { c?: Record<string, number>; r?: Record<string, number> }>>("sizes", {});
+  const [zoom, setZoom] = usePref<number>("zoom", 100);
+  const [sorts, setSorts] = usePref<Record<string, { key: string; dir: 1 | -1 } | null>>("sorts", {});
+  const [live, setLive] = useState<{ kind: "c" | "r"; i: number; px: number } | null>(null);
 
   // The financial year's months, as the target grid names them (April … March).
   const fyMonths = useMemo(() => {
@@ -165,11 +181,14 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       const leads = data.rows[t.name];
       if (leads && t.name !== sc.masterTab) {
         leadRows[t.name] = {};
-        leads.forEach((lead, i) => {
+        const order = sorts[t.name];
+        const list = leads.map((lead, n) => ({ lead, n }));
+        if (order) list.sort((a, b) => order.dir * compareValues(a.lead[order.key], b.lead[order.key]));
+        list.forEach(({ lead, n }, i) => {
           const row = sc.dataFirstRow + i;
           leadRows[t.name][row] = lead;
           Object.entries(sc.dataColumns).forEach(([col, key]) => {
-            let v: any = key === "#" ? i + 1 : lead[key];
+            let v: any = key === "#" ? n + 1 : lead[key];
             if (sc.dateColumns.includes(col)) v = isoToSerial(v);
             else if (sc.numberColumns.includes(col)) v = v == null || v === "" ? null : Number(v);
             cells[col + row] = { v: v ?? null, s: (t.dataStyle || {})[col], input: true };
@@ -211,7 +230,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       return out;
     });
     return { wb: new Sheet.Workbook(tabs) as any, leadRows };
-  }, [layout, data, sc, picks, fyMonths]);
+  }, [layout, data, sc, picks, fyMonths, sorts]);
 
   const T = wb.tabs[cur.name];
   const rows = leadRows[cur.name] || {};
@@ -258,8 +277,50 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
   const vals = useMemo(() => (cur.validations || []).map((v: any) => ({ rg: rangeOf(v.sqref), list: v.list })), [cur]);
   const cfs = useMemo(() => (cur.cf || []).map((x: any) => ({ rg: rangeOf(x.sqref), ...x })), [cur]);
   const frozen = cur.frozenRows || 0;
-  const colW = (c: number) => Math.round(((cur.cols || {})[c] || cur.defaultColWidth || 12.63) * PX_PER_W);
-  const rowH = (r: number) => Math.round(((cur.rows || {})[r] || cur.defaultRowHeight || 15.75) * PX_PER_PT);
+  const mine = sizes[cur.name] || {};
+  const colW = (c: number) => (live?.kind === "c" && live.i === c ? live.px : mine.c?.[c] ?? Math.round(((cur.cols || {})[c] || cur.defaultColWidth || 12.63) * PX_PER_W));
+  const rowH = (r: number) => (live?.kind === "r" && live.i === r ? live.px : mine.r?.[r] ?? Math.round(((cur.rows || {})[r] || cur.defaultRowHeight || 15.75) * PX_PER_PT));
+  const putSize = (kind: "c" | "r", i: number, px: number | null) => {
+    const t = { ...(sizes[cur.name] || {}) }, m = { ...(t[kind] || {}) };
+    if (px == null) delete m[i];
+    else m[i] = Math.round(px);
+    setSizes({ ...sizes, [cur.name]: { ...t, [kind]: m } });
+  };
+  /** Drag a column's right edge or a row's bottom edge, as in Google Sheets (the size is this person's own). */
+  const startResize = (e: React.PointerEvent, kind: "c" | "r", i: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const z = zoom / 100, start = kind === "c" ? e.clientX : e.clientY, base = kind === "c" ? colW(i) : rowH(i), min = kind === "c" ? 24 : 16;
+    let px = base;
+    const onMove = (ev: PointerEvent) => {
+      px = Math.max(min, base + ((kind === "c" ? ev.clientX : ev.clientY) - start) / z);
+      setLive({ kind, i, px });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setLive(null);
+      if (px !== base) putSize(kind, i, px);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+  /** Double-click a column edge: fit the column to its widest text (Google's "Fit to data"). */
+  const fitColumn = (c: number) => {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx) return;
+    let w = 24;
+    for (let r = 1; r <= maxR; r++) {
+      if (covered[r + "," + c] || merges.some((g) => g.r1 === r && g.c1 === c && g.c2 > g.c1)) continue;
+      const cell: Cell = T.cells[Sheet.n2col(c) + r] || {}, st = layout.styles[cell.s as number] || null;
+      const text = Sheet.format(valueOf(r, c), st ? st.fmt : "General");
+      if (!text) continue;
+      const f = st?.font || {};
+      ctx.font = `${f.b ? "bold " : ""}${f.sz ? +(f.sz * PX_PER_PT).toFixed(1) : 13.33}px Arial`;
+      w = Math.max(w, ctx.measureText(text).width + 12);
+    }
+    putSize("c", c, Math.min(600, Math.ceil(w)));
+  };
 
   const valueOf = (r: number, c: number) => {
     const cell: Cell = T.cells[Sheet.n2col(c) + r] || {};
@@ -336,6 +397,12 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
 
   // ---------- selection, editing, undo ----------
   const [sel, setSel] = useState({ r: frozen + 1, c: 2 });
+  // The other corner of a selected range (shift + click, shift + arrows, or dragging across cells), as in Google Sheets.
+  const [anchor, setAnchor] = useState({ r: frozen + 1, c: 2 });
+  const rg = { r1: Math.min(anchor.r, sel.r), r2: Math.max(anchor.r, sel.r), c1: Math.min(anchor.c, sel.c), c2: Math.max(anchor.c, sel.c) };
+  const multi = rg.r1 !== rg.r2 || rg.c1 !== rg.c2;
+  const inSel = (r: number, c: number) => r >= rg.r1 && r <= rg.r2 && c >= rg.c1 && c <= rg.c2;
+  const dragging = useRef(false);
   const [editing, setEditing] = useState<{ r: number; c: number; initial: string | null } | null>(null);
   const [fxText, setFxText] = useState("");
   const undo = useRef<{ tab: string; r: number; c: number; before: string; after: string }[]>([]);
@@ -343,20 +410,37 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
   const gridRef = useRef<HTMLDivElement>(null);
   const stage = useStageMove(() => undefined); // commit() reloads after it
   const [openLead, setOpenLead] = useState<(Lead & { sm: string }) | null>(null);
-  useEffect(() => setSel({ r: frozen + 1, c: 2 }), [cur.name, frozen]);
+  useEffect(() => {
+    setSel({ r: frozen + 1, c: 2 });
+    setAnchor({ r: frozen + 1, c: 2 });
+  }, [cur.name, frozen]);
+  useEffect(() => {
+    const up = () => (dragging.current = false);
+    window.addEventListener("mouseup", up);
+    return () => window.removeEventListener("mouseup", up);
+  }, []);
   useEffect(() => setFxText(rawOf(sel.r, sel.c)), [sel, wb]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     gridRef.current?.querySelector(`td[data-r="${sel.r}"][data-c="${sel.c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [sel]);
 
-  const select = (r: number, c: number) => setSel({ r: Math.max(1, Math.min(maxR, r)), c: Math.max(1, Math.min(maxC, c)) });
-  const move = (dr: number, dc: number) => {
+  const select = (r: number, c: number, extend = false) => {
+    const at = { r: Math.max(1, Math.min(maxR, r)), c: Math.max(1, Math.min(maxC, c)) };
+    setSel(at);
+    if (!extend) setAnchor(at);
+  };
+  const move = (dr: number, dc: number, extend = false) => {
     let r = sel.r + dr, c = sel.c + dc;
     while (covered[r + "," + c] && r >= 1 && c >= 1 && r <= maxR && c <= maxC) {
       r += dr;
       c += dc;
     }
-    select(r, c);
+    select(r, c, extend);
+  };
+  const selectBlock = (a: { r: number; c: number }, b: { r: number; c: number }) => {
+    setAnchor(a);
+    setSel(b);
+    gridRef.current?.focus({ preventScroll: true });
   };
 
   async function commit(r: number, c: number, raw: string, record = true) {
@@ -437,8 +521,30 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
     }
     if (mod && k.toLowerCase() === "c") {
       e.preventDefault();
-      const st = layout.styles[(T.cells[Sheet.n2col(sel.c) + sel.r] || {}).s];
-      navigator.clipboard?.writeText(Sheet.format(valueOf(sel.r, sel.c), st ? st.fmt : "General")).then(() => toast(`Copied ${Sheet.n2col(sel.c)}${sel.r}`));
+      // The whole selected range, tab between cells and a line per row, so it pastes into Google Sheets or Excel as cells.
+      const lines: string[] = [];
+      for (let r = rg.r1; r <= rg.r2; r++) {
+        if (hidden(r)) continue;
+        const row: string[] = [];
+        for (let c = rg.c1; c <= rg.c2; c++) {
+          const st = layout.styles[(T.cells[Sheet.n2col(c) + r] || {}).s];
+          row.push(Sheet.format(valueOf(r, c), st ? st.fmt : "General"));
+        }
+        lines.push(row.join("\t"));
+      }
+      const name = Sheet.n2col(rg.c1) + rg.r1 + (multi ? ":" + Sheet.n2col(rg.c2) + rg.r2 : "");
+      navigator.clipboard?.writeText(lines.join("\n")).then(() => toast(`Copied ${name}`));
+      return;
+    }
+    if (mod && k.toLowerCase() === "a") {
+      e.preventDefault();
+      selectBlock({ r: 1, c: 1 }, { r: maxR, c: maxC });
+      return;
+    }
+    if (mod && k.toLowerCase() === "f") {
+      // Find, as Google's ⌘F: the sheet's own search (a name, a sales manager, a city…).
+      e.preventDefault();
+      document.querySelector<HTMLInputElement>(".gs-bar input")?.focus();
       return;
     }
     if (mod && k === "Home") {
@@ -453,7 +559,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       setEditing({ ...sel, initial: null });
     } else if (moves[k]) {
       e.preventDefault();
-      move(...moves[k]);
+      move(moves[k][0], moves[k][1], e.shiftKey && k !== "Tab");
     } else if (k === "Home") {
       e.preventDefault();
       select(sel.r, 1);
@@ -465,7 +571,10 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       move(-20, 0);
     } else if (k === "Delete" || k === "Backspace") {
       e.preventDefault();
-      commit(sel.r, sel.c, "");
+      // Clears every cell of the selection that holds something (worked-out and Zoho cells say why they stay).
+      (async () => {
+        for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) if (!hidden(r) && rawOf(r, c) !== "") await commit(r, c, "");
+      })();
     } else if (k.length === 1 && !e.altKey) {
       e.preventDefault();
       setEditing({ ...sel, initial: k });
@@ -495,7 +604,14 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
     if (hidden(r)) continue;
     const lead = rows[r];
     const tds: React.ReactNode[] = [
-      <th key="n" className={"gs-rownum" + (sel.r === r ? " gs-hl" : "") + (lead ? " gs-open" : "")} data-r={r} title={lead ? `Open ${lead.Client_Name ?? "the lead"}: Zoho journey, payments, closure form` : undefined}>
+      <th
+        key="n"
+        className={"gs-rownum" + (sel.r === r || (multi && r >= rg.r1 && r <= rg.r2) ? " gs-hl" : "") + (lead ? " gs-open" : "")}
+        data-r={r}
+        title={lead ? `Open ${lead.Client_Name ?? "the lead"}: Zoho journey, payments, closure form` : undefined}
+        onMouseDown={(e) => !lead && !(e.target as HTMLElement).classList.contains("gs-rres") && (e.shiftKey ? selectBlock(anchor, { r, c: maxC }) : selectBlock({ r, c: 1 }, { r, c: maxC }))}
+      >
+        <span className="gs-rres" role="separator" aria-orientation="horizontal" aria-label={`Height of row ${r}: drag`} onPointerDown={(e) => startResize(e, "r", r)} />
         {lead ? (
           <button type="button" onClick={() => setOpenLead({ ...lead, sm: cur.name })} aria-label={`Open ${lead.Client_Name ?? "lead"}`}>
             {r}
@@ -532,7 +648,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       else if (!isEdit && !g && typeof v === "string" && text && !st?.wrap) {
         // Text runs on into empty neighbouring cells, as in Google Sheets ("YTD = April to November"): left-aligned text to
         // the right, centred text both ways; never over a cell that holds something.
-        const free = (cc: number) => cc >= 1 && cc <= maxC && valueOf(r, cc) == null && !covered[r + "," + cc];
+        const free = (cc: number) => cc >= 1 && cc <= maxC && (valueOf(r, cc) ?? "") === "" && !covered[r + "," + cc];
         const h = st?.h ?? "general";
         if ((h === "general" || h === "left") && free(c + 1)) cls = "gs-spill";
         else if ((h === "center" || h === "centerContinuous") && free(c + 1) && free(c - 1)) cls = "gs-spill gs-spill-c";
@@ -581,7 +697,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           data-c={c}
           rowSpan={g && g.r2 > g.r1 ? g.r2 - g.r1 + 1 : undefined}
           colSpan={g && g.c2 > g.c1 ? g.c2 - g.c1 + 1 : undefined}
-          className={[cls, isSel ? "gs-sel" : "", isEdit ? "gs-editing" : ""].join(" ").trim() || undefined}
+          className={[cls, isSel ? "gs-sel" : "", multi && inSel(r, c) ? "gs-inrange" : "", isEdit ? "gs-editing" : ""].join(" ").trim() || undefined}
           style={styleOf(st, cfStyle(r, c, v), v)}
           title={typeof v === "number" ? text : text.length > 24 ? text : undefined}
         >
@@ -598,6 +714,62 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
 
   const tabs = layout.tabs;
   const hasPicks = Object.keys(picks).length > 0;
+
+  // Google's status bar: Sum, Average, Min, Max and Count of the numbers in the selection.
+  let stats: { sum: number; count: number; min: number; max: number; filled: number; fmt: string } | null = null;
+  if (multi) {
+    const nums: number[] = [];
+    let filled = 0, fmt = "General";
+    for (let r = rg.r1; r <= rg.r2; r++) {
+      if (hidden(r)) continue;
+      for (let c = rg.c1; c <= rg.c2; c++) {
+        const v = valueOf(r, c);
+        if (v != null && v !== "") filled++;
+        if (typeof v === "number") {
+          if (!nums.length) fmt = (layout.styles[(T.cells[Sheet.n2col(c) + r] || {}).s] || {}).fmt || "General";
+          nums.push(v);
+        }
+      }
+    }
+    if (nums.length) stats = { sum: nums.reduce((a, b) => a + b, 0), count: nums.length, min: Math.min(...nums), max: Math.max(...nums), filled, fmt: /%/.test(fmt) ? "General" : fmt };
+  }
+
+  /** A tab as a table of what it shows (values, not formulas), for the download. */
+  const tableOf = (name: string) => {
+    const t = (wb as any).tabs[name];
+    let lastC = 1;
+    Object.keys(t.cells).forEach((k) => (lastC = Math.max(lastC, cellRef(k).c)));
+    const out: (string | number | null)[][] = [];
+    for (let r = 1; r <= t.lastRow; r++) {
+      const row: (string | number | null)[] = [];
+      for (let c = 1; c <= lastC; c++) {
+        const v = wb.cell(name, r, c);
+        row.push(v == null ? null : Sheet.isErr(v) ? v.e : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : v);
+      }
+      out.push(row);
+    }
+    const lay = layout.tabs.find((x: any) => x.name === name) || {};
+    return { name, rows: out, widths: Array.from({ length: lastC }, (_, i) => (lay.cols || {})[i + 1] || lay.defaultColWidth || 12.63) };
+  };
+  const save = (blob: Blob, file: string) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = file;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const stamp = new Date().toLocaleDateString("en-CA");
+  const downloadXlsx = async () => {
+    const { xlsx } = await import("@/lib/xlsx-write");
+    const bytes = xlsx(layout.tabs.map((t: any) => tableOf(t.name)));
+    save(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Pipeline Grip ${stamp}.xlsx`);
+  };
+  const downloadCsv = async () => {
+    const { csv } = await import("@/lib/xlsx-write");
+    save(new Blob([csv(tableOf(cur.name).rows)], { type: "text/csv;charset=utf-8" }), `${cur.name} ${stamp}.csv`);
+  };
+  const headerRow = sc.dataFirstRow - 1;
+  const sortNow = sorts[cur.name] || null;
   return (
     <div className="gs">
       <div className="gs-bar">
@@ -614,11 +786,57 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
             Open {cur.name}&rsquo;s page →
           </a>
         )}
-        {hasPicks && (
-          <button className="text-footnote text-primary underline" onClick={() => setPicks({})}>
-            Reset dropdowns
-          </button>
-        )}
+        <div className="gs-tools" role="toolbar" aria-label="Sheet">
+          <label>
+            <span>Zoom</span>
+            <select value={zoom} onChange={(e) => setZoom(+e.target.value)} aria-label="Zoom">
+              {[50, 75, 90, 100, 110, 125, 150, 200].map((z) => (
+                <option key={z} value={z}>
+                  {z}%
+                </option>
+              ))}
+            </select>
+          </label>
+          {cur.name !== sc.masterTab && (
+            <label>
+              <span>Sort</span>
+              <select
+                aria-label="Sort the lead rows"
+                value={sortNow ? sortNow.key + ":" + sortNow.dir : ""}
+                onChange={(e) => {
+                  const [key, dir] = e.target.value.split(":");
+                  setSorts({ ...sorts, [cur.name]: key ? { key, dir: dir === "-1" ? -1 : 1 } : null });
+                }}
+              >
+                <option value="">As in the sheet</option>
+                {Object.entries(sc.dataColumns).map(([col, key]) => {
+                  const title = String(valueOf(headerRow, Sheet.col2n(col)) ?? key);
+                  return [1, -1].map((dir) => (
+                    <option key={key + dir} value={key + ":" + dir}>
+                      {title} {dir === 1 ? "A → Z" : "Z → A"}
+                    </option>
+                  ));
+                })}
+              </select>
+            </label>
+          )}
+          <details className="gs-menu">
+            <summary>Download</summary>
+            <div>
+              <button type="button" onClick={() => void downloadXlsx()}>Excel (.xlsx), every tab</button>
+              <button type="button" onClick={() => void downloadCsv()}>CSV, this tab</button>
+            </div>
+          </details>
+          <button type="button" onClick={() => window.print()}>Print</button>
+          {(mine.c || mine.r) && Object.keys({ ...mine.c, ...mine.r }).length > 0 && (
+            <button type="button" onClick={() => setSizes({ ...sizes, [cur.name]: {} })}>Reset sizes</button>
+          )}
+          {hasPicks && (
+            <button type="button" onClick={() => setPicks({})}>
+              Reset dropdowns
+            </button>
+          )}
+        </div>
         <details className="gs-help">
           <summary>Keys</summary>
           <p>
@@ -661,9 +879,15 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           // A click on another cell closes an open dropdown editor without changing anything.
           if (editing && !(e.target as HTMLElement).classList.contains("gs-editor") && td && (+td.dataset.r! !== editing.r || +td.dataset.c! !== editing.c)) setEditing(null);
           if (!td || (e.target as HTMLElement).tagName === "SELECT" || (e.target as HTMLElement).classList.contains("gs-editor")) return;
-          select(+td.dataset.r!, +td.dataset.c!);
+          select(+td.dataset.r!, +td.dataset.c!, e.shiftKey);
+          dragging.current = !e.shiftKey && e.button === 0;
           // The second click of a double-click opens the editor: leave focus to it.
           if (e.detail < 2) setTimeout(() => gridRef.current?.focus({ preventScroll: true }), 0);
+        }}
+        onMouseOver={(e) => {
+          if (!dragging.current || !(e.buttons & 1)) return;
+          const td = (e.target as HTMLElement).closest("td[data-r]") as HTMLElement | null;
+          if (td) select(+td.dataset.r!, +td.dataset.c!, true);
         }}
         onDoubleClick={(e) => {
           const td = (e.target as HTMLElement).closest("td[data-r]") as HTMLElement | null;
@@ -673,7 +897,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           setEditing({ ...at, initial: null });
         }}
       >
-        <table className="gs-grid" style={{ width }}>
+        <table className="gs-grid" style={{ width, zoom: zoom / 100 }}>
           <colgroup>
             <col style={{ width: 46 }} />
             {Array.from({ length: maxC }, (_, i) => (
@@ -682,10 +906,18 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           </colgroup>
           <thead>
             <tr className="gs-colhead">
-              <th className="gs-corner" />
+              <th className="gs-corner" title="Select all" onMouseDown={() => selectBlock({ r: 1, c: 1 }, { r: maxR, c: maxC })} />
               {Array.from({ length: maxC }, (_, i) => (
-                <th key={i} className={sel.c === i + 1 ? "gs-hl" : undefined}>
+                <th key={i} className={(sel.c === i + 1 || (multi && i + 1 >= rg.c1 && i + 1 <= rg.c2) ? "gs-hl" : "") || undefined} onMouseDown={(e) => !(e.target as HTMLElement).classList.contains("gs-cres") && (e.shiftKey ? selectBlock(anchor, { r: maxR, c: i + 1 }) : selectBlock({ r: 1, c: i + 1 }, { r: maxR, c: i + 1 }))}>
                   {Sheet.n2col(i + 1)}
+                  <span
+                    className="gs-cres"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={`Width of column ${Sheet.n2col(i + 1)}: drag, or double-click to fit`}
+                    onPointerDown={(e) => startResize(e, "c", i + 1)}
+                    onDoubleClick={() => fitColumn(i + 1)}
+                  />
                 </th>
               ))}
             </tr>
@@ -695,6 +927,15 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       </div>
       {stage.dialog}
       <LeadSheet lead={openLead} onClose={() => setOpenLead(null)} onSaved={() => reload()} />
+      {stats && (
+        <p className="gs-stats" aria-live="polite">
+          <span>Sum <b>{Sheet.format(stats.sum, stats.fmt)}</b></span>
+          <span>Average <b>{Sheet.format(stats.sum / stats.count, stats.fmt)}</b></span>
+          <span>Min <b>{Sheet.format(stats.min, stats.fmt)}</b></span>
+          <span>Max <b>{Sheet.format(stats.max, stats.fmt)}</b></span>
+          <span>Count <b>{stats.filled}</b></span>
+        </p>
+      )}
       <nav className="gs-tabs" aria-label="Sheets">
         {tabs.map((t: any) => (
           <button key={t.name} aria-pressed={t.name === cur.name} onClick={() => setTabName(t.name)} className={focusSm && t.name !== focusSm && t.name !== sc.masterTab ? "gs-dim" : undefined}>
