@@ -5,7 +5,8 @@ What is queued:
   * the order closure form, when Sales closes an order here (queue_closure): a new Orders V2 record, without the
     management discount (MAP closure.omit);
   * the bank amount, once an order's bank / management split is set (queue_order_amount);
-  * a payment Accounts confirmed: its Payment Milestone's amount received and status (queue_payment), bank money only.
+  * a payment Accounts confirmed: its Payment Milestone's amount received and status (queue_payment), bank money only;
+  * a lead's stage move with the answers Zoho's blueprint asks for (sales_sheet, stage_form), its note as a Note (queue_note).
 When it goes: in batches at the hours in zoho_push_map.json (every 3 hours, IST), so Zoho API use stays low. Several
 changes to one record in a batch are merged into one update (the newest value wins).
 Safety: unless the environment says ZOHO_PUSH=live, a batch is only marked "dry_run" with the exact request it would
@@ -54,6 +55,11 @@ def queue_stage_changes(db, before_orders, after_orders, by=''):
         if value:
             enqueue(db, MAP['module'], str(o['zohoId']), o['id'], 'update', {MAP['field']: value},
                     'Stage %s → %s%s' % (old, new, (' by ' + by) if by else ''))
+
+
+def queue_note(db, deal_id, note, reason):
+    """A note asked on a stage move (Zoho's blueprint) becomes a Note on the deal in Zoho."""
+    enqueue(db, 'Notes', None, deal_id, 'create', {'Note_Content': note, 'Parent_Id': {'module': {'api_name': 'Deals'}, 'id': str(deal_id)}}, reason)
 
 
 def closure_payload(fields):
@@ -206,31 +212,95 @@ def link_order(db, crm_ref, zoho_id):
     return True
 
 
+CRM_DEAL = 'crm-'  # a client added in the CRM (POST /api/sales/leads) is kept under this id until Zoho has made its Deal
+
+
+def waits_for_deal(q):
+    """A request that names a CRM-made deal Zoho has not created yet (an update to it, or an order whose Deal_Name is it)
+    stays queued until that deal is linked: sent now, Zoho would refuse the id."""
+    named = [q['payload'].get(k) for k in ('Deal_Name', 'Parent_Id')]
+    return str(q.get('zoho_id') or '').startswith(CRM_DEAL) or any(isinstance(d, dict) and str(d.get('id') or '').startswith(CRM_DEAL) for d in named)
+
+
+def link_deal(db, crm_id, zoho_id):
+    """Zoho made the Deal for a client added in the CRM: from now on the CRM knows it by Zoho's id, everywhere it was
+    kept (the mirror, the Sales Head's marks, the closure, the CRM order, and what is still queued), so the next pull
+    updates the same row instead of adding a second one."""
+    p = {'c': crm_id, 'z': zoho_id}
+    if db.execute(text("select 1 from zoho_records where module = 'Deals' and id = :z"), p).first():
+        db.execute(text("delete from zoho_records where module = 'Deals' and id = :c"), p)  # a pull got there first
+    else:
+        db.execute(text("""update zoho_records set id = :z, data = jsonb_set(data, '{id}', to_jsonb(cast(:z as text)))
+                           where module = 'Deals' and id = :c"""), p)
+    for table in ('sales_marks', 'sales_closures'):
+        db.execute(text('update %s set deal_id = :z where deal_id = :c' % table), p)
+    db.execute(text("update zoho_outbox set zoho_id = :z where zoho_id = :c"), p)
+    db.execute(text("update zoho_outbox set crm_ref = :z where crm_ref = :c"), p)
+    db.execute(text("""update zoho_outbox set payload = jsonb_set(payload, '{Deal_Name}', jsonb_build_object('id', cast(:z as text)))
+                       where status = 'queued' and payload->'Deal_Name'->>'id' = :c"""), p)
+    db.execute(text("""update zoho_outbox set payload = jsonb_set(payload, '{Parent_Id,id}', to_jsonb(cast(:z as text)))
+                       where status = 'queued' and payload->'Parent_Id'->>'id' = :c"""), p)
+    from .models import state
+    from sqlalchemy import select
+    row = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1).with_for_update()).first()
+    if not row:
+        return
+    rev, payload = row
+    orders = [o for o in (payload.get('sunroof') or {}).get('orders') or [] if o.get('dealId') == crm_id]
+    for o in orders:
+        o['dealId'] = zoho_id
+        o.setdefault('history', []).append({'at': datetime.now(timezone.utc).isoformat(), 'by': 'zoho-sync',
+                                            'text': 'Client created in Zoho as Deal ' + zoho_id})
+        o['rev'] = rev + 1
+    if orders:
+        db.execute(state.update().where(state.c.id == 1).values(rev=rev + 1, payload=payload))
+
+
+def _send_and_link(db, requests):
+    """Send live, keep each answer on its outbox rows, then link what Zoho created (CRM-made deals, closure orders)."""
+    results = send(requests)
+    for oid, (status, response) in results.items():
+        db.execute(text("update zoho_outbox set status = :s, response = cast(:r as jsonb), batch_at = now() where id = :i"),
+                   {'s': status, 'r': json.dumps(response), 'i': oid})
+    linked = 0
+    for q in requests:
+        new_id = created_id(results.get(q['ids'][0], (None, None))[1]) if q['action'] == 'create' else None
+        if not (new_id and q.get('crm_ref')):
+            continue
+        if q['module'] == 'Deals' and str(q['crm_ref']).startswith(CRM_DEAL):
+            link_deal(db, q['crm_ref'], new_id)
+            linked += 1
+        elif q['module'] == 'Orders_V2':
+            linked += link_order(db, q['crm_ref'], new_id)
+    return linked
+
+
+def _queued(db):
+    return [dict(r._mapping) for r in db.execute(text(
+        "select id, module, zoho_id, crm_ref, action, payload, reason from zoho_outbox where status = 'queued' order by id for update skip locked"))]
+
+
 def run_batch(engine, force=False):
-    """Send (or dry-run) everything queued. Without force, only when a batch hour has passed since the last batch."""
+    """Send (or dry-run) everything queued. Without force, only when a batch hour has passed since the last batch.
+    Live: new Deals go first, so what names a CRM-made deal is sent with Zoho's id in the same batch; whatever still
+    names a deal Zoho has not made (its create failed) stays queued."""
     with engine.begin() as db:
         last = db.execute(text("select max(batch_at) from zoho_outbox where status <> 'queued'")).scalar()
         slot = due_slot(last)
         if not (force or slot):
             return None
-        rows = [dict(r._mapping) for r in db.execute(text(
-            "select id, module, zoho_id, crm_ref, action, payload, reason from zoho_outbox where status = 'queued' order by id for update skip locked"))]
+        rows = _queued(db)
         if not rows:
             # Still mark the slot as done, so an empty slot is not retried every minute.
             db.execute(text("insert into zoho_outbox (module, crm_ref, action, payload, reason, batch_at, status) values ('-', '-', 'update', '{}'::jsonb, 'empty batch', now(), 'dry_run')"))
             return {'sent': 0, 'dry_run': True}
-        requests = merged(rows)
         if live():
-            results = send(requests)
-            for oid, (status, response) in results.items():
-                db.execute(text("update zoho_outbox set status = :s, response = cast(:r as jsonb), batch_at = now() where id = :i"),
-                           {'s': status, 'r': json.dumps(response), 'i': oid})
-            linked = 0
-            for q in requests:
-                new_id = created_id(results.get(q['ids'][0], (None, None))[1]) if q['action'] == 'create' and q['module'] == 'Orders_V2' else None
-                if new_id and q.get('crm_ref'):
-                    linked += link_order(db, q['crm_ref'], new_id)
-            return {'sent': len(requests), 'dry_run': False, 'linked': linked}
+            first = [q for q in merged(rows) if q['module'] == 'Deals' and q['action'] == 'create']
+            linked = _send_and_link(db, first) if first else 0
+            rest = [q for q in merged(_queued(db)) if not waits_for_deal(q)]
+            linked += _send_and_link(db, rest) if rest else 0
+            return {'sent': len(first) + len(rest), 'dry_run': False, 'linked': linked}
+        requests = merged(rows)
         for q in requests:
             would = {'method': 'PUT' if q['action'] == 'update' else 'POST', 'module': q['module'],
                      'body': dict(q['payload'], **({'id': q['zoho_id']} if q['action'] == 'update' else {})), 'merged_rows': q['ids']}

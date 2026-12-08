@@ -1,0 +1,290 @@
+{
+ "saved": "2026-12-08",
+ "from": "Zoho Deals blueprint \"Deal Stage Wise\"",
+ "stages": {
+  "Approved/Revised Quote": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Approve/Revise Quote"
+  },
+  "Call Back Later": {
+   "fields": [
+    {
+     "api": "Opportunity_Disposition",
+     "label": "Opportunity Disposition",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "Call Back Later",
+      "Follow Up Required",
+      "Ringing No Response",
+      "Stalled",
+      "Design Discussions",
+      "Visited Showroom",
+      "Will Visit Showroom",
+      "Shared Revised Quote",
+      "Not Interested",
+      "No Scope Site Restriction"
+     ]
+    },
+    {
+     "api": "Follow_Up_Date_Time",
+     "label": "Follow Up Date/Time",
+     "type": "datetime",
+     "required": true
+    }
+   ],
+   "zohoScreen": false,
+   "action": "Call Back Later"
+  },
+  "Closed": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Received Remaining Amount"
+  },
+  "Design Discussion": {
+   "fields": [
+    {
+     "api": "Opportunity_Disposition",
+     "label": "Opportunity Disposition",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "Call Back Later",
+      "Follow Up Required",
+      "Ringing No Response",
+      "Stalled",
+      "Design Discussions",
+      "Visited Showroom",
+      "Will Visit Showroom",
+      "Shared Revised Quote",
+      "Not Interested",
+      "No Scope Site Restriction"
+     ]
+    },
+    {
+     "api": "Closing_Date",
+     "label": "Expected Closing Date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "api": "Follow_Up_Date_Time",
+     "label": "Follow Up Date/Time",
+     "type": "datetime",
+     "required": true
+    }
+   ],
+   "zohoScreen": false,
+   "action": "Design Discussion"
+  },
+  "Dis-Qualified Quote": {
+   "fields": [],
+   "zohoScreen": false,
+   "action": "Dis-Qualified Quote"
+  },
+  "Drawings Received": {
+   "fields": [],
+   "zohoScreen": false,
+   "action": "Reverse"
+  },
+  "Handled By WS": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Handled By WS"
+  },
+  "Lost": {
+   "fields": [
+    {
+     "api": "Opportunity_Disposition",
+     "label": "Opportunity Disposition",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "Call Back Later",
+      "Follow Up Required",
+      "Ringing No Response",
+      "Stalled",
+      "Design Discussions",
+      "Visited Showroom",
+      "Will Visit Showroom",
+      "Shared Revised Quote",
+      "Not Interested",
+      "No Scope Site Restriction"
+     ]
+    },
+    {
+     "api": "Dead_Reason",
+     "label": "Dead Reason",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "Only Enquiry",
+      "No requirement",
+      "Wrong Number",
+      "Requirement fulfilled by someone else",
+      "Unserviceable Location",
+      "We got late in reaching out",
+      "Too many follow ups",
+      "Too many RNR",
+      "Test Lead",
+      "DND",
+      "Customer Cancelled / Postponed Plan",
+      "Can't wait for so long",
+      "Price Too High",
+      "Timeline Crunch",
+      "Will Visit Demo Centre",
+      "Visited Demo Centre",
+      "Requirement Matches",
+      "Outside India",
+      "Switched off / Not Reachable"
+     ]
+    },
+    {
+     "api": "Notes",
+     "label": "Notes",
+     "type": "notes",
+     "required": true
+    }
+   ],
+   "zohoScreen": false,
+   "action": "Not Interested"
+  },
+  "Payment Awaited": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Payment Awaited"
+  },
+  "Pending From SM": {
+   "fields": [],
+   "zohoScreen": false,
+   "action": "Pending From SM"
+  },
+  "Price Discussion": {
+   "fields": [
+    {
+     "api": "Opportunity_Disposition",
+     "label": "Opportunity Disposition",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "Call Back Later",
+      "Follow Up Required",
+      "Ringing No Response",
+      "Stalled",
+      "Design Discussions",
+      "Visited Showroom",
+      "Will Visit Showroom",
+      "Shared Revised Quote",
+      "Not Interested",
+      "No Scope Site Restriction"
+     ]
+    },
+    {
+     "api": "Notes",
+     "label": "Notes",
+     "type": "notes",
+     "required": true
+    },
+    {
+     "api": "Tax_Type",
+     "label": "Tax Type",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "TAX@18",
+      "VAT@5",
+      "No Tax"
+     ]
+    },
+    {
+     "api": "Closing_Date",
+     "label": "Expected Closing Date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "api": "Discount",
+     "label": "Discount Percentage (%)",
+     "type": "double",
+     "required": true
+    },
+    {
+     "api": "Follow_Up_Date_Time",
+     "label": "Follow Up Date/Time",
+     "type": "datetime",
+     "required": true
+    }
+   ],
+   "zohoScreen": false,
+   "action": "Price Discussion"
+  },
+  "Priority Prospect": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Priority Prospect"
+  },
+  "Quotation Form Filled": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Request Quote"
+  },
+  "Raw Quote": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Raw Quote"
+  },
+  "Revised Quote": {
+   "fields": [],
+   "zohoScreen": false,
+   "action": "Revision"
+  },
+  "Ringing No Response": {
+   "fields": [
+    {
+     "api": "Opportunity_Disposition",
+     "label": "Opportunity Disposition",
+     "type": "picklist",
+     "required": true,
+     "options": [
+      "Call Back Later",
+      "Follow Up Required",
+      "Ringing No Response",
+      "Stalled",
+      "Design Discussions",
+      "Visited Showroom",
+      "Will Visit Showroom",
+      "Shared Revised Quote",
+      "Not Interested",
+      "No Scope Site Restriction"
+     ]
+    },
+    {
+     "api": "Follow_Up_Date_Time",
+     "label": "Follow Up Date/Time",
+     "type": "datetime",
+     "required": true
+    }
+   ],
+   "zohoScreen": false,
+   "action": "Ringing No Response"
+  },
+  "Stalled": {
+   "fields": [
+    {
+     "api": "Follow_Up_Date_Time",
+     "label": "Follow Up Date/Time",
+     "type": "datetime",
+     "required": true
+    }
+   ],
+   "zohoScreen": false,
+   "action": "Stalled"
+  },
+  "Validate Quote by SM": {
+   "fields": [],
+   "zohoScreen": true,
+   "action": "Validate Quote by WS"
+  }
+ }
+}

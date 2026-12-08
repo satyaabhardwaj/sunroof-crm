@@ -246,7 +246,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
   );
 }
 
-function Chip({ on, onClick, children, role }: { on: boolean; onClick: () => void; children: React.ReactNode; role?: string }) {
+export function Chip({ on, onClick, children, role }: { on: boolean; onClick: () => void; children: React.ReactNode; role?: string }) {
   return (
     <button
       type="button"

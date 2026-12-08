@@ -122,3 +122,113 @@ def test_live_create_links_the_new_zoho_id_onto_the_crm_order(monkeypatch):
             rev, payload = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1)).first()
             payload['sunroof']['orders'] = [x for x in payload['sunroof']['orders'] if x['id'] != 'crm-deal-' + deal]
             db.execute(state.update().where(state.c.id == 1).values(rev=rev + 1, payload=payload))
+
+
+def test_waits_for_deal_holds_requests_that_name_a_crm_made_deal():
+    assert P.waits_for_deal({'zoho_id': 'crm-abc', 'payload': {'Stage': 'Closed'}})
+    assert P.waits_for_deal({'zoho_id': None, 'payload': {'Deal_Name': {'id': 'crm-abc'}}})
+    assert not P.waits_for_deal({'zoho_id': None, 'payload': {'Deal_Name': 'Mr Sharma'}})  # a Deals create names the client
+    assert not P.waits_for_deal({'zoho_id': '123', 'payload': {'Deal_Name': {'id': '456'}}})
+
+
+def _local_engine():
+    from sqlalchemy import create_engine, text
+    from backend.zoho_mirror import database_url
+    import pytest
+    try:
+        engine = create_engine(database_url().replace('postgresql://', 'postgresql+psycopg://', 1))
+        with engine.connect() as db:
+            db.execute(text('select zoho_order_id from sales_closures limit 1'))
+    except Exception:
+        pytest.skip('needs the local database with migration 0011')
+    return engine
+
+
+def _crm_deal_batch(monkeypatch, deal_answer):
+    """A client added in the CRM, its stage changed and its order closed before any batch; one live batch runs with
+    Zoho answering the Deal create with deal_answer. Returns (result, what was sent, read-back helper, cleanup)."""
+    from sqlalchemy import text, select
+    from backend.models import state
+    engine, crm, zid, oid = _local_engine(), 'crm-testlink01', '777000111', '777000222'
+    with engine.begin() as db:
+        held = [r[0] for r in db.execute(text("select id from zoho_outbox where status = 'queued'"))]
+        if held:
+            db.execute(text("update zoho_outbox set status = 'failed' where id = any(:ids)"), {'ids': held})
+        db.execute(text("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                           values ('Deals', :i, now(), now(), 'Test', 'Test client', cast(:d as jsonb), now())"""), {'i': crm, 'd': '{"id": "%s"}' % crm})
+        db.execute(text("insert into sales_marks (deal_id, pipeline_disposition) values (:d, 'Closed')"), {'d': crm})
+        db.execute(text("insert into sales_closures (deal_id, fields, closed_by) values (:d, '{}'::jsonb, 'test')"), {'d': crm})
+        rev, payload = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1)).first()
+        payload.setdefault('sunroof', {}).setdefault('orders', []).append({'id': 'crm-deal-' + crm, 'dealId': crm, 'reference': 'SR-TEST', 'history': []})
+        db.execute(state.update().where(state.c.id == 1).values(rev=rev + 1, payload=payload))
+        P.enqueue(db, 'Deals', None, crm, 'create', {'Deal_Name': 'Test client'}, 'test')
+        P.enqueue(db, 'Deals', crm, crm, 'update', {'Stage': 'Closed'}, 'test')
+        P.queue_closure(db, crm, {'Name': 'Test'}, deal_id=crm)
+    sent = []
+
+    def fake_send(reqs):
+        sent.extend(reqs)
+        out = {}
+        for q in reqs:
+            answer = {'status': 'success', 'details': {'id': oid}}
+            if q['module'] == 'Deals' and q['action'] == 'create':
+                answer = deal_answer(zid)
+            for i in q['ids']:
+                out[i] = ('sent' if answer.get('status') == 'success' else 'failed', answer)
+        return out
+    monkeypatch.setenv('ZOHO_PUSH', 'live')
+    monkeypatch.setattr(P, 'send', fake_send)
+
+    def cleanup():
+        with engine.begin() as db:
+            for d in (crm, zid):
+                db.execute(text("delete from zoho_outbox where crm_ref = :d"), {'d': d})
+                db.execute(text("delete from zoho_records where module = 'Deals' and id = :d"), {'d': d})
+                db.execute(text('delete from sales_marks where deal_id = :d'), {'d': d})
+                db.execute(text('delete from sales_closures where deal_id = :d'), {'d': d})
+            if held:
+                db.execute(text("update zoho_outbox set status = 'queued' where id = any(:ids)"), {'ids': held})
+            rev, payload = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1)).first()
+            payload['sunroof']['orders'] = [x for x in payload['sunroof']['orders'] if x['id'] != 'crm-deal-' + crm]
+            db.execute(state.update().where(state.c.id == 1).values(rev=rev + 1, payload=payload))
+    try:
+        result = P.run_batch(engine, force=True)
+    except Exception:
+        cleanup()
+        raise
+    return engine, result, sent, (crm, zid, oid), cleanup
+
+
+def test_live_batch_links_a_crm_made_deal_before_sending_what_names_it(monkeypatch):
+    from sqlalchemy import text, select
+    from backend.models import state
+    engine, result, sent, (crm, zid, oid), cleanup = _crm_deal_batch(monkeypatch, lambda z: {'status': 'success', 'details': {'id': z}})
+    try:
+        assert [q['module'] + ':' + q['action'] for q in sent][0] == 'Deals:create'
+        update = next(q for q in sent if q['module'] == 'Deals' and q['action'] == 'update')
+        order = next(q for q in sent if q['module'] == 'Orders_V2')
+        assert update['zoho_id'] == zid and order['payload']['Deal_Name'] == {'id': zid}
+        with engine.connect() as db:
+            assert db.execute(text("select data->>'id' from zoho_records where module = 'Deals' and id = :z"), {'z': zid}).scalar() == zid
+            assert not db.execute(text("select 1 from zoho_records where id = :c"), {'c': crm}).first()
+            assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :z'), {'z': zid}).scalar() == 'Closed'
+            assert db.execute(text('select zoho_order_id from sales_closures where deal_id = :z'), {'z': zid}).scalar() == oid
+            assert not db.execute(text("select 1 from zoho_outbox where status = 'queued' and crm_ref in (:c, :z)"), {'c': crm, 'z': zid}).first()
+            o = next(x for x in db.execute(select(state.c.payload).where(state.c.id == 1)).scalar()['sunroof']['orders'] if x['id'] == 'crm-deal-' + crm)
+            assert o['dealId'] == zid and o['zohoId'] == oid
+        assert result['linked'] == 2
+    finally:
+        cleanup()
+
+
+def test_when_zoho_refuses_the_new_deal_what_names_it_stays_queued(monkeypatch):
+    from sqlalchemy import text
+    engine, result, sent, (crm, zid, oid), cleanup = _crm_deal_batch(monkeypatch, lambda z: {'status': 'error', 'code': 'MANDATORY_NOT_FOUND'})
+    try:
+        assert [q['module'] for q in sent] == ['Deals']
+        with engine.connect() as db:
+            left = db.execute(text("select module, action from zoho_outbox where status = 'queued' and crm_ref = :c order by id"), {'c': crm}).fetchall()
+            assert [tuple(r) for r in left] == [('Deals', 'update'), ('Orders_V2', 'create')]
+            assert db.execute(text("select 1 from zoho_records where module = 'Deals' and id = :c"), {'c': crm}).first()
+    finally:
+        cleanup()

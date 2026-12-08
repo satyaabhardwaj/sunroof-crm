@@ -9,6 +9,7 @@ import { useSalesSearch } from "@/hooks/use-sales-search";
 import { cn } from "@/lib/utils";
 import { BottomSearch } from "./bottom-search";
 import { FLAT, FilterPill, LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { IncentiveCard } from "./incentive-card";
 import { LeadSheet } from "./lead-sheet";
 import { fyMonths, fyQuarters, lakh, monthLabel, rupees, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
 import { PERIOD_ROW } from "./tones";
@@ -83,7 +84,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       </header>
       {picker}
 
-      {head ? <Conversion d={d} sm={name} leads={all} periods={periods} /> : <Overview d={d} sm={name} month={month} leads={all} periods={periods} />}
+      {head ? <Conversion d={d} sm={name} month={month} leads={all} periods={periods} /> : <Overview d={d} sm={name} month={month} leads={all} periods={periods} />}
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
         <h2 id="sm-leads" className="flex items-baseline gap-2 text-title-lg font-semibold">
@@ -127,7 +128,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
 }
 
 /** The Sales Head's Conversion ratio: Target and achieved per period, then Total (PSM + SM), PSM QL and SM QL. */
-function Conversion({ d, sm, leads, periods }: { d: SalesSheet; sm: string; leads: Row[]; periods: Period[] }) {
+function Conversion({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[] }) {
   const { target, got } = money(d, sm);
   const [psm, own] = d.config.sources;
   const conv = (ms: string[], src?: string) => {
@@ -150,7 +151,8 @@ function Conversion({ d, sm, leads, periods }: { d: SalesSheet; sm: string; lead
       <h2 id="sm-conv" className="flex flex-wrap items-baseline gap-2 text-title-lg font-semibold">
         Conversion ratio <span className="text-footnote font-normal text-muted-foreground">leads by month of qualification · closed = now marked Closed</span>
       </h2>
-      <Card title="Target and achieved" className="max-w-xl">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <Card title="Target and achieved">
         <Table head={["Period", "Target", "Achieved", "%"]}>
           {periods.map((p) => {
             const t = target(p.months),
@@ -172,6 +174,8 @@ function Conversion({ d, sm, leads, periods }: { d: SalesSheet; sm: string; lead
           })}
         </Table>
       </Card>
+      <IncentiveCard sm={sm} month={month} />
+      </div>
       <div className="grid gap-3 lg:grid-cols-3">
         {groups.map((g) => (
           <Card key={g.label} title={g.label} className={cn("border-t-4", g.edge)}>
@@ -248,6 +252,9 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
           <p className="tabular text-title font-semibold">{lakh(open.reduce((n, r) => n + (Number(r.Value) || 0), 0))}</p>
           <p className="text-footnote text-muted-foreground">{open.length} leads still in play</p>
         </Card>
+      </div>
+      <div className="max-w-2xl">
+        <IncentiveCard sm={sm} month={month} />
       </div>
     </section>
   );

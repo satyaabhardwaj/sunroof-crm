@@ -121,8 +121,10 @@ def compute(db, sms, month, count):
 
 def register(app, engine, who, access, team):
     @app.get('/api/sales/incentive')
-    def incentive(request: Request, month: str = '', count: str = ''):
-        access(request)
+    def incentive(request: Request, month: str = '', count: str = '', sm: str = ''):
+        """sm = one sales manager's tab (their page's incentive card); a sales manager's own login always gets only theirs."""
+        user, _ = access(request, own=True)
+        sm = user['sm'] or sm
         month = month or date.today().strftime('%Y-%m')
         if not re.fullmatch(r'20\d\d-(0[1-9]|1[0-2])', month):
             raise HTTPException(422, 'Month must look like 2026-11.')
@@ -131,5 +133,7 @@ def register(app, engine, who, access, team):
             if count not in ('sheet', 'zoho'):
                 count = 'sheet' if marked else 'zoho'
             rows = compute(db, team(db), month, count)
+        if sm:
+            rows = [r for r in rows if r['sm'] == sm]
         return {'month': month, 'count': count, 'sheetMarks': marked, 'rules': {k: INC[k] for k in ('asOf', 'slabs', 'base', 'payout')},
                 'rows': rows, 'totals': {k: sum(r[k] for r in rows) for k in ('achieved', 'incentive', 'payable', 'held')}}

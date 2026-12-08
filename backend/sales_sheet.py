@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import zoho_push
+from . import stage_form, zoho_push
 
 HERE = Path(__file__).resolve().parent
 CFG = json.loads((HERE / 'sales_sheet.json').read_text(encoding='utf-8'))
@@ -118,12 +118,15 @@ def register(app, engine, who):
             owner = db.execute(text("select data->'Owner'->>'id' from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar()
         return bool(sm_id) and owner == sm_id
 
-    def access(request, change=False, deal=None, sm_may=False):
+    def access(request, change=False, deal=None, sm_may=False, own=False):
         """(user, can_edit). The Sales Head and admins do everything; readers look. A sales manager reaches only routes that
-        name a deal, only for their own deals, and changes only where the route allows it (sm_may: adding a payment).
+        name a deal, only for their own deals, and changes only where the route allows it (sm_may: adding a payment), or a
+        route that answers with their own figures only (own: the route filters by user['sm']).
         user['sm'] carries the sales manager's tab (None for everyone else)."""
         user, can, sm = viewer(request)
         user = dict(user, sm=sm)
+        if sm and own and not change:
+            return user, False
         if sm:
             if deal is None or (change and not sm_may):
                 raise HTTPException(403, 'This belongs to the Sales Head.')
@@ -233,6 +236,21 @@ def register(app, engine, who):
         dealId: str = Field(min_length=1, max_length=40)
         column: str = Field(pattern='^(Pipeline_Disposition|Closure_Week|Value|Zoho_Disposition)$')
         value: str | None = Field(default=None, max_length=200)
+        fields: dict | None = None  # answers to what Zoho's blueprint asks on a stage move (stage_form)
+
+    @app.get('/api/sales/stage-form')
+    def stage_question(to: str, dealId: str, request: Request):
+        """What Zoho asks when this lead moves to this disposition, filled with what the deal already holds (as Zoho's
+        own form does); a note always starts empty."""
+        access(request, deal=dealId)
+        stage = CFG['toZoho'].get(to) if to in public(CFG['toZoho']) else None
+        if not stage:
+            raise HTTPException(422, 'Choose one of: ' + ', '.join(public(CFG['toZoho'])))
+        with engine.connect() as db:
+            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': dealId}).scalar() or {}
+        spec = stage_form.form(stage)
+        values = {f['api']: deal.get(f['api']) for f in spec['fields'] if f['type'] != 'notes' and deal.get(f['api']) not in (None, '')}
+        return dict(spec, stage=stage, values=values)
 
     @app.post('/api/sales/sheet/lead')
     def lead(body: Lead, request: Request):
@@ -253,10 +271,15 @@ def register(app, engine, who):
                 stage = CFG['toZoho'].get(v) if v in choices else None
                 if not stage:
                     raise HTTPException(422, 'Choose one of: ' + ', '.join(choices))
-                # The mirror shows the new stage at once; Zoho gets it in the next batch (dry run until approved).
-                db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) where module = 'Deals' and id = :i"""),
-                           {'s': stage, 'i': body.dealId})
-                zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', {'Stage': stage}, 'Zoho disposition on the sheet → %s by %s' % (v, user['id']))
+                answers, note = stage_form.check(stage, body.fields)  # what Zoho's blueprint asks on this move
+                change = dict(answers, Stage=stage)
+                # The mirror shows the new stage and answers at once; Zoho gets them in the next batch (dry run until approved).
+                db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"),
+                           {'p': json.dumps(change), 'i': body.dealId})
+                why = 'Zoho disposition on the sheet → %s by %s' % (v, user['id'])
+                zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', change, why)
+                if note:
+                    zoho_push.queue_note(db, body.dealId, note, why)
                 return {'ok': True, 'queued': True}
             if body.column == 'Pipeline_Disposition' and v and v not in CFG['dispositions']:
                 raise HTTPException(422, 'Choose one of: ' + ', '.join(CFG['dispositions']))

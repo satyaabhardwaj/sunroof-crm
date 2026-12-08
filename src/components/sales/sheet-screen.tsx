@@ -17,6 +17,7 @@ import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { Sheet } from "@/lib/sheet-engine";
 import { ClosureDialog } from "./closure-dialog";
+import { useStageMove } from "./stage-dialog";
 import { BottomSearch } from "./bottom-search";
 import { LeadSheet } from "./lead-sheet";
 import { useSalesSearch } from "@/hooks/use-sales-search";
@@ -301,6 +302,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
   const redo = useRef<typeof undo.current>([]);
   const gridRef = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState<string | null>(null);
+  const stage = useStageMove(() => undefined); // commit() reloads after it
   const [openLead, setOpenLead] = useState<(Lead & { sm: string }) | null>(null);
   useEffect(() => setSel({ r: frozen + 1, c: 2 }), [cur.name, frozen]);
   useEffect(() => setFxText(rawOf(sel.r, sel.c)), [sel, wb]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -333,8 +335,13 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           setClosing(lead.dealId);
           return;
         }
-        const r2 = await api.post<{ queued?: boolean }>("/api/sales/sheet/lead", { dealId: lead.dealId, column: key, value: raw.trim() || null });
-        if (r2.data.queued) toast(`Queued for Zoho (${data.pushMode === "live" ? "next batch" : "dry run: nothing is sent yet"})`);
+        if (key === "Zoho_Disposition" && raw.trim()) {
+          // A stage move asks what Zoho's flow asks on it (follow-up, dead reason…); cancelled = nothing changes.
+          if (!(await stage.move({ dealId: lead.dealId, name: String(lead.Client_Name ?? "Lead"), value: raw.trim() }))) return;
+        } else {
+          const r2 = await api.post<{ queued?: boolean }>("/api/sales/sheet/lead", { dealId: lead.dealId, column: key, value: raw.trim() || null });
+          if (r2.data.queued) toast(`Queued for Zoho (${data.pushMode === "live" ? "next batch" : "dry run: nothing is sent yet"})`);
+        }
       } else if (cell.target) {
         const v = raw.trim() === "" ? null : literal(raw);
         if (v != null && typeof v !== "number") throw new Error("Type an amount");
@@ -638,6 +645,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
         </table>
       </div>
       <ClosureDialog dealId={closing} onClose={() => setClosing(null)} onSaved={() => reload()} />
+      {stage.dialog}
       <LeadSheet lead={openLead} onClose={() => setOpenLead(null)} onSaved={() => reload()} />
       {hits && cur.name === sc.masterTab && (
         <div className="gs-hits" role="region" aria-label="Leads that match the search">

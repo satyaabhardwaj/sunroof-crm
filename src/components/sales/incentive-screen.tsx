@@ -28,7 +28,7 @@ const api = createApiClient();
 // Amounts from this API are whole rupees; the money helpers take paise.
 const rs = (n: number | null | undefined) => formatMoney(n == null ? null : Math.round(n * 100));
 const lakh = (n: number | null | undefined) => formatLakh(n == null ? null : Math.round(n * 100));
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const thisMonth = () => new Date().toLocaleDateString("en-CA").slice(0, 7); // the person's own month, not UTC
 
 /** SM incentives: the sheet's slab table applied to each sales manager's month, paid as the money of those closures comes in. */
 export function IncentiveScreen() {
