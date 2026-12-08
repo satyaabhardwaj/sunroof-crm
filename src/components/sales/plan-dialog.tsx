@@ -109,7 +109,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
             <tr>
               <th className="px-3 py-2 text-left font-medium">Milestone</th>
               <th className="px-3 py-2 text-right font-medium">%</th>
-              <th className="px-3 py-2 text-right font-medium">Bank</th>
+              <th className="px-3 py-2 text-right font-medium">{gst ? `Bank, ${gst}% GST included` : "Bank"}</th>
               <th className="px-3 py-2 text-right font-medium">Management</th>
             </tr>
           </thead>
@@ -118,7 +118,10 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
               <tr key={i} className="border-t border-border/60">
                 <td className="px-3 py-2">{form.milestones[i] ?? `Milestone ${i + 1}`}</td>
                 <td className="tabular px-3 py-2 text-right">{share}%</td>
-                <td className="tabular px-3 py-2 text-right">{rupees(Math.round((bank * share) / 100))}</td>
+                <td className="tabular px-3 py-2 text-right">
+                  {rupees(Math.round((bank * share) / 100))}
+                  {!!gst && <span className="ml-1 text-caption font-normal text-muted-foreground">incl. GST</span>}
+                </td>
                 <td className="tabular px-3 py-2 text-right">{i === 0 && m ? rupees(Math.round(m + a)) : "—"}</td>
               </tr>
             ))}

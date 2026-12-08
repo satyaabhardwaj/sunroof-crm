@@ -268,13 +268,16 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
     const gst = flow.gstPct;
     return (
       <table className="w-full text-footnote">
-        <caption className="pb-1 text-left text-muted-foreground">Milestone breakdown · bank {gst ? `with ${gst}% GST` : "(set Tax in the price breakdown)"}</caption>
+        <caption className="pb-1 text-left text-muted-foreground">Milestone breakdown · bank {gst ? `amounts, ${gst}% GST included` : "(set Tax in the price breakdown)"}</caption>
         <tbody>
           {flow.milestones.map((m, i) => (
             <tr key={i} className="border-t border-border/60">
               <td className="py-1.5">{form.data!.milestones[i] ?? `Milestone ${i + 1}`}</td>
               <td className="tabular py-1.5 text-right">{m.share}%</td>
-              <td className="tabular py-1.5 text-right">{rupees(m.bank)}</td>
+              <td className="tabular py-1.5 text-right">
+                {rupees(m.bank)}
+                {!!gst && <span className="ml-1 text-caption font-normal text-muted-foreground">incl. GST</span>}
+              </td>
               <td className="tabular py-1.5 text-right text-muted-foreground">{i === 0 && flow.cash ? `+ ${rupees(flow.cash)} cash / PDC` : ""}</td>
             </tr>
           ))}
