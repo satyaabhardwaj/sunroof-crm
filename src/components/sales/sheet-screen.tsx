@@ -39,6 +39,8 @@ type Data = {
 };
 
 const api = createApiClient();
+/** Inside a claude.ai artifact (tools/sales-artifact) the frame refuses downloads and printing: those buttons are left out. */
+const IN_ARTIFACT = typeof window !== "undefined" && !!(window as unknown as { __CRM_ARTIFACT__?: boolean }).__CRM_ARTIFACT__;
 const PX_PER_W = 100 / 12.63, PX_PER_PT = 4 / 3;
 const LEAD_EDITABLE = ["Pipeline_Disposition", "Closure_Week", "Value", "Zoho_Disposition"];
 const FROM_ZOHO: Record<string, string> = { Client_Name: "the client's name", Date_Given: "the date given", Lead_Source: "the lead source" };
@@ -867,6 +869,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
               </select>
             </label>
           )}
+          {!IN_ARTIFACT && (
           <details className="gs-menu">
             <summary>Download</summary>
             <div>
@@ -874,7 +877,8 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
               <button type="button" onClick={() => void downloadCsv()}>CSV, this tab</button>
             </div>
           </details>
-          <button type="button" onClick={() => window.print()}>Print</button>
+          )}
+          {!IN_ARTIFACT && <button type="button" onClick={() => window.print()}>Print</button>}
           {onHistory && (
             <button type="button" onClick={onHistory} title="The sheet as it stood on each day (view only)">
               History
