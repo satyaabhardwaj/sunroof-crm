@@ -7,7 +7,7 @@ import { createApiClient } from "@/lib/api-client";
 export type Lead = {
   dealId: string; Client_Name?: string; Date_Given?: string | null; Pipeline_Disposition?: string | null; Zoho_Disposition?: string;
   Zoho_Stage?: string; Value?: number | null; Closure_Week?: string | null; Lead_Source?: string; Mobile?: string; Area?: string;
-  /** The sales pages' stage (Raw Quote on its own); Zoho's own lead source, region, next follow-up and wellness specialist call day. */
+  /** The sales pages' stage (the lead qualification form on its own); Zoho's own lead source, region, next follow-up and wellness specialist call day. */
   Stage?: string; Source?: string | null; Region?: string | null; Follow_Up?: string | null; WS_Call?: string | null;
 };
 export type SalesSheet = {
@@ -24,7 +24,7 @@ export type SalesSheet = {
     /** A button per stage opening the team's tool (quote maker, design software). */
     stageTools: Record<string, { label: string; url: string }>;
   } & Record<string, any>;
-  /** The Master Sheet's stage dropdown, and the sales pages' (with Raw Quote). */
+  /** The Master Sheet's stage dropdown, and the sales pages' (with the lead qualification form). */
   zohoChoices: string[]; stageChoices: string[]; pushMode: string;
   /** Value the Sales Head marked Closed, per sales manager and month of the week of closure (worked out on the server). */
   achieved: Record<string, Record<string, number>>;
@@ -85,5 +85,5 @@ export function fyQuarters(fyStart: string): { id: string; months: string[] }[] 
   return [0, 1, 2, 3].map((i) => ({ id: "Q" + (i + 1), months: all.slice(i * 3, i * 3 + 3) }));
 }
 
-/** A lead's stage on the sales pages (Raw Quote on its own), falling back to the Master Sheet's. */
+/** A lead's stage on the sales pages (the lead qualification form on its own), falling back to the Master Sheet's. */
 export const stageOf = (r: Lead) => r.Stage ?? r.Zoho_Disposition ?? "";

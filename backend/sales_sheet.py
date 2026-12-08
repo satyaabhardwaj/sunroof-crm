@@ -61,18 +61,19 @@ def public(d):
     return {k: v for k, v in d.items() if not k.startswith('_')}
 
 
-# A move to these stages opens that stage's own form instead of the questions: the quote (sales_quote.py), the payment
-# plan (sales_quote.py) and the order closure form.
+# A move to these Zoho stages opens that stage's own form instead of the questions: the lead qualification form with the
+# quote (sales_quote.py, Zoho's Raw Quote), the payment plan (sales_quote.py) and the order closure form. Keyed by the
+# Zoho stage, so the name the sales pages show (toZoho) can change freely.
 OWN_FORMS = {'Raw Quote': 'quote', 'Payment Awaited': 'plan', 'Closed': 'closure'}
 
 
 def page_stage(zoho_stage):
-    """The stage the sales pages show: the Master Sheet's grouping, with Raw Quote on its own (pageStages)."""
+    """The stage the sales pages show: the Master Sheet's grouping, with Zoho's Raw Quote on its own as the Lead Qualification Form (pageStages)."""
     return public(CFG['pageStages']).get(zoho_stage) or CFG['zoho']['stages'].get(zoho_stage, zoho_stage)
 
 
 def sheet_choices():
-    """The Master Sheet's own stage dropdown: the stages its formulas count (Raw Quote counts under Design Discussion)."""
+    """The Master Sheet's own stage dropdown: the stages its formulas count (the lead qualification form counts under Design Discussion)."""
     sheet = set(CFG['zoho']['stages'].values())
     return [k for k in public(CFG['toZoho']) if k in sheet]
 
@@ -237,7 +238,7 @@ def register(app, engine, who, settings=None):
                     'Closure_Week': (m.closure_week if m and m.closure_week else (fy_week(str(closed_on)[:10]) if closed_on else None)),
                     'Lead_Source': Z['sourceElse'] if creator in owners else Z['sourceIfPsm'],
                     'Mobile': first(d, Z['fields']['Mobile']), 'Area': first(d, Z['fields']['Area']),
-                    # The sales pages' finer stage (Raw Quote on its own), Zoho's own lead source, region and next follow-up.
+                    # The sales pages' finer stage (the lead qualification form on its own), Zoho's own lead source, region and next follow-up.
                     'Stage': page_stage(d.get('Stage')),
                     'Source': first(d, Z['fields']['Source']), 'Region': first(d, Z['fields']['Region']),
                     'Follow_Up': first(d, Z['fields']['Follow_Up']), 'WS_Call': first(d, Z['fields']['WS_Call']),
@@ -279,7 +280,7 @@ def register(app, engine, who, settings=None):
     @app.get('/api/sales/stage-form')
     def stage_question(to: str, dealId: str, request: Request):
         """What a move of this lead to this stage asks, filled with what the deal already holds (as Zoho's own form does);
-        a note always starts empty. kind: 'questions' (this form), or the stage's own form: 'quote' (Raw Quote),
+        a note always starts empty. kind: 'questions' (this form), or the stage's own form: 'quote' (Lead Qualification Form),
         'plan' (Payment Awaited), 'closure' (Closed)."""
         access(request, deal=dealId)
         stage = CFG['toZoho'].get(to) if to in public(CFG['toZoho']) else None
@@ -289,7 +290,7 @@ def register(app, engine, who, settings=None):
             deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': dealId}).scalar() or {}
         spec = stage_form.form(stage, deal)
         values = {f['api']: deal.get(f['api']) for f in spec['fields'] if stage_form.worth_prefilling(f, deal.get(f['api']))}
-        return dict(spec, stage=stage, values=values, kind=OWN_FORMS.get(to, 'questions'), tool=public(CFG['stageTools']).get(to))
+        return dict(spec, stage=stage, values=values, kind=OWN_FORMS.get(stage, 'questions'), tool=public(CFG['stageTools']).get(to))
 
     @app.post('/api/sales/sheet/lead')
     def lead(body: Lead, request: Request):
@@ -304,8 +305,8 @@ def register(app, engine, who, settings=None):
             if not deal:
                 raise HTTPException(404, 'That lead is not in the Zoho mirror.')
             if body.column == 'Zoho_Disposition':
-                if v in OWN_FORMS:
-                    raise HTTPException(422, '%s has its own form.' % v)  # quote, payment plan, closure
+                if CFG['toZoho'].get(v) in OWN_FORMS:
+                    raise HTTPException(422, '%s has its own form.' % v)  # lead qualification, payment plan, closure
                 choices = list(public(CFG['toZoho']))  # the config's own notes (_about) are never a choice
                 stage = CFG['toZoho'].get(v) if v in choices else None
                 if not stage:
@@ -539,12 +540,12 @@ def register_closure(app, engine, who, access):
         receipts = []
         if fields.get(b['amount']):
             if not all(fields.get(b[k]) for k in ('date', 'mode', 'reference')):
-                raise HTTPException(422, 'Money received: the payment date, mode and reference number are needed.')
+                raise HTTPException(422, 'Booking amount: the payment date, mode and reference number are needed.')
             with engine.connect() as db:  # Zoho's closure asks for the payment receipt with the money
                 receipts = [str(r[0]) for r in db.execute(text("select id from sales_deal_files where deal_id = :d and kind = :k order by uploaded_at"),
                                                            {'d': body.dealId, 'k': b['files']})]
             if not receipts:
-                raise HTTPException(422, 'Money received: attach the payment receipt.')
+                raise HTTPException(422, 'Booking amount: attach the payment receipt.')
         # Where each answer goes in Zoho: the Deal keeps the client's billing and delivery answers, the Orders V2 record the rest;
         # the booking money stays in the CRM (it becomes the order's first payment).
         deal_part = {k: (v == 'Yes') if k == 'Same_as_Billing_Address' else v for k, v in fields.items() if k in CLOSURE['dealFields']}

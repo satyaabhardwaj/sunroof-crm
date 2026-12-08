@@ -376,15 +376,15 @@
    }
   },
   {
-   "group": "Money received",
+   "group": "Booking amount",
    "reveal": {
-    "label": "Money already received"
+    "label": "Booking amount"
    },
    "hint": "Becomes the order's first payment: the Sales Head approves it, then Accounts.",
    "fields": [
     {
      "key": "Details_Advance_Paid",
-     "label": "Booking amount paid",
+     "label": "Amount",
      "type": "money"
     },
     {

@@ -34,7 +34,7 @@ const CHIPS_UP_TO = 12;
 /**
  * Moving a lead's stage asks what Zoho's own flow asks on that move (8 Dec 2026, the owner: "like it used to ask me,
  * crisp and accurate from the Zoho flows"), with the owner's own rules from the server: a note on every move, the
- * follow-up where it matters, tax set by itself for Indian numbers. Raw Quote opens the quote maker, Payment Awaited the
+ * follow-up where it matters, tax set by itself for Indian numbers. The lead qualification form opens with the quote, Payment Awaited the
  * payment plan. `move` resolves true once saved, false when cancelled.
  */
 export function useStageMove(onSaved: () => Promise<unknown> | void) {

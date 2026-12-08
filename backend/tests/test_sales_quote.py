@@ -57,9 +57,10 @@ def test_floors_in_building_order():
 
 
 def test_the_sales_pages_show_raw_quote_on_its_own_and_the_master_sheet_does_not():
-    assert SS.page_stage('Validate Quote by SM') == 'Raw Quote' and SS.page_stage('Ringing No Response') == 'Stalled'
-    assert 'Raw Quote' not in SS.sheet_choices() and 'Design Discussion' in SS.sheet_choices()
-    assert SS.CFG['stageChoices'][:3] == ['New', 'Raw Quote', 'Design Discussion']
+    assert SS.page_stage('Validate Quote by SM') == SS.page_stage('Raw Quote') == 'Lead Qualification Form' and SS.page_stage('Ringing No Response') == 'Stalled'
+    assert 'Lead Qualification Form' not in SS.sheet_choices() and 'Design Discussion' in SS.sheet_choices()
+    assert SS.CFG['stageChoices'][:3] == ['New', 'Lead Qualification Form', 'Design Discussion']
+    assert SS.CFG['toZoho']['Lead Qualification Form'] == 'Raw Quote' and SS.OWN_FORMS['Raw Quote'] == 'quote'
     assert all(s in SS.CFG['stageTones'] for s in SS.CFG['stageChoices'])
 
 
@@ -77,3 +78,16 @@ def test_booking_money_becomes_the_first_payment_pdc_as_management_money():
     assert r['amount'] == 5000000 and r['destination'] == 'management' and r['milestone'] == 'booking' and r['status'] == 'requested'
     assert SS.booking_receipt(dict(f, Booking_Payment_Mode='UPI'), 'u1', 'now')['destination'] == 'bank'
     assert SS.booking_receipt({}, 'u1', 'now') is None
+
+
+def test_a_room_goes_to_zoho_with_its_grid_package_and_size():
+    r = {'room': 'Living Room', 'floor': 'Ground Floor', 'style': 'Classical White', 'across': 3, 'along': 2, 'consoles': 6,
+         'size': {'unit': 'Feet & Inches', 'length': 14, 'width': 12, 'height': 11, 'lengthIn': 6, 'widthIn': None, 'heightIn': None}}
+    rec = Q.room_record(r, 1, 'D1', CFG)
+    assert rec['Name'] == 'Area 1 - Living Room (3 × 2)' and rec['Tentative_Package'] == '6 Consoles'
+    assert rec['Qualification_Console_Count'] == 6 and rec['Tentative_Price'] == 6 * CFG['styles']['Classical White']
+    assert rec['Measurement_Unit'] == 'Feet & Inches' and rec['Length'] == 14 and rec['Length_Inches'] == 6 and 'Width_Inches' not in rec
+
+
+def test_the_usual_grid_for_each_package_is_as_square_as_it_goes():
+    assert Q.grids_for([4, 5, 6, 8, 12, 16]) == [[2, 2], [3, 2], [4, 2], [4, 3], [4, 4]]

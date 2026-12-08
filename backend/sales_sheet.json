@@ -99,7 +99,7 @@
  "toZoho": {
   "_about": "A Zoho disposition changed on the sheet is queued for Zoho (dry run until ZOHO_PUSH=live) as this Deal Stage. To confirm: Zoho's Deal Stage blueprint may ask for fields on each move.",
   "New": "Qualified Lead",
-  "Raw Quote": "Raw Quote",
+  "Lead Qualification Form": "Raw Quote",
   "Design Discussion": "Design Discussion",
   "Price Discussion": "Price Discussion",
   "Payment Awaited": "Payment Awaited",
@@ -173,7 +173,7 @@
   "Stalled": "slate",
   "Lost": "red",
   "Closed": "cyan",
-  "Raw Quote": "orange"
+  "Lead Qualification Form": "orange"
  },
  "dispositionTones": {
   "_about": "Colours of Sameer's Pipeline disposition pills.",
@@ -184,7 +184,7 @@
   "Lost": "red"
  },
  "openStages": [
-  "Raw Quote",
+  "Lead Qualification Form",
   "Design Discussion",
   "Price Discussion",
   "Payment Awaited"
@@ -239,17 +239,17 @@
   }
  },
  "pageStages": {
-  "_about": "The sales pages (an SM's page, Master data) show Raw Quote as its own stage, between New and Design Discussion (owner, 8 Dec 2026). The Master Sheet keeps zoho.stages, where its formulas count quotes under Design Discussion.",
-  "Raw Quote": "Raw Quote",
-  "Validate Quote by SM": "Raw Quote",
-  "Created Quote": "Raw Quote",
-  "Approved/Revised Quote": "Raw Quote",
-  "Revised Quote": "Raw Quote",
-  "Quotation Form Filled": "Raw Quote"
+  "_about": "The sales pages (an SM's page, Master data) show Zoho's Raw Quote stage (and its quote steps) as its own stage, named 'Lead Qualification Form' (owner, 8 Dec 2026: renamed, the Zoho stage stays Raw Quote), between New and Design Discussion. The Master Sheet keeps zoho.stages, where its formulas count it under Design Discussion.",
+  "Raw Quote": "Lead Qualification Form",
+  "Validate Quote by SM": "Lead Qualification Form",
+  "Created Quote": "Lead Qualification Form",
+  "Approved/Revised Quote": "Lead Qualification Form",
+  "Revised Quote": "Lead Qualification Form",
+  "Quotation Form Filled": "Lead Qualification Form"
  },
  "stageChoices": [
   "New",
-  "Raw Quote",
+  "Lead Qualification Form",
   "Design Discussion",
   "Price Discussion",
   "Payment Awaited",
@@ -263,7 +263,7 @@
  ],
  "stageTools": {
   "_about": "A button per stage that opens the team's own tool in a new tab (owner, 8 Dec 2026): the Sunrooof planner, which makes both the quotation (Raw Quote) and the design (Design Discussion). An empty url shows a note to add the link here.",
-  "Raw Quote": {
+  "Lead Qualification Form": {
    "label": "Open the quote maker",
    "url": "https://sunrooof-planner-snowy.vercel.app/"
   },

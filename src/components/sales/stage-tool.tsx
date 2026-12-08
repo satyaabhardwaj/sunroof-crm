@@ -1,7 +1,7 @@
 "use client";
 import { ExternalLink } from "lucide-react";
 
-/** A stage's own tool (backend/sales_sheet.json → stageTools): the quote maker at Raw Quote, the design software at Design Discussion. */
+/** A stage's own tool (backend/sales_sheet.json → stageTools): the quote maker at the lead qualification form, the design software at Design Discussion. */
 export type StageTool = { label: string; url: string };
 
 /** Opens the tool in a new tab; without a link yet, says where it is set instead of a dead button (`compact`: shows nothing). */

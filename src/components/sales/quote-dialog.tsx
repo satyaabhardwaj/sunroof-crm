@@ -10,13 +10,14 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
 import { createApiClient, apiError } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { Chip } from "./closure-dialog";
 import { rupees } from "./sales-data";
 import type { Move } from "./stage-dialog";
 import { StageToolButton, type StageTool } from "./stage-tool";
 
 /*
- * The Raw Quote (8 Dec 2026, owner: "add a stage, the quote maker, before design discussion"): Zoho's Lead Qualification
+ * The Lead Qualification Form (Zoho's stage Raw Quote, renamed; 8 Dec 2026, owner: "add a stage before design discussion"): Zoho's Lead Qualification
  * Form made short. Rooms priced at Zoho's own console rate per design style; one remote per room; transport; GST for
  * Indian clients only. Rates, rooms, floors and the questions' choices come from backend/raw_quote.json (made from
  * Zoho). The sums here are a preview; the server works them out again when saving.
@@ -24,19 +25,31 @@ import { StageToolButton, type StageTool } from "./stage-tool";
 
 type Question = { api: string; label: string; type: "pick" | "date" | "url" | "text"; options?: string[] };
 type Pricing = { remoteRate: number; remotesPerRoom: number; transportBase: number; transportBaseConsoles: number; transportPerExtraConsole: number; gstPct: number; discounts: number[] };
-type Config = { styles: Record<string, number>; rooms: string[]; floors: string[]; questions: { group: string; fields: Question[] }[]; pricing: Pricing };
-type Room = { room: string; floor: string; style: string; consoles: number };
-type Saved = { rooms: Room[]; discountPct: number; notes: string };
+type Config = {
+  styles: Record<string, number>; rooms: string[]; floors: string[]; questions: { group: string; fields: Question[] }[]; pricing: Pricing;
+  /** Zoho's console packages, the usual grid for each (across × along) and its measurement units. */
+  packages: number[]; grids: [number, number][]; units: string[];
+};
+type Size = { unit: string; length: number; width: number; height?: number | null; lengthIn?: number | null; widthIn?: number | null; heightIn?: number | null };
+/** A room's sunroof as a grid of consoles: across (width) × along (length), 3 × 2 = 6. */
+type Room = { room: string; floor: string; style: string; across: number; along: number; size?: Size | null };
+type SavedRoom = Room & { consoles?: number };
+type Saved = { rooms: SavedRoom[]; discountPct: number; notes: string };
 type Form = { client: string; indian: boolean; config: Config; saved: Saved | null; answers: Record<string, string> };
 
 const api = createApiClient();
-const PACKAGES = [4, 6, 8, 10];
+const MAX_SIDE = 20; // consoles along one side (backend/sales_quote.py MAX_SIDE)
+const GRID_CHIPS_UP_TO = 20; // consoles: bigger grids are set with the steppers
+const FIRST_GRID: [number, number] = [2, 2];
+const consolesOf = (r: Room) => r.across * r.along;
+/** A room saved before grids (a console count only) as one row of that many. */
+const withGrid = (r: SavedRoom): Room => (r.across ? r : { ...r, across: r.consoles ?? FIRST_GRID[0] * FIRST_GRID[1], along: 1 });
 
 /** The quote's sums (the same rule as backend/sales_quote.py quote_totals / with_discount). */
 function totals(rooms: Room[], c: Config, indian: boolean, discountPct: number) {
   const p = c.pricing;
-  const consoles = rooms.reduce((n, r) => n + r.consoles, 0);
-  const consoleCost = rooms.reduce((n, r) => n + r.consoles * (c.styles[r.style] ?? 0), 0);
+  const consoles = rooms.reduce((n, r) => n + consolesOf(r), 0);
+  const consoleCost = rooms.reduce((n, r) => n + consolesOf(r) * (c.styles[r.style] ?? 0), 0);
   const remotes = rooms.length * p.remotesPerRoom;
   const remoteCost = remotes * p.remoteRate;
   const transport = rooms.length ? p.transportBase + Math.max(0, consoles - p.transportBaseConsoles) * p.transportPerExtraConsole : 0;
@@ -52,7 +65,7 @@ export function QuoteDialog({ move, tool, onCancel, onSaved }: { move: Move; too
     <Dialog open onOpenChange={(o) => !o && onCancel()}>
       <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Raw Quote</DialogTitle>
+          <DialogTitle>{move.value}</DialogTitle>
           <DialogDescription>{move.name} · rooms, consoles and the pricing talk</DialogDescription>
         </DialogHeader>
         <StageToolButton tool={tool} />
@@ -65,7 +78,7 @@ export function QuoteDialog({ move, tool, onCancel, onSaved }: { move: Move; too
 function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCancel: () => void; onSaved: () => Promise<void> }) {
   const c = form.config;
   const firstStyle = Object.keys(c.styles)[0];
-  const [rooms, setRooms] = useState<Room[]>(form.saved?.rooms ?? [{ room: c.rooms[0], floor: c.floors.find((f) => /ground/i.test(f)) ?? "", style: firstStyle, consoles: PACKAGES[0] }]);
+  const [rooms, setRooms] = useState<Room[]>(form.saved?.rooms.map(withGrid) ?? [{ room: c.rooms[0], floor: c.floors.find((f) => /ground/i.test(f)) ?? "", style: firstStyle, across: FIRST_GRID[0], along: FIRST_GRID[1] }]);
   const [answers, setAnswers] = useState<Record<string, string>>(form.answers ?? {});
   const [discount, setDiscount] = useState(form.saved?.discountPct ?? 0);
   const [notes, setNotes] = useState("");
@@ -78,7 +91,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
     if (missing.length || busy) return;
     setBusy(true);
     try {
-      await api.post("/api/sales/quote", { dealId: move.dealId, rooms, answers, discountPct: discount, notes });
+      await api.post("/api/sales/quote", { dealId: move.dealId, rooms: rooms.map(({ room, floor, style, across, along, size }) => ({ room, floor, style, across, along, size: size ?? null })), answers, discountPct: discount, notes });
       await onSaved();
     } catch (e) {
       toast.error(apiError(e));
@@ -113,29 +126,19 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
                 {select(`Floor of room ${i + 1}`, r.floor, ["", ...c.floors], (v) => setRoom(i, { floor: v }), (o) => o || "Floor…")}
                 {select(`Design style of room ${i + 1}`, r.style, Object.keys(c.styles), (v) => setRoom(i, { style: v }), (o) => `${o} · ${rupees(c.styles[o])}`)}
               </div>
+              <GridPicker room={r} label={`room ${i + 1}`} grids={c.grids.filter(([a, b]) => a * b <= GRID_CHIPS_UP_TO)} onChange={(across, along) => setRoom(i, { across, along })} />
               <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1" aria-label={`Consoles in room ${i + 1}`}>
-                <button type="button" aria-label="One console fewer" className="grid size-9 place-items-center rounded-full border border-border" onClick={() => setRoom(i, { consoles: Math.max(1, r.consoles - 1) })}>
-                  <Minus className="size-4" />
+                <RoomSize size={r.size ?? null} units={c.units} label={`room ${i + 1}`} onChange={(size) => setRoom(i, { size })} />
+                <span className="tabular ml-auto text-footnote text-muted-foreground">
+                  {consolesOf(r)} consoles · {rupees(consolesOf(r) * (c.styles[r.style] ?? 0))}
+                </span>
+                <button type="button" aria-label={`Remove room ${i + 1}`} disabled={rooms.length === 1} className="grid size-9 place-items-center rounded-full text-muted-foreground hover:text-danger disabled:opacity-30" onClick={() => setRooms(rooms.filter((_, k) => k !== i))}>
+                  <Trash2 className="size-4" />
                 </button>
-                <span className="tabular w-14 text-center text-callout font-semibold">{r.consoles} <span className="text-footnote font-normal text-muted-foreground">cons.</span></span>
-                <button type="button" aria-label="One console more" className="grid size-9 place-items-center rounded-full border border-border" onClick={() => setRoom(i, { consoles: r.consoles + 1 })}>
-                  <Plus className="size-4" />
-                </button>
-              </span>
-              {PACKAGES.map((n) => (
-                <button key={n} type="button" onClick={() => setRoom(i, { consoles: n })} className={"h-8 rounded-full border px-2.5 text-footnote " + (r.consoles === n ? "border-brand bg-brand/10 font-semibold text-brand-ink" : "border-border")}>
-                  {n}
-                </button>
-              ))}
-              <span className="tabular ml-auto text-footnote text-muted-foreground">{rupees(r.consoles * (c.styles[r.style] ?? 0))}</span>
-              <button type="button" aria-label={`Remove room ${i + 1}`} disabled={rooms.length === 1} className="grid size-9 place-items-center rounded-full text-muted-foreground hover:text-danger disabled:opacity-30" onClick={() => setRooms(rooms.filter((_, k) => k !== i))}>
-                <Trash2 className="size-4" />
-              </button>
               </div>
             </div>
           ))}
-          <button type="button" className="h-10 rounded-full border border-dashed border-brand/50 text-callout font-medium text-brand-ink" onClick={() => setRooms([...rooms, { ...rooms[rooms.length - 1], consoles: PACKAGES[0] }])}>
+          <button type="button" className="h-10 rounded-full border border-dashed border-brand/50 text-callout font-medium text-brand-ink" onClick={() => setRooms([...rooms, { ...rooms[rooms.length - 1], across: FIRST_GRID[0], along: FIRST_GRID[1], size: null }])}>
             + Add a room
           </button>
         </section>
@@ -215,9 +218,85 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
           Cancel
         </Button>
         <Button type="submit" disabled={busy || !!missing.length} className="bg-brand hover:bg-brand/90">
-          {busy ? "Saving…" : form.saved ? "Update the quote" : "Save the quote · Raw Quote"}
+          {busy ? "Saving…" : form.saved ? "Update" : `Save · ${move.value}`}
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** The grid: one tap for Zoho's usual packages (3 × 2 = 6), or the two steppers for any other; a small drawing of it. */
+function GridPicker({ room, label, grids, onChange }: { room: Room; label: string; grids: [number, number][]; onChange: (across: number, along: number) => void }) {
+  const stepper = (name: string, value: number, set: (v: number) => void) => (
+    <span className="inline-flex items-center gap-1" aria-label={`${name} in ${label}`}>
+      <button type="button" aria-label={`One fewer ${name}`} className="grid size-8 place-items-center rounded-full border border-border" onClick={() => set(Math.max(1, value - 1))}>
+        <Minus className="size-3.5" />
+      </button>
+      <span className="tabular w-6 text-center text-callout font-semibold">{value}</span>
+      <button type="button" aria-label={`One more ${name}`} className="grid size-8 place-items-center rounded-full border border-border" onClick={() => set(Math.min(MAX_SIDE, value + 1))}>
+        <Plus className="size-3.5" />
+      </button>
+    </span>
+  );
+  return (
+    <div className="grid gap-2 rounded-xl bg-surface-2/50 p-2.5">
+      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={`Grid of ${label}`}>
+        <span className="mr-1 text-footnote font-medium text-muted-foreground">Grid</span>
+        {grids.map(([a, b]) => {
+          const on = room.across === a && room.along === b;
+          return (
+            <button key={`${a}x${b}`} type="button" role="radio" aria-checked={on} onClick={() => onChange(a, b)} className={cn("h-8 rounded-full border px-2.5 text-footnote tabular", on ? "border-brand bg-brand text-brand-foreground font-semibold" : "border-border hover:bg-surface-2")}>
+              {a} × {b}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-footnote text-muted-foreground">Across</span>
+        {stepper("across", room.across, (v) => onChange(v, room.along))}
+        <span className="text-footnote text-muted-foreground">Along</span>
+        {stepper("along", room.along, (v) => onChange(room.across, v))}
+        <span aria-hidden className="ml-auto grid gap-0.5" style={{ gridTemplateColumns: `repeat(${room.across}, 8px)` }}>
+          {Array.from({ length: room.across * room.along }, (_, k) => (
+            <span key={k} className="size-2 rounded-[2px] bg-brand/70" />
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The room's size in Zoho's own units (optional): length, width, height; inches beside feet for "Feet & Inches". */
+function RoomSize({ size, units, label, onChange }: { size: Size | null; units: string[]; label: string; onChange: (s: Size | null) => void }) {
+  if (!size)
+    return (
+      <button type="button" className="text-footnote font-medium text-brand-ink" onClick={() => onChange({ unit: units[0], length: 0, width: 0, height: null })}>
+        + Room size
+      </button>
+    );
+  const feet = /feet/i.test(size.unit);
+  const num = (v: string) => (v === "" ? null : Math.max(0, Number(v) || 0));
+  const box = (name: "length" | "width" | "height", inch: "lengthIn" | "widthIn" | "heightIn") => (
+    <span className="inline-flex items-center gap-1">
+      <Input aria-label={`${name} of ${label}`} inputMode="decimal" placeholder={name[0].toUpperCase() + name.slice(1)} className="h-9 w-20 rounded-lg" value={size[name] ?? ""} onChange={(e) => onChange({ ...size, [name]: num(e.target.value) ?? (name === "height" ? null : 0) })} />
+      {feet && <Input aria-label={`${name} inches of ${label}`} inputMode="decimal" placeholder="in" className="h-9 w-14 rounded-lg" value={size[inch] ?? ""} onChange={(e) => onChange({ ...size, [inch]: num(e.target.value) })} />}
+    </span>
+  );
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <select aria-label={`Unit of ${label}`} value={size.unit} onChange={(e) => onChange({ ...size, unit: e.target.value })} className="h-9 rounded-lg border border-input bg-surface px-2 text-footnote">
+        {units.map((u) => (
+          <option key={u}>{u}</option>
+        ))}
+      </select>
+      {box("length", "lengthIn")}
+      <span className="text-muted-foreground">×</span>
+      {box("width", "widthIn")}
+      <span className="text-muted-foreground">×</span>
+      {box("height", "heightIn")}
+      <button type="button" aria-label={`Remove the size of ${label}`} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:text-danger" onClick={() => onChange(null)}>
+        <Trash2 className="size-3.5" />
+      </button>
+    </span>
   );
 }

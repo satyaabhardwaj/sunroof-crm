@@ -1,6 +1,6 @@
-"""A lead's own stage forms (8 Dec 2026, owner's meeting): the Raw Quote and the Payment Awaited plan.
+"""A lead's own stage forms (8 Dec 2026, owner's meeting): the Lead Qualification Form (Zoho's Raw Quote) and the Payment Awaited plan.
 
-Raw Quote (a stage of its own between New and Design Discussion): the sales manager's quote maker, Zoho's Lead
+Lead Qualification Form (Zoho's stage Raw Quote, renamed on the sales pages; between New and Design Discussion): Zoho's Lead
 Qualification Form made short. Rooms (type, floor, design style, consoles) are priced at Zoho's own console rate for that
 style; one remote per room; transport; GST for Indian clients only (sales_sheet.json → stageRules.tax). The totals and
 answers go to the Deal's Qualification_* fields, each room as a Zoho Qualification_Rooms record (queued; dry run until
@@ -39,6 +39,24 @@ def config():
 
 def money(n):
     return round(float(n or 0), 2)
+
+
+MAX_SIDE = 20  # consoles along one side of a grid
+
+
+def room_record(r, n, deal_id, cfg):
+    """One room of the form as Zoho's Qualification_Rooms record: the grid goes in its name (Zoho has no grid field), the
+    console count as its Tentative_Package when Zoho has that package, the size in Zoho's own size fields."""
+    rec = {'Name': 'Area %d - %s (%d × %d)' % (n, r['room'], r['across'], r['along']), 'Room_Number': n, 'Room_Type': r['room'],
+           'Floor': r['floor'] or None, 'Qualification_Design_Style': r['style'], 'Qualification_Console_Count': r['consoles'],
+           'Qualification_Console_Rate': cfg['styles'][r['style']], 'Tentative_Price': r['consoles'] * cfg['styles'][r['style']],
+           'Tentative_Package': '%d Consoles' % r['consoles'] if r['consoles'] in cfg['packages'] else None,
+           'Opportunity': {'id': deal_id}, 'Qualification_Key': 'crm:%s:%d' % (deal_id, n)}
+    size = r.get('size')
+    if size:
+        rec.update({'Measurement_Unit': size['unit'], 'Length': size['length'], 'Width': size['width'], 'Height': size.get('height'),
+                    'Length_Inches': size.get('lengthIn'), 'Width_Inches': size.get('widthIn'), 'Height_Inches': size.get('heightIn')})
+    return {k: v for k, v in rec.items() if v is not None}
 
 
 def quote_totals(rooms, cfg, indian):
@@ -104,7 +122,7 @@ def register(app, engine, access, deal_row, page_stage):
         if note:
             zoho_push.queue_note(db, deal_id, note, why)
 
-    # ---- Raw Quote -------------------------------------------------------------------------------------------------------
+    # ---- Lead Qualification Form (Zoho's Raw Quote) -------------------------------------------------------------------------------------------------------
 
     @app.get('/api/sales/quote/{deal_id}')
     def quote_form(deal_id: str, request: Request):
@@ -117,12 +135,26 @@ def register(app, engine, access, deal_row, page_stage):
         return {'dealId': deal_id, 'client': d.get('Deal_Name'), 'indian': indian_deal(d), 'config': cfg,
                 'saved': prev, 'answers': (prev or {}).get('answers') or answers}
 
+    class Size(BaseModel):
+        """The room's size as Zoho keeps it: a unit and length, width, height (with inches for Feet & Inches)."""
+        model_config = ConfigDict(extra='forbid')
+        unit: str = Field(min_length=1, max_length=40)
+        length: float = Field(ge=0, le=100000)
+        width: float = Field(ge=0, le=100000)
+        height: float | None = Field(default=None, ge=0, le=100000)
+        lengthIn: float | None = Field(default=None, ge=0, lt=12)
+        widthIn: float | None = Field(default=None, ge=0, lt=12)
+        heightIn: float | None = Field(default=None, ge=0, lt=12)
+
     class Room(BaseModel):
+        """One room: its sunroof as a grid of consoles, across (width) × along (length): 3 × 2 = 6 consoles."""
         model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
         room: str = Field(min_length=1, max_length=60)
         floor: str = Field(default='', max_length=40)
         style: str = Field(min_length=1, max_length=80)
-        consoles: int = Field(ge=1, le=200)
+        across: int = Field(ge=1, le=MAX_SIDE)
+        along: int = Field(ge=1, le=MAX_SIDE)
+        size: Size | None = None
 
     class Quote(BaseModel):
         model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
@@ -134,12 +166,14 @@ def register(app, engine, access, deal_row, page_stage):
 
     @app.post('/api/sales/quote')
     def save_quote(body: Quote, request: Request):
-        """Save the quote and move the lead to Raw Quote. The rooms' styles and the answers are checked against Zoho's own
+        """Save the lead qualification form and move the lead to Zoho's Raw Quote. The rooms' styles and the answers are checked against Zoho's own
         choices; the sums are worked out here, never taken from the page."""
         user, _ = access(request, change=True, deal=body.dealId, sm_may=True)
         cfg = config()
-        rooms = [r.model_dump() for r in body.rooms]
+        rooms = [dict(r.model_dump(), consoles=r.across * r.along) for r in body.rooms]
         for r in rooms:
+            if r['size'] and r['size']['unit'] not in cfg['units']:
+                raise HTTPException(422, 'Room size: the unit must be one of ' + ', '.join(cfg['units']))
             if r['style'] not in cfg['styles']:
                 raise HTTPException(422, 'Design style: choose one of ' + ', '.join(cfg['styles']))
             if r['room'] not in cfg['rooms']:
@@ -179,17 +213,12 @@ def register(app, engine, access, deal_row, page_stage):
             if body.discountPct:
                 fields.update({f['exceptional']: 'Yes', f['discountPct']: '%d%%' % body.discountPct, f['discounted']: totals['total']})
             keep(db, body.dealId, 'quote', {'rooms': rooms, 'answers': answers, 'discountPct': body.discountPct, 'totals': totals, 'notes': body.notes}, user['id'])
-            why = 'Raw Quote %s by %s' % (('updated' if page_stage(d.get('Stage')) == 'Raw Quote' else 'made'), user['id'])
+            why = 'Lead qualification form %s by %s' % (('updated' if page_stage(d.get('Stage')) == page_stage(cfg['stage']) else 'filled'), user['id'])
             move(db, body.dealId, cfg['stage'], fields, body.notes, why)
             # Each room as Zoho's own Qualification_Rooms record. A quote changed before the batch replaces its unsent rooms.
             db.execute(text("delete from zoho_outbox where status = 'queued' and module = :m and crm_ref = :d"), {'m': cfg['roomModule'], 'd': body.dealId})
             for n, r in enumerate(rooms, 1):
-                zoho_push.enqueue(db, cfg['roomModule'], None, body.dealId, 'create', {
-                    'Name': 'Area %d - %s' % (n, r['room']), 'Room_Number': n, 'Room_Type': r['room'], 'Floor': r['floor'] or None,
-                    'Qualification_Design_Style': r['style'], 'Qualification_Console_Count': r['consoles'],
-                    'Qualification_Console_Rate': cfg['styles'][r['style']], 'Tentative_Price': r['consoles'] * cfg['styles'][r['style']],
-                    'Tentative_Package': '%d Consoles' % r['consoles'], 'Opportunity': {'id': body.dealId},
-                    'Qualification_Key': 'crm:%s:%d' % (body.dealId, n)}, why)
+                zoho_push.enqueue(db, cfg['roomModule'], None, body.dealId, 'create', room_record(r, n, body.dealId, cfg), why)
         return {'ok': True, 'totals': totals}
 
     # ---- Payment Awaited -------------------------------------------------------------------------------------------------
@@ -254,6 +283,20 @@ SHORT = {  # Zoho's labels are whole questions; the form shows them shorter, sam
 }
 
 
+ROOM_MODULE = 'Qualification_Rooms'
+
+
+def grids_for(packages):
+    """The usual grid for each of Zoho's console packages: consoles across × along, as square as it goes (6 → 3 × 2).
+    A package that is only one row (a prime: 5, 7, 11…) has none; the form's own steppers cover any other grid."""
+    out = []
+    for n in packages:
+        pairs = [(n // a, a) for a in range(2, int(n ** 0.5) + 1) if n % a == 0]
+        if pairs:
+            out.append(list(pairs[-1]))
+    return out
+
+
 OTHER_STYLE = 'Other'  # Zoho's own Design_Style choice for anything else
 ORDINALS = ['ground', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']
 
@@ -299,8 +342,17 @@ def refresh(engine):
     styles = {s: c.most_common(1)[0][0] for s, c in sorted(by_style.items(), key=lambda kv: -sum(kv[1].values()))}
     if unstyled:
         styles.setdefault(OTHER_STYLE, unstyled.most_common(1)[0][0])
-    rooms = [k for k, _ in Counter(d.get('Room_Type') for d in rows if d.get('Room_Type')).most_common()]
-    floors = sorted({d.get('Floor') for d in rows if d.get('Floor')}, key=floor_order)
+    # Zoho's own room lists (Qualification_Rooms fields): room types, floors, design styles, console packages, units.
+    status, room_payload = Zoho().get('settings/fields', {'module': ROOM_MODULE})
+    rf = {f['api_name']: f for f in (room_payload.get('fields') or [])} if status == 200 else {}
+    choices = lambda api: [v['display_value'] for v in (rf.get(api) or {}).get('pick_list_values') or [] if v['display_value'] != '-None-']
+    used = Counter(d.get('Room_Type') for d in rows if d.get('Room_Type'))
+    rooms = sorted(choices('Room_Type'), key=lambda r: -used[r]) or [k for k, _ in used.most_common()]  # most used first
+    floors = sorted(choices('Floor') or {d.get('Floor') for d in rows if d.get('Floor')}, key=floor_order)
+    zoho_styles = choices('Qualification_Design_Style')
+    styles = {k: v for k, v in styles.items() if not zoho_styles or k in zoho_styles}  # only styles Zoho has, with a known rate
+    packages = sorted({int(m.group(1)) for m in (re.fullmatch(r'(\d+) Consoles', x) for x in choices('Tentative_Package')) if m})
+    units = choices('Measurement_Unit')
     old = config() if FILE.exists() else {}
     milestones = re.findall(r'milestones: ([^)]*)\)', CLOSURE['_about'])[0].split(', ')
     plans = next(f['options'] for g in CLOSURE['groups'] for f in g['fields'] if f['key'] == 'Selected_Milestone')
@@ -310,8 +362,9 @@ def refresh(engine):
                   'pricing: from Zoho\'s Lead Qualification Form (₹11,000 remote per area; transport ₹50,000 up to 14 consoles + ₹1,800 '
                   'per extra console; 18%% GST) and the owner (no tax on foreign clients; accessories usually 6%% of the management '
                   'discount). Kept when refreshing.' % date.today().isoformat(),
-        'stage': 'Raw Quote', 'planStage': 'Payment Awaited', 'roomModule': 'Qualification_Rooms', 'followUpField': 'Follow_Up_Date_Time',
+        'stage': 'Raw Quote', 'planStage': 'Payment Awaited', 'roomModule': ROOM_MODULE, 'followUpField': 'Follow_Up_Date_Time',
         'styles': styles, 'rooms': rooms, 'floors': floors, 'questions': groups,
+        'packages': packages, 'grids': grids_for(packages), 'units': units,
         'plans': plans, 'milestones': milestones,
         'pricing': old.get('pricing') or {'remoteRate': 11000, 'remotesPerRoom': 1, 'transportBase': 50000, 'transportBaseConsoles': 14,
                                           'transportPerExtraConsole': 1800, 'gstPct': 18, 'foreignTax': 'No Tax', 'accessoriesPct': 6,

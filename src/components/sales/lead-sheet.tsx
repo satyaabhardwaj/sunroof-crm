@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ClosureDialog } from "./closure-dialog";
+import { toast } from "sonner";
+import { apiError } from "@/lib/api-client";
 import { ZohoJourney } from "./journey";
+import { useStageMove } from "./stage-dialog";
 import { SalesPayments } from "./payments-panel";
 import { lakh, stageOf, useSalesSheet, type Row } from "./sales-data";
 import { StageToolButton } from "./stage-tool";
@@ -20,7 +23,18 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
   const [tab, setTab] = useState<"journey" | "payments" | "files">("journey");
   const [closing, setClosing] = useState<string | null>(null);
   const qc = useQueryClient();
-  const tools = useSalesSheet().data?.config.stageTools ?? {};
+  const sheet = useSalesSheet().data;
+  const tools = sheet?.config.stageTools ?? {};
+  const stage = useStageMove(async () => {
+    await qc.invalidateQueries({ queryKey: ["journey"] });
+    onSaved();
+  });
+  /** A move from the panel: the same forms as the leads table (Closed is the closure form). */
+  const move = (to: string) => {
+    if (!lead) return;
+    if (to === "Closed") return canClose ? setClosing(lead.dealId) : undefined;
+    void stage.move({ dealId: lead.dealId, name: lead.Client_Name ?? "Lead", value: to }).catch((e) => toast.error(apiError(e)));
+  };
   return (
     <>
       <Sheet open={!!lead} onOpenChange={(o) => !o && onClose()}>
@@ -67,7 +81,7 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
               lead.dealId.startsWith("crm-") ? (
                 <p className="text-callout text-muted-foreground">Added in the CRM; it has no Zoho journey until Zoho has it.</p>
               ) : (
-                <ZohoJourney dealId={lead.dealId} />
+                sheet && <ZohoJourney lead={lead} sheet={sheet} onMove={move} />
               )
             ) : (
               <SalesPayments dealId={lead.dealId} onClosure={canClose ? () => setClosing(lead.dealId) : undefined} />
@@ -83,6 +97,7 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
           onSaved();
         }}
       />
+      {stage.dialog}
     </>
   );
 }

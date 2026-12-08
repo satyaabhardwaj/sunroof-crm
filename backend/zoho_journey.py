@@ -22,7 +22,13 @@ from sqlalchemy import text
 HERE = Path(__file__).resolve().parent
 BLUEPRINT_FILE = HERE / 'zoho_blueprints' / 'deals.json'  # Zoho's Deal Stage Wise blueprint, saved 26 Nov 2026 by the prototype's sync
 SHEET = json.loads((HERE / 'sales_sheet.json').read_text(encoding='utf-8'))
-GROUPS = SHEET['zoho']['stages']  # Zoho stage -> the sheet's disposition (New, Design Discussion, …), for colours
+GROUPS = SHEET['zoho']['stages']  # Zoho stage -> the sheet's disposition (New, Design Discussion, …)
+PAGE = {k: v for k, v in SHEET['pageStages'].items() if not k.startswith('_')}
+
+
+def group(stage):
+    """The sales pages' stage for a Zoho stage (Raw Quote on its own), as the leads table shows it: its colour and place."""
+    return PAGE.get(stage) or GROUPS.get(stage, stage)
 _cache = {}
 TTL = 600
 
@@ -56,7 +62,7 @@ def stage_map(transitions, visited, current):
     for s in visited:  # stages the deal passed through that the saved blueprint does not know
         if s not in seen:
             seen.append(s)
-    return [{'stage': s, 'group': GROUPS.get(s, s), 'visited': s in visited, 'current': s == current} for s in seen]
+    return [{'stage': s, 'group': group(s), 'visited': s in visited, 'current': s == current} for s in seen]
 
 
 def _when(v):
@@ -71,7 +77,7 @@ def shape_history(rows, now=None):
     out = []
     for r in sorted(rows or [], key=lambda r: str(r.get('Modified_Time') or r.get('Last_Modified_Time') or '')):
         at = r.get('Modified_Time') or r.get('Last_Modified_Time')
-        out.append({'stage': r.get('Stage'), 'group': GROUPS.get(r.get('Stage'), r.get('Stage')), 'at': at,
+        out.append({'stage': r.get('Stage'), 'group': group(r.get('Stage')), 'at': at,
                     'by': (r.get('Modified_By') or {}).get('name'), 'closing': r.get('Closing_Date')})
     for i, h in enumerate(out):
         start = _when(h['at'])
@@ -88,7 +94,7 @@ def shape_blueprint(payload):
     moves = []
     for t in bp.get('transitions') or []:
         fields = [f.get('display_label') or f.get('api_name') or f.get('data_type') for f in t.get('fields') or []]
-        moves.append({'name': t.get('name'), 'to': t.get('next_field_value'), 'group': GROUPS.get(t.get('next_field_value'), t.get('next_field_value')),
+        moves.append({'name': t.get('name'), 'to': t.get('next_field_value'), 'group': group(t.get('next_field_value')),
                       'fields': [f for f in fields if f], 'needs': [f.get('data_type') for f in t.get('fields') or [] if f.get('data_type') in ('kiosk', 'widget')]})
     return {'name': info.get('name'), 'current': info.get('field_value'), 'transitions': moves}
 
@@ -169,7 +175,7 @@ def register(app, engine, who, access):
         blueprint = shape_blueprint(bp)
         current = blueprint['current'] or d.get('Stage')
         return {
-            'deal': {'id': deal_id, 'title': deal.title, 'owner': (d.get('Owner') or {}).get('name'), 'stage': current, 'group': GROUPS.get(current, current),
+            'deal': {'id': deal_id, 'title': deal.title, 'owner': (d.get('Owner') or {}).get('name'), 'stage': current, 'group': group(current),
                      'value': d.get('Net_Sales') or d.get('Amount'), 'created': d.get('Created_Time'),
                      'closing': d.get('Actual_Deal_Closure_Date') or d.get('Closing_Date'), 'city': d.get('Shipping_Address_City') or d.get('Mailing_City')},
             'history': history,
