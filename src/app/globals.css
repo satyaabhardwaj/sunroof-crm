@@ -345,3 +345,9 @@
   .glass-bar { background: rgb(15 23 51); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.6); }
   .sales-ui .border-border { border-color: rgb(var(--foreground) / 0.45); }
 }
+/* Density (owner, 8 Dec 2026: "this much view in actual size"): the sales pages show at 100% what they used to show at
+   Safari's 75%. Set on the root so dialogs and side panels, which open outside the page's tree, scale with it. */
+:root:has(.sales-ui) {
+  --sales-density: 0.75;
+  zoom: var(--sales-density);
+}
