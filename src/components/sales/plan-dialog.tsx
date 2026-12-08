@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
+import { WithFlow } from "./stage-flow";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { rupees } from "./sales-data";
@@ -26,16 +28,18 @@ const api = createApiClient();
 const amount = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
 const shares = (plan: string) => (plan.match(/\d+/g) ?? []).map(Number);
 
-export function PlanDialog({ move, onCancel, onSaved }: { move: Move; onCancel: () => void; onSaved: () => Promise<void> }) {
+export function PlanDialog({ move, flow, onCancel, onSaved }: { move: Move; flow?: ReactNode; onCancel: () => void; onSaved: () => Promise<void> }) {
   const q = useQuery({ queryKey: ["plan", move.dealId], queryFn: async () => (await api.get<Form>(`/api/sales/plan/${move.dealId}`)).data, staleTime: 0 });
   return (
     <Dialog open onOpenChange={(o) => !o && onCancel()}>
-      <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className={cn("max-h-[94dvh] overflow-y-auto sm:max-w-2xl", flow && "md:max-w-4xl")}>
         <DialogHeader>
           <DialogTitle>Payment Awaited</DialogTitle>
           <DialogDescription>{move.name} · how the client pays</DialogDescription>
         </DialogHeader>
-        {q.isError ? <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} /> : !q.data ? <SkeletonList rows={4} label="Opening the payment plan" /> : <Body move={move} form={q.data} onCancel={onCancel} onSaved={onSaved} />}
+        <WithFlow flow={flow}>
+          {q.isError ? <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} /> : !q.data ? <SkeletonList rows={4} label="Opening the payment plan" /> : <Body move={move} form={q.data} onCancel={onCancel} onSaved={onSaved} />}
+        </WithFlow>
       </DialogContent>
     </Dialog>
   );

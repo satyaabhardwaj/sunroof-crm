@@ -5,7 +5,6 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
 import { apiError, createApiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { ClosureDialog } from "./closure-dialog";
 import { useStageMove } from "./stage-dialog";
 import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
 import { tone, zohoChip } from "./tones";
@@ -26,16 +25,14 @@ const api = createApiClient();
  * the order closure form instead. Returns the handler for LeadsTable and the closure dialog to render once.
  */
 export function useLeadChange(reload: () => Promise<unknown> | void) {
-  const [closing, setClosing] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const stage = useStageMove(reload);
   async function change(r: Row, column: Column, value: string) {
-    if (column === "Zoho_Disposition" && value === "Closed") return setClosing(r.dealId); // the order closure form
     if (saving) return; // one change at a time: a second pick waits for the first to land
     setSaving(r.dealId);
     try {
       if (column === "Zoho_Disposition") {
-        await stage.move({ dealId: r.dealId, name: r.Client_Name ?? "Lead", value }); // asks what Zoho asks on that move
+        await stage.move({ dealId: r.dealId, name: r.Client_Name ?? "Lead", value }); // asks what Zoho asks on that move (Closed: the closure form)
         return;
       }
       await api.post("/api/sales/sheet/lead", { dealId: r.dealId, column, value: value || null });
@@ -47,12 +44,7 @@ export function useLeadChange(reload: () => Promise<unknown> | void) {
       setSaving(null);
     }
   }
-  const dialog = (
-    <>
-      <ClosureDialog dealId={closing} onClose={() => setClosing(null)} onSaved={() => void reload()} />
-      {stage.dialog}
-    </>
-  );
+  const dialog = stage.dialog;
   return { change, dialog, saving };
 }
 

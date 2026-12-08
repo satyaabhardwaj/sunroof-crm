@@ -6,6 +6,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { PayProgress } from "./pay-progress";
 import { stageOf, type Row, type SalesSheet } from "./sales-data";
 import { tone, zohoChip } from "./tones";
 
@@ -145,6 +146,11 @@ export function ZohoJourney({ lead, sheet, onMove }: { lead: Row; sheet: SalesSh
 
       {(j.payments.items.length > 0 || j.order) && (
         <Card title="Payments in Zoho" aside={`${rs(j.payments.received)} of ${rs(j.payments.owed)}`}>
+          {j.payments.owed > 0 && (
+            <div className="mb-3">
+              <PayProgress label="Received in Zoho" got={j.payments.received} total={j.payments.owed} />
+            </div>
+          )}
           <ul className="grid gap-2">
             {j.payments.items.map((p) => (
               <li key={p.name} className="flex flex-wrap items-center gap-x-3 text-callout">
@@ -154,6 +160,7 @@ export function ZohoJourney({ lead, sheet, onMove }: { lead: Row; sheet: SalesSh
                   {rs(p.received)} / {rs(p.amount)}
                 </span>
                 <span className={cn("text-footnote", /paid|confirmed|discounted/i.test(p.status ?? "") ? "text-success" : "text-muted-foreground")}>{p.status ?? "—"}</span>
+                {p.amount > 0 && <span className="basis-full"><PayProgress compact label={`${p.name} received`} got={p.received} total={p.amount} /></span>}
               </li>
             ))}
             {j.order && (

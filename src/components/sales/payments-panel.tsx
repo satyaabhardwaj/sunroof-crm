@@ -14,6 +14,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { ApiError, createApiClient, apiError } from "@/lib/api-client";
 import { FileSignature } from "lucide-react";
 import { formatMoney } from "@/lib/money";
+import { PayProgress } from "./pay-progress";
 import { cn } from "@/lib/utils";
 
 /** Amounts are paise, as in backend/sales_payments.py. */
@@ -100,6 +101,8 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
   if (!q.data) return <SkeletonList rows={4} label="Loading the money" />;
   const m = q.data;
   const p = m.parts;
+  // Added but not confirmed yet (waiting for the Sales Head, then Accounts), per part.
+  const waiting = (kind: Receipt["kind"]) => m.receipts.filter((r) => r.kind === kind && (r.status === "Requested" || r.status === "Approved")).reduce((s, r) => s + r.amount, 0);
 
   return (
     <section aria-labelledby="sp-title" className="grid gap-4">
@@ -118,6 +121,7 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
         )}
       </div>
       {m.canEdit && m.splitLocked && <p className="-mt-2 mb-3 text-footnote text-muted-foreground">{m.splitLocked}</p>}
+      <PayProgress label="Paid so far, all of it" got={m.received.bank + m.received.md} total={p.bank + p.management} waiting={waiting("bank") + waiting("md")} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Split
@@ -126,6 +130,7 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
           total={["To collect in the bank", p.bank]}
           got={m.received.bank}
           due={m.due.bank}
+          waiting={waiting("bank")}
         />
         <Split
           title={p.bankPct != null ? `Management · ${100 - p.bankPct}%` : "Management"}
@@ -133,6 +138,7 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
           total={["To collect as management", p.management]}
           got={m.received.md}
           due={m.due.md}
+          waiting={waiting("md")}
         />
       </div>
 
@@ -151,7 +157,12 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
           <tbody>
             {m.ledger.map((r) => (
               <tr key={r.name} className="border-t border-border">
-                <th scope="row" className="py-1.5 text-left font-normal">{r.name} <span className="text-muted-foreground">· {r.percent}%</span></th>
+                <th scope="row" className="py-1.5 text-left font-normal">
+                  {r.name} <span className="text-muted-foreground">· {r.percent}%</span>
+                  <span className="mt-1 block max-w-40">
+                    <PayProgress compact label={`${r.name} paid`} got={r.paid} total={r.amount} />
+                  </span>
+                </th>
                 <td className="tabular py-1.5 text-right">{formatMoney(r.amount)}</td>
                 <td className="tabular py-1.5 text-right">{formatMoney(r.paid)}</td>
                 <td className={cn("tabular py-1.5 text-right", r.due ? "font-semibold" : "text-success")}>{r.due ? formatMoney(r.due) : "Paid"}</td>
@@ -215,9 +226,10 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
   );
 }
 
-function Split({ title, rows, total, got, due }: { title: string; rows: [string, number][]; total: [string, number]; got: number; due: number }) {
+function Split({ title, rows, total, got, due, waiting }: { title: string; rows: [string, number][]; total: [string, number]; got: number; due: number; waiting: number }) {
   return (
-    <table className="rounded-lg border border-border bg-surface-2 text-callout">
+    <div className="grid content-start gap-2 rounded-lg border border-border bg-surface-2 pb-3">
+    <table className="text-callout">
       <caption className="px-3 pt-2 text-left text-footnote font-semibold uppercase tracking-wide text-muted-foreground">{title}</caption>
       <tbody>
         {rows.map(([label, v]) => (
@@ -240,6 +252,10 @@ function Split({ title, rows, total, got, due }: { title: string; rows: [string,
         </tr>
       </tbody>
     </table>
+      <div className="px-3">
+        <PayProgress label={total[0]} got={got} total={total[1]} waiting={waiting} />
+      </div>
+    </div>
   );
 }
 

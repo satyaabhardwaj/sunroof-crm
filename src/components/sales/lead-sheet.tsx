@@ -5,7 +5,6 @@ import { FileSignature } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { ClosureDialog } from "./closure-dialog";
 import { toast } from "sonner";
 import { apiError } from "@/lib/api-client";
 import { ZohoJourney } from "./journey";
@@ -21,18 +20,20 @@ const TAB_LABEL = { journey: "Zoho journey", payments: "Payments and accounts", 
 /** canClose: may fill the order closure form (the Sales Head); a sales manager only looks at it. */
 export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: Row | null; onClose: () => void; onSaved: () => void; canClose?: boolean }) {
   const [tab, setTab] = useState<"journey" | "payments" | "files">("journey");
-  const [closing, setClosing] = useState<string | null>(null);
   const qc = useQueryClient();
   const sheet = useSalesSheet().data;
   const tools = sheet?.config.stageTools ?? {};
-  const stage = useStageMove(async () => {
-    await qc.invalidateQueries({ queryKey: ["journey"] });
-    onSaved();
-  });
+  const closed = sheet?.config.finalStages[0] ?? "Closed";
+  const stage = useStageMove(
+    async () => {
+      await Promise.all([qc.invalidateQueries({ queryKey: ["journey"] }), qc.invalidateQueries({ queryKey: ["sales-money"] })]);
+      onSaved();
+    },
+    { canClose },
+  );
   /** A move from the panel: the same forms as the leads table (Closed is the closure form). */
   const move = (to: string) => {
     if (!lead) return;
-    if (to === "Closed") return canClose ? setClosing(lead.dealId) : undefined;
     void stage.move({ dealId: lead.dealId, name: lead.Client_Name ?? "Lead", value: to }).catch((e) => toast.error(apiError(e)));
   };
   return (
@@ -52,7 +53,7 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
                 </div>
                 <StageToolButton tool={tools[stageOf(lead)]} compact />
                 {canClose && (
-                  <Button size="sm" variant="outline" onClick={() => setClosing(lead.dealId)}>
+                  <Button size="sm" variant="outline" onClick={() => move(closed)}>
                     <FileSignature aria-hidden /> Order closure form
                   </Button>
                 )}
@@ -85,19 +86,11 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
                 sheet && <ZohoJourney lead={lead} sheet={sheet} onMove={move} />
               )
             ) : (
-              <SalesPayments dealId={lead.dealId} onClosure={canClose ? () => setClosing(lead.dealId) : undefined} />
+              <SalesPayments dealId={lead.dealId} onClosure={canClose ? () => move(closed) : undefined} />
             )}
           </SheetContent>
         )}
       </Sheet>
-      <ClosureDialog
-        dealId={closing}
-        onClose={() => setClosing(null)}
-        onSaved={() => {
-          if (closing) qc.invalidateQueries({ queryKey: ["sales-money", closing] });
-          onSaved();
-        }}
-      />
       {stage.dialog}
     </>
   );

@@ -16,7 +16,6 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { Sheet } from "@/lib/sheet-engine";
-import { ClosureDialog } from "./closure-dialog";
 import { useStageMove } from "./stage-dialog";
 import { BottomSearch } from "./bottom-search";
 import { LeadSheet } from "./lead-sheet";
@@ -301,7 +300,6 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
   const undo = useRef<{ tab: string; r: number; c: number; before: string; after: string }[]>([]);
   const redo = useRef<typeof undo.current>([]);
   const gridRef = useRef<HTMLDivElement>(null);
-  const [closing, setClosing] = useState<string | null>(null);
   const stage = useStageMove(() => undefined); // commit() reloads after it
   const [openLead, setOpenLead] = useState<(Lead & { sm: string }) | null>(null);
   useEffect(() => setSel({ r: frozen + 1, c: 2 }), [cur.name, frozen]);
@@ -330,13 +328,8 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
         if (key === "#") throw new Error("S.No fills itself");
         if (FROM_ZOHO[key]) throw new Error(`${FROM_ZOHO[key][0].toUpperCase() + FROM_ZOHO[key].slice(1)} comes from Zoho`);
         if (!LEAD_EDITABLE.includes(key)) throw new Error("This column comes from Zoho");
-        if (key === "Zoho_Disposition" && raw.trim() === "Closed") {
-          // Closing an order is the closure form, as in Zoho: the form opens, the deal closes when it is saved.
-          setClosing(lead.dealId);
-          return;
-        }
         if (key === "Zoho_Disposition" && raw.trim()) {
-          // A stage move asks what Zoho's flow asks on it (follow-up, dead reason…); cancelled = nothing changes.
+          // A stage move asks what Zoho's flow asks on it (follow-up, dead reason…; Closed is the order closure form); cancelled = nothing changes.
           if (!(await stage.move({ dealId: lead.dealId, name: String(lead.Client_Name ?? "Lead"), value: raw.trim() }))) return;
         } else {
           const r2 = await api.post<{ queued?: boolean }>("/api/sales/sheet/lead", { dealId: lead.dealId, column: key, value: raw.trim() || null });
@@ -644,7 +637,6 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           <tbody>{body}</tbody>
         </table>
       </div>
-      <ClosureDialog dealId={closing} onClose={() => setClosing(null)} onSaved={() => reload()} />
       {stage.dialog}
       <LeadSheet lead={openLead} onClose={() => setOpenLead(null)} onSaved={() => reload()} />
       {hits && cur.name === sc.masterTab && (

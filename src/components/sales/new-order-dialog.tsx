@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, Search, UserPlus } from "lucide-react";
+import { ArrowRight, Search, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,23 +8,14 @@ import { Input } from "@/components/ui/input";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { matches, textOf } from "@/lib/query-match";
 import { cn } from "@/lib/utils";
-import { ClosureDialog } from "./closure-dialog";
-import { allRows, stageOf, useSalesSheet, type SalesSheet } from "./sales-data";
+import { allRows, stageOf, useSalesSheet } from "./sales-data";
 import { useStageMove } from "./stage-dialog";
+import { flowSteps, StageFlow } from "./stage-flow";
 import { tone } from "./tones";
 
 const api = createApiClient();
 const select = "h-10 w-full rounded-md border border-input bg-surface px-3 text-callout";
 const CLIENT = "Client";
-
-/** The steps on the side: the client, then the way to Closed (New, the open stages, Closed), then the side steps (Stalled, Lost). All from config. */
-function steps(d: SalesSheet | undefined) {
-  if (!d) return { path: [] as string[], side: [] as string[] };
-  const { openStages, finalStages } = d.config;
-  const won = finalStages[0];
-  const path = d.stageChoices.filter((s) => s === d.stageChoices[0] || openStages.includes(s) || s === won);
-  return { path, side: d.stageChoices.filter((s) => !path.includes(s)) };
-}
 
 /**
  * Sameer's New order (8 Dec 2026, owner: "a flow … on the side like a line graph, jump wherever we want"): pick a lead or add a new
@@ -39,14 +30,13 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const [dealId, setDealId] = useState<string | null>(null);
-  const [closing, setClosing] = useState<string | null>(null);
   const stage = useStageMove(sheet.reload);
 
   const leads = useMemo(() => allRows(sheet.data), [sheet.data]);
   const found = useMemo(() => (q.trim() ? leads.filter((lead) => matches(textOf(lead), q)).slice(0, 40) : []), [leads, q]);
   const sms = Object.keys(sheet.data?.smIds ?? {});
   const lead = dealId ? leads.find((l) => l.dealId === dealId) : undefined;
-  const { path, side } = steps(sheet.data);
+  const { path, side } = flowSteps(sheet.data);
   const now = lead ? stageOf(lead) : CLIENT;
   const at = path.indexOf(now);
   const next = lead && at >= 0 && at < path.length - 1 ? path[at + 1] : lead && side.includes(now) ? path[1] : null;
@@ -80,8 +70,7 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
     setProblem("");
     if (to === CLIENT) { setDealId(null); return; }
     if (!lead || to === now) return;
-    if (to === sheet.data?.config.finalStages[0]) { setClosing(lead.dealId); return; }
-    try {
+    try { // each step opens what that move asks (Closed: the order closure form)
       await stage.move({ dealId: lead.dealId, name: lead.Client_Name ?? "Lead", value: to });
     } catch (e) {
       setProblem(apiError(e));
@@ -90,14 +79,14 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <>
-      <Dialog open={open && !closing} onOpenChange={(o) => !o && close()}>
+      <Dialog open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>New order</DialogTitle>
             <DialogDescription>Pick the lead or add a new client, then take it along the steps. Click any step on the left to jump there.</DialogDescription>
           </DialogHeader>
           <div className="grid min-w-0 gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
-            <FlowRail path={path} side={side} now={now} at={at} tones={tones} hasLead={!!lead} onJump={(s) => void jump(s)} />
+            <StageFlow dealId={lead?.dealId ?? null} first={CLIENT} onJump={(s) => void jump(s)} />
             <div className="grid min-w-0 content-start gap-3">
               {lead ? (
                 <LeadStep lead={lead} now={now} next={next} pill={tone(tones[now]).pill} onNext={() => next && void jump(next)} onOther={() => setDealId(null)} />
@@ -172,72 +161,7 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
           {stage.dialog}
         </DialogContent>
       </Dialog>
-      <ClosureDialog dealId={closing} onClose={() => setClosing(null)} onSaved={() => void sheet.reload()} />
     </>
-  );
-}
-
-/** The flow as a line: a dot per step joined by a line, filled up to where the lead is; every step can be clicked. */
-function FlowRail({ path, side, now, at, tones, hasLead, onJump }: {
-  path: string[]; side: string[]; now: string; at: number; tones: Record<string, string>; hasLead: boolean; onJump: (s: string) => void;
-}) {
-  const main = [CLIENT, ...path];
-  // How far the line is filled: the client step once a lead is chosen, then up to the lead's stage on the path.
-  const reached = !hasLead ? 0 : at >= 0 ? at + 1 : 1;
-  return (
-    <nav aria-label="Order flow" className="rounded-xl border border-border bg-surface-2/60 p-3">
-      <ol className="grid">
-        {main.map((s, i) => {
-          const done = i < reached;
-          const current = i === reached && (i === 0 ? !hasLead : now === s);
-          const off = i > 0 && !hasLead;
-          return (
-            <li key={s} className="relative grid grid-cols-[1.25rem_1fr] gap-x-2.5">
-              {i < main.length - 1 && (
-                <span aria-hidden className={cn("absolute left-[0.5625rem] top-5 h-[calc(100%-0.75rem)] w-0.5 rounded-full transition-colors", i < reached ? "bg-brand" : "bg-border")} />
-              )}
-              <StepDot done={done} current={current} dot={i ? tone(tones[s]).dot : "bg-brand"} />
-              <button type="button" disabled={off} onClick={() => onJump(s)} aria-current={current ? "step" : undefined}
-                className={cn("mb-3 rounded-md px-1.5 py-0.5 text-left text-callout transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-                  current ? "font-semibold text-foreground" : done ? "text-foreground hover:bg-surface" : "text-muted-foreground hover:bg-surface hover:text-foreground")}>
-                {s}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      {side.length > 0 && (
-        <div className="mt-1 border-t border-border pt-2.5">
-          <p className="mb-1.5 px-1 text-caption font-medium uppercase tracking-wide text-muted-foreground">Off the path</p>
-          <ul className="grid gap-1">
-            {side.map((s) => (
-              <li key={s}>
-                <button type="button" disabled={!hasLead} onClick={() => onJump(s)} aria-current={hasLead && now === s ? "step" : undefined}
-                  className={cn("flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-footnote transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45",
-                    hasLead && now === s ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                  <span aria-hidden className={cn("size-2 rounded-full", tone(tones[s]).dot)} /> {s}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </nav>
-  );
-}
-
-function StepDot({ done, current, dot }: { done: boolean; current: boolean; dot: string }) {
-  if (done) {
-    return (
-      <span aria-hidden className="relative z-10 mt-0.5 grid size-5 place-items-center rounded-full bg-brand text-brand-foreground">
-        <Check className="size-3" strokeWidth={3} />
-      </span>
-    );
-  }
-  return (
-    <span aria-hidden className={cn("relative z-10 mt-0.5 grid size-5 place-items-center rounded-full border-2 bg-surface", current ? "border-brand" : "border-border")}>
-      {current && <span className={cn("size-2 rounded-full", dot)} />}
-    </span>
   );
 }
 

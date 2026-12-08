@@ -12,6 +12,9 @@ import { DealFiles } from "./deal-files";
 import { PlanDialog } from "./plan-dialog";
 import { QuoteDialog } from "./quote-dialog";
 import { StageToolButton, type StageTool } from "./stage-tool";
+import { ClosureDialog } from "./closure-dialog";
+import { useSalesSheet } from "./sales-data";
+import { StageFlow, WithFlow } from "./stage-flow";
 
 /** One question Zoho's "Deal Stage Wise" blueprint asks on a move (backend/stage_form.py, saved from Zoho). */
 type Question = { api: string; label: string; type: string; required: boolean; options?: string[]; colours?: Record<string, string> };
@@ -37,9 +40,10 @@ const CHIPS_UP_TO = 12;
  * follow-up where it matters, tax set by itself for Indian numbers. The lead qualification form opens with the quote, Payment Awaited the
  * payment plan. `move` resolves true once saved, false when cancelled.
  */
-export function useStageMove(onSaved: () => Promise<unknown> | void) {
+export function useStageMove(onSaved: () => Promise<unknown> | void, { canClose = true }: { canClose?: boolean } = {}) {
   const [open, setOpen] = useState<{ move: Move; spec: Spec } | null>(null);
-  const [own, setOwn] = useState<{ move: Move; kind: "quote" | "plan"; tool: StageTool | null } | null>(null);
+  const [own, setOwn] = useState<{ move: Move; kind: "quote" | "plan" | "closure"; tool: StageTool | null } | null>(null);
+  const closed = useSalesSheet().data?.config.finalStages[0];
   const [done, setDone] = useState<((ok: boolean) => void) | null>(null);
 
   async function save(m: Move, fields?: Record<string, unknown>) {
@@ -53,7 +57,7 @@ export function useStageMove(onSaved: () => Promise<unknown> | void) {
     const q = new URLSearchParams({ to: m.value, dealId: m.dealId });
     const spec = (await api.get<Spec>("/api/sales/stage-form?" + q.toString())).data;
     const kind = spec.kind;
-    if (kind === "closure") throw new Error("Closed opens the order closure form.");
+    if (kind === "closure" && !canClose) throw new Error("Only the Sales Head closes from here.");
     if (spec.kind === "questions" && !spec.fields.length) {
       await save(m);
       return true;
@@ -76,17 +80,24 @@ export function useStageMove(onSaved: () => Promise<unknown> | void) {
     toast.success(`${m.name}: ${m.value}`);
     close(true);
   };
+  /** From inside a form, another step on the flow: this form closes unsaved and that step's form opens. */
+  const jump = (m: Move, to: string) => {
+    close(false);
+    void move({ ...m, value: to }).catch((e) => toast.error(apiError(e)));
+  };
+  const flow = (m: Move) => <StageFlow dealId={m.dealId} target={m.value} onJump={(to) => jump(m, to)} locked={canClose || !closed ? [] : [closed]} />;
   const dialog = (
     <>
-      {open && <StageDialog key={open.move.dealId + open.move.value} {...open} onCancel={() => close(false)} onSave={async (f) => { await save(open.move, f); close(true); }} />}
-      {own?.kind === "quote" && <QuoteDialog move={own.move} tool={own.tool} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
-      {own?.kind === "plan" && <PlanDialog move={own.move} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
+      {open && <StageDialog key={open.move.dealId + open.move.value} {...open} flow={flow(open.move)} onCancel={() => close(false)} onSave={async (f) => { await save(open.move, f); close(true); }} />}
+      {own?.kind === "quote" && <QuoteDialog move={own.move} tool={own.tool} flow={flow(own.move)} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
+      {own?.kind === "plan" && <PlanDialog move={own.move} flow={flow(own.move)} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
+      {own?.kind === "closure" && <ClosureDialog dealId={own.move.dealId} stages={flow(own.move)} onClose={() => close(false)} onSaved={async () => { await onSaved(); close(true); }} />}
     </>
   );
   return { move, dialog };
 }
 
-function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec; onCancel: () => void; onSave: (fields: Record<string, unknown>) => Promise<void> }) {
+function StageDialog({ move, spec, flow, onCancel, onSave }: { move: Move; spec: Spec; flow: React.ReactNode; onCancel: () => void; onSave: (fields: Record<string, unknown>) => Promise<void> }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(spec.values).map(([k, v]) => [k, typeof v === "string" && /T\d/.test(v) ? v.slice(0, 16) : String(v ?? "")])),
   );
@@ -137,11 +148,12 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onCancel()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg md:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{move.value}</DialogTitle>
           <DialogDescription>{move.name} · what Zoho asks on this move</DialogDescription>
         </DialogHeader>
+        <WithFlow flow={flow}>
         <StageToolButton tool={spec.tool} />
         {Object.entries(spec.auto).map(([k, v]) => (
           <p key={k} className="rounded-xl bg-brand/5 px-3 py-2 text-footnote text-brand-ink">
@@ -175,6 +187,7 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
             </Button>
           </DialogFooter>
         </form>
+        </WithFlow>
       </DialogContent>
     </Dialog>
   );

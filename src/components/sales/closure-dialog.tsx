@@ -12,6 +12,8 @@ import { createApiClient, apiError } from "@/lib/api-client";
 import { autoFields, moneyFlow, type MoneyFlow } from "@/lib/closure-money";
 import { cn } from "@/lib/utils";
 import { DealFiles } from "./deal-files";
+import { WithFlow } from "./stage-flow";
+import { PayProgress } from "./pay-progress";
 import { zohoChip } from "./tones";
 
 /** `country`: the country field a state list follows; `fills`: what choosing an architect fills (name, phone, commission). */
@@ -58,7 +60,7 @@ const rupees = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
  * "Add the full site address"… — and opens only when switched on, or by itself when it already holds something.
  * Short choices are one tap (chips), not dropdowns. The button says what is still missing instead of failing on save.
  */
-export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | null; onClose: () => void; onSaved: () => void }) {
+export function ClosureDialog({ dealId, stages, onClose, onSaved }: { dealId: string | null; stages?: React.ReactNode; onClose: () => void; onSaved: () => void | Promise<void> }) {
   const form = useQuery({ queryKey: ["closure", dealId], enabled: !!dealId, queryFn: async () => (await api.get<Form>(`/api/sales/closure/${dealId}`)).data });
   const files = useQuery({
     queryKey: ["closure-files", dealId],
@@ -314,7 +316,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
 
   return (
     <Dialog open={!!dealId} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className={cn("max-h-[92dvh] overflow-y-auto sm:max-w-2xl", stages && "md:max-w-4xl")}>
         <DialogHeader>
           <DialogTitle>{form.data?.closedAt ? "The order" : "Close the deal"}</DialogTitle>
           <DialogDescription>
@@ -322,6 +324,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
           </DialogDescription>
         </DialogHeader>
 
+        <WithFlow flow={stages}>
         {form.isError ? (
           <ErrorState message={apiError(form.error)} onRetry={() => form.refetch()} />
         ) : !form.data ? (
@@ -393,6 +396,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
             {problem}
           </p>
         )}
+        </WithFlow>
         <DialogFooter className="items-center gap-3 sm:justify-between">
           <p className="text-footnote text-muted-foreground" aria-live="polite">
             {!form.data ? "" : missing.length ? `Still needed: ${missing.join(", ")}` : "Everything needed is in."}
@@ -482,6 +486,9 @@ function FlowCard({ f }: { f: MoneyFlow }) {
       <section aria-label="What stays" className="rounded-xl border border-brand/30 bg-brand/5 p-3">
         <h4 className="mb-1 text-footnote font-semibold uppercase tracking-wide text-muted-foreground">What stays</h4>
         {row("Net inflow", f.net, { strong: true })}
+        <div className="my-1.5">
+          <PayProgress label="Booking amount in" got={f.booking} total={f.inflow} />
+        </div>
         {!!f.booking && row("Booking amount received", f.booking)}
         {row("Still to collect", f.toCollect)}
         {!!f.retention && row(`Held as retention ${f.retentionPct}%`, f.retention, { note: "of the bank part" })}

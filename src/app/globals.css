@@ -258,3 +258,8 @@
   --sales-density: 0.75;
   zoom: var(--sales-density);
 }
+
+/* Money added but not yet confirmed, on a payment progress bar (pay-progress.tsx): stripes over the warning tint. */
+.pay-waiting {
+  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.45) 0 4px, transparent 4px 8px);
+}

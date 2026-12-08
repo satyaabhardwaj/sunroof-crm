@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Minus, Plus, Trash2 } from "lucide-react";
@@ -9,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
+import { WithFlow } from "./stage-flow";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { DealFiles } from "./deal-files";
@@ -61,17 +63,19 @@ function totals(rooms: Room[], c: Config, indian: boolean, discountPct: number) 
   return { consoles, consoleCost, remotes, remoteCost, transport, beforeTax, afterDiscount, gstPct, total: afterDiscount * (1 + gstPct / 100) };
 }
 
-export function QuoteDialog({ move, tool, onCancel, onSaved }: { move: Move; tool: StageTool | null; onCancel: () => void; onSaved: () => Promise<void> }) {
+export function QuoteDialog({ move, tool, flow, onCancel, onSaved }: { move: Move; tool: StageTool | null; flow?: ReactNode; onCancel: () => void; onSaved: () => Promise<void> }) {
   const q = useQuery({ queryKey: ["quote", move.dealId], queryFn: async () => (await api.get<Form>(`/api/sales/quote/${move.dealId}`)).data, staleTime: 0 });
   return (
     <Dialog open onOpenChange={(o) => !o && onCancel()}>
-      <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent className={cn("max-h-[94dvh] overflow-y-auto sm:max-w-4xl", flow && "md:max-w-6xl")}>
         <DialogHeader>
           <DialogTitle>{move.value}</DialogTitle>
           <DialogDescription>{move.name} · rooms, consoles and the pricing talk</DialogDescription>
         </DialogHeader>
-        <StageToolButton tool={tool} />
-        {q.isError ? <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} /> : !q.data ? <SkeletonList rows={5} label="Opening the quote" /> : <Body move={move} form={q.data} onCancel={onCancel} onSaved={onSaved} />}
+        <WithFlow flow={flow}>
+          <StageToolButton tool={tool} />
+          {q.isError ? <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} /> : !q.data ? <SkeletonList rows={5} label="Opening the quote" /> : <Body move={move} form={q.data} onCancel={onCancel} onSaved={onSaved} />}
+        </WithFlow>
       </DialogContent>
     </Dialog>
   );
