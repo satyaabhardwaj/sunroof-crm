@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import crm_bin, stage_form, zoho_push
+from . import crm_bin, sales_history, stage_form, zoho_push
 from .sales_quote import config as quote_config
 from .places import places as load_places
 
@@ -195,6 +195,7 @@ def register(app, engine, who, settings=None):
     from .sales_calendar import register as register_calendar
     register_calendar(app, engine, access, team)
     crm_bin.register(app, engine, access)
+    sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
         register_files(app, engine, access, settings)
@@ -271,10 +272,13 @@ def register(app, engine, who, settings=None):
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
                       zohoColours=stage_form.colours(),  # Zoho's own colour per region, lead source, disposition
                       stageTools=public(CFG['stageTools']))
-        return {'config': config,
-                'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
-                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
-                'pendingZoho': pending, 'pushMode': 'live' if zoho_push.live() else 'dry_run'}
+        out = {'config': config,
+               'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
+               'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
+               'pendingZoho': pending, 'pushMode': 'live' if zoho_push.live() else 'dry_run'}
+        if not me:  # the whole sheet, as the Sales Head sees it: today's copy for the History button
+            sales_history.record(engine, out, user['id'])
+        return out
 
     class Lead(BaseModel):
         model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)

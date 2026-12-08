@@ -10,6 +10,7 @@ import {
   Plus,
   Sheet as SheetIcon,
   Table2,
+  Trash2,
   UserRound,
   Users,
 } from "lucide-react";
@@ -151,6 +152,16 @@ export function SameerShell({
               </button>
             )}
             <div className="flex shrink-0 items-center gap-1 [&_button]:text-white">
+              {!sm && (
+                <Link
+                  href="/sales-head/bin"
+                  aria-label="Bin: deleted leads, calendar entries and files"
+                  title="Bin"
+                  className={cn("grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/[.08] hover:text-white", path === "/sales-head/bin" && "bg-white/[.12] text-[#f2c66d]")}
+                >
+                  <Trash2 aria-hidden className="size-[18px]" />
+                </Link>
+              )}
               <NotificationBell department="sales-head" />
               <ProfileMenu
                 email={email}

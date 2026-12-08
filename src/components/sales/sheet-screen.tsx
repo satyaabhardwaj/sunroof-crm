@@ -137,11 +137,55 @@ export function SheetScreen() {
   const data = useMemo(() => (q.data && lay.data ? { ...q.data, layout: lay.data } : null), [q.data, lay.data]);
   const [tabName, setTabName] = usePref<string | null>("tab", null);
   const [picks, setPicks] = usePref<Record<string, string>>("picks", {});
+  // History (Google's version history): the sheet as it stood on a day, view only; null = the live sheet.
+  const [day, setDay] = useState<string | null>(null);
+  const days = useQuery({ queryKey: ["sales-history"], enabled: day != null, queryFn: async () => (await api.get<{ days: { day: string; savedAt: string }[] }>("/api/sales/history")).data.days });
+  const past = useQuery({
+    queryKey: ["sales-history", day],
+    enabled: !!day,
+    queryFn: async () => (await api.get<Omit<Data, "layout"> & { savedAt: string; canRecover: boolean }>(`/api/sales/history/${day}`)).data,
+  });
+  const pastData = useMemo(() => (past.data && lay.data ? { ...past.data, layout: lay.data } : null), [past.data, lay.data]);
+  useEffect(() => {
+    if (day === "" && days.data?.length) setDay(days.data[0].day); // History opens on the newest day kept
+  }, [day, days.data]);
   const failed = q.error ?? lay.error;
   if (failed) return <ErrorState message={apiError(failed)} onRetry={() => { q.refetch(); lay.refetch(); }} />;
   if (!data) return <SkeletonList rows={10} label="Opening the sheet" />;
+  const openHistory = () => setDay("");
+  if (day != null) {
+    const list = days.data ?? [];
+    const pick = day || null;
+    return (
+      <div className="gs">
+        <HistoryBar
+          days={list}
+          day={pick}
+          loading={days.isLoading}
+          savedAt={past.data?.savedAt}
+          canRecover={!!past.data?.canRecover}
+          onPick={setDay}
+          onClose={() => setDay(null)}
+          onRecovered={async () => {
+            setDay(null);
+            await qc.invalidateQueries({ queryKey: ["sales-sheet"] });
+          }}
+        />
+        {!pick && !days.isLoading ? (
+          <p className="p-6 text-callout text-muted-foreground">Nothing kept yet. A copy of the sheet is kept each day from the first time it is opened.</p>
+        ) : past.isError ? (
+          <ErrorState message={apiError(past.error)} onRetry={() => past.refetch()} />
+        ) : !pastData ? (
+          <SkeletonList rows={10} label="Opening that day" />
+        ) : (
+          <SheetView data={pastData} readOnly tabName={tabName} setTabName={setTabName} picks={picks} setPicks={setPicks} reload={async () => undefined} />
+        )}
+      </div>
+    );
+  }
   return (
     <SheetView
+      onHistory={openHistory}
       data={data}
       tabName={tabName}
       setTabName={setTabName}
@@ -152,7 +196,7 @@ export function SheetScreen() {
   );
 }
 
-function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { data: Data; tabName: string | null; setTabName: (t: string) => void; picks: Record<string, string>; setPicks: (p: Record<string, string>) => void; reload: () => Promise<void> }) {
+function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnly, onHistory }: { data: Data; tabName: string | null; setTabName: (t: string) => void; picks: Record<string, string>; setPicks: (p: Record<string, string>) => void; reload: () => Promise<void>; readOnly?: boolean; onHistory?: () => void }) {
   const { layout, config: sc } = data;
   const cur = layout.tabs.find((t) => t.name === tabName) || layout.tabs[0];
   // Each person's own view, as in Google Sheets: column widths and row heights they dragged, the zoom, and a sort of
@@ -403,7 +447,9 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
   const multi = rg.r1 !== rg.r2 || rg.c1 !== rg.c2;
   const inSel = (r: number, c: number) => r >= rg.r1 && r <= rg.r2 && c >= rg.c1 && c <= rg.c2;
   const dragging = useRef(false);
-  const [editing, setEditing] = useState<{ r: number; c: number; initial: string | null } | null>(null);
+  const [editing, setEditingNow] = useState<{ r: number; c: number; initial: string | null } | null>(null);
+  // A day from the history is view only: no cell opens for typing.
+  const setEditing = (x: { r: number; c: number; initial: string | null } | null) => (x && readOnly ? toast("This is how the sheet stood that day: view only") : setEditingNow(x));
   const [fxText, setFxText] = useState("");
   const undo = useRef<{ tab: string; r: number; c: number; before: string; after: string }[]>([]);
   const redo = useRef<typeof undo.current>([]);
@@ -444,6 +490,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
   };
 
   async function commit(r: number, c: number, raw: string, record = true) {
+    if (readOnly) return;
     const col = Sheet.n2col(c), ref = col + r, cell: Cell = T.cells[ref] || {}, lead = rows[r], key = lead ? sc.dataColumns[col] : null, prev = rawOf(r, c);
     raw = raw ?? "";
     if (raw === prev) return;
@@ -613,7 +660,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       >
         <span className="gs-rres" role="separator" aria-orientation="horizontal" aria-label={`Height of row ${r}: drag`} onPointerDown={(e) => startResize(e, "r", r)} />
         {lead ? (
-          <button type="button" onClick={() => setOpenLead({ ...lead, sm: cur.name })} aria-label={`Open ${lead.Client_Name ?? "lead"}`}>
+          <button type="button" disabled={readOnly} onClick={() => setOpenLead({ ...lead, sm: cur.name })} aria-label={`Open ${lead.Client_Name ?? "lead"}`}>
             {r}
           </button>
         ) : (
@@ -828,6 +875,11 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
             </div>
           </details>
           <button type="button" onClick={() => window.print()}>Print</button>
+          {onHistory && (
+            <button type="button" onClick={onHistory} title="The sheet as it stood on each day (view only)">
+              History
+            </button>
+          )}
           {(mine.c || mine.r) && Object.keys({ ...mine.c, ...mine.r }).length > 0 && (
             <button type="button" onClick={() => setSizes({ ...sizes, [cur.name]: {} })}>Reset sizes</button>
           )}
@@ -946,6 +998,54 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/** The day strip of the history (newest first), with Admin's Recover; everything shown is view only. */
+function HistoryBar({ days, day, loading, savedAt, canRecover, onPick, onClose, onRecovered }: {
+  days: { day: string; savedAt: string }[]; day: string | null; loading: boolean; savedAt?: string; canRecover: boolean;
+  onPick: (d: string) => void; onClose: () => void; onRecovered: () => Promise<void>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const label = (d: string, o: Intl.DateTimeFormatOptions) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", o);
+  const recover = async () => {
+    if (!day) return;
+    try {
+      await api.post(`/api/sales/history/${day}/recover`);
+      toast.success(`The sheet is back to ${label(day, { day: "numeric", month: "long" })}. Today's state was saved first.`);
+      await onRecovered();
+    } catch (e) {
+      toast.error(apiError(e));
+    }
+  };
+  return (
+    <div className="gs-history" role="region" aria-label="History">
+      <div className="gs-history-top">
+        <b>History</b>
+        <span className="gs-ro">View only{canRecover ? " · Admin can recover a day" : ""}</span>
+        {savedAt && <small>last kept {new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</small>}
+        {canRecover && day && (asking ? (
+          <span className="gs-ask">
+            Put the sheet back to {label(day, { day: "numeric", month: "long" })}? Pipeline disposition, values, weeks, targets and cell edits after it are replaced (today&apos;s are saved first; Zoho is not touched).
+            <button type="button" className="gs-danger" onClick={() => void recover()}>Recover</button>
+            <button type="button" onClick={() => setAsking(false)}>Cancel</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setAsking(true)}>Recover this day</button>
+        ))}
+        <button type="button" className="gs-close" onClick={onClose}>Back to the live sheet</button>
+      </div>
+      <div className="gs-days" role="listbox" aria-label="Day">
+        {loading && <small>Loading…</small>}
+        {days.map((d) => (
+          <button key={d.day} role="option" aria-selected={d.day === day} onClick={() => onPick(d.day)}>
+            <small>{label(d.day, { weekday: "short" })}</small>
+            <b>{label(d.day, { day: "numeric" })}</b>
+            <small>{label(d.day, { month: "short" })}</small>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

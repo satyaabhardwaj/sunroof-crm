@@ -156,5 +156,5 @@ def register(app, engine, access, settings):
             outbox = crm_bin.rows_of(db, 'zoho_outbox', where, {'a': zoho_push.ATTACH, 'f': str(r.id)})
             db.execute(text('delete from sales_deal_files where id = :i'), {'i': r.id})
             db.execute(text('delete from zoho_outbox where ' + where), {'a': zoho_push.ATTACH, 'f': str(r.id)})
-            crm_bin.put(db, 'file', str(r.id), r.name, {'row': row[0], 'outbox': outbox, 'dealId': deal_id}, user['id'])
-        return {'ok': True}
+            bid = crm_bin.put(db, 'file', str(r.id), r.name, {'row': row[0], 'outbox': outbox, 'dealId': deal_id}, user['id'])
+        return {'ok': True, 'binId': bid}

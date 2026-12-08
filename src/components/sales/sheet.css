@@ -106,3 +106,19 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
   .gs { position: static; display: block; } .gs-scroll { overflow: visible; max-height: none; }
   .gs-grid tr.gs-frozen > *, .gs-grid thead th { position: static !important; }
 }
+
+/* History (Google's version history): a strip of days above the sheet as it stood; view only. */
+.gs-history { flex: none; display: grid; gap: 8px; padding: 10px 12px; background: #fff8e6; border-bottom: 1px solid #e8d9a8; }
+.gs-history-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+.gs-history-top b { font-size: 16px; }
+.gs-history-top button { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid #c7c7c7; background: #fff; font: 500 12.5px Arial, sans-serif; }
+.gs-history-top .gs-close { margin-left: auto; background: #0f1733; color: #fff; border-color: #0f1733; }
+.gs-history-top .gs-danger { background: #b3261e; color: #fff; border-color: #b3261e; }
+.gs-ro { padding: 2px 10px; border-radius: 999px; background: #fff; border: 1px solid #e8d9a8; color: #6b4e0e; font-size: 12px; }
+.gs-ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #6b4e0e; }
+.gs-days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.gs-days button { flex: none; display: grid; justify-items: center; min-width: 52px; padding: 4px 6px; border-radius: 12px; border: 1px solid #e2e3e3; background: #fff; line-height: 1.15; }
+.gs-days button small { font-size: 10.5px; color: #5f6368; } .gs-days button b { font-size: 16px; }
+.gs-days button[aria-selected="true"] { background: #0f1733; border-color: #0f1733; color: #fff; } .gs-days button[aria-selected="true"] small { color: #ffffffb3; }
+/* The day's sheet sits inside the history frame, not over the whole screen. */
+.gs .gs { position: static; flex: 1 1 auto; min-height: 0; }

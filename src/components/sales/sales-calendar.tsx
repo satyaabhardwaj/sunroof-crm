@@ -399,7 +399,7 @@ function EventCard({ item, lead, onClose, onOpenLead, onDeleted }: { item: Item;
     setBusy(true);
     try {
       await api.delete(`/api/sales/calendar/events/${item.id}`);
-      toast.success("Removed from the calendar");
+      toast.success("Moved to the bin. The Sales Head can restore it.");
       onDeleted();
     } catch (e) {
       toast.error(apiError(e));

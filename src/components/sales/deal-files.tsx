@@ -63,6 +63,7 @@ export function DealFiles({ dealId, kind, label, needed, readOnly, onCount }: { 
     try {
       await api.delete(url(dealId, f.id));
       await qc.invalidateQueries({ queryKey: ["deal-files", dealId] });
+      toast.success(`${f.name} moved to the bin`);
     } catch (e) {
       toast.error(apiError(e));
     }

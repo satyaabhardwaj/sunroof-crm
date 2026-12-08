@@ -107,8 +107,8 @@ def register(app, engine, access, team):
             # To the bin, not gone: the Sales Head can restore it.
             whole = crm_bin.rows_of(db, 'sales_events', 'id = cast(:i as uuid)', {'i': event_id})
             db.execute(text('delete from sales_events where id = cast(:i as uuid)'), {'i': event_id})
-            crm_bin.put(db, 'event', event_id, row.title, {'row': whole[0]}, user['id'])
-        return {'ok': True}
+            bid = crm_bin.put(db, 'event', event_id, row.title, {'row': whole[0]}, user['id'])
+        return {'ok': True, 'binId': bid}
 
 
 def _uuid(value):

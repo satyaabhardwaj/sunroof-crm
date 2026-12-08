@@ -1,18 +1,21 @@
 "use client";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileSignature } from "lucide-react";
+import { FileSignature, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { apiError } from "@/lib/api-client";
+import { apiError, createApiClient } from "@/lib/api-client";
 import { ZohoJourney } from "./journey";
 import { useStageMove } from "./stage-dialog";
 import { SalesPayments } from "./payments-panel";
 import { lakh, stageOf, useSalesSheet, type Row } from "./sales-data";
 import { StageToolButton } from "./stage-tool";
 import { DealFiles } from "./deal-files";
+import { useRestore } from "./bin-screen";
+
+const api = createApiClient();
 
 const TAB_LABEL = { journey: "Zoho journey", payments: "Payments and accounts", files: "Files" } as const;
 
@@ -31,6 +34,20 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
     },
     { canClose },
   );
+  const restore = useRestore();
+  /** To the bin (hidden everywhere, nothing lost), with Undo right there, as Apple and Google do it. */
+  const remove = async () => {
+    if (!lead) return;
+    const name = lead.Client_Name ?? "The lead";
+    try {
+      const r = await api.post<{ binId: string }>(`/api/sales/leads/${encodeURIComponent(lead.dealId)}/delete`);
+      onClose();
+      await qc.invalidateQueries({ queryKey: ["sales-sheet"] });
+      toast.success(`${name} moved to the bin`, { action: { label: "Undo", onClick: () => restore.mutate(r.data.binId, { onSuccess: () => toast.success(`${name} is back`) }) } });
+    } catch (e) {
+      toast.error(apiError(e));
+    }
+  };
   /** A move from the panel: the same forms as the leads table (Closed is the closure form). */
   const move = (to: string) => {
     if (!lead) return;
@@ -55,6 +72,11 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
                 {canClose && (
                   <Button size="sm" variant="outline" onClick={() => move(closed)}>
                     <FileSignature aria-hidden /> Order closure form
+                  </Button>
+                )}
+                {canClose && (
+                  <Button size="sm" variant="ghost" aria-label={`Delete ${lead.Client_Name ?? "this lead"}`} title="Move to the bin" onClick={() => void remove()}>
+                    <Trash2 aria-hidden />
                   </Button>
                 )}
               </div>
