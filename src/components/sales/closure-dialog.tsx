@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
+import { autoFields, moneyFlow, type MoneyFlow } from "@/lib/closure-money";
 import { cn } from "@/lib/utils";
 import { DealFiles } from "./deal-files";
 import { zohoChip } from "./tones";
@@ -17,6 +18,8 @@ import { zohoChip } from "./tones";
 type Field = {
   key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean; defaultToday?: boolean;
   country?: string; fills?: { name: string; phone: string; commission: string };
+  /** Worked out from the order's money (src/lib/closure-money.ts), shown but not typed. */
+  auto?: boolean;
 };
 /** A group behind a switch (backend/closure_form.json "reveal"): closed until needed; `key` is the Zoho field the switch writes. */
 type Reveal = { label: string; key?: string; on?: string; off?: string };
@@ -28,6 +31,8 @@ type Group = {
   files?: { kind: string; label: string; requiredWith?: string; required?: boolean; unlessZohoFile?: boolean };
   /** Show the milestone breakdown of the payment plan here. */
   breakdown?: boolean;
+  /** Show the money from start to finish here: bank, cash / PDC, GST, commission, inflow, outflow. */
+  flow?: boolean;
 };
 type Places = { default: string; countries: string[]; states: Record<string, string[]>; other: string[] };
 type Architect = { id: string; name: string; commission: number | null; phone: string | null };
@@ -45,6 +50,7 @@ const api = createApiClient();
 const select = "h-11 w-full rounded-xl border border-input bg-surface px-3 text-callout focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
 const filled = (v: unknown) => !(v == null || v === "" || (Array.isArray(v) && !v.length));
 const today = () => new Date().toLocaleDateString("en-CA");
+const rupees = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
 /**
  * The order closure form, made short (8 Dec 2026, the owner: "ask little; show the rest only when it is needed").
@@ -104,6 +110,13 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
     if (Object.entries(map).every(([ship, bill]) => values[ship] === values[bill])) return;
     setValues((x) => ({ ...x, ...Object.fromEntries(Object.entries(map).map(([ship, bill]) => [ship, x[bill] ?? ""])) }));
   }, [sameOn, values, form.data]);
+  const flow = useMemo(() => moneyFlow(values, form.data?.taxRates ?? {}), [values, form.data]);
+  useEffect(() => {
+    if (!form.data || !flow.value) return;
+    const auto = autoFields(flow);
+    if (Object.entries(auto).every(([k, n]) => Number(values[k]) === n)) return;
+    setValues((x) => ({ ...x, ...auto }));
+  }, [flow, values, form.data]);
   const zohoHasClosure = !!files.data?.some((f) => f.closure);
   const fileNeeded = (g: Group) =>
     !!g.files && ((!!g.files.requiredWith && filled(values[g.files.requiredWith])) || (!!g.files.required && !(g.files.unlessZohoFile && zohoHasClosure)));
@@ -225,6 +238,13 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
         </div>
       );
     }
+    if (f.auto)
+      return (
+        <div id={id} aria-labelledby={id + "-l"} className="tabular flex h-11 items-center justify-between rounded-xl border border-dashed border-border bg-surface-2/60 px-3 text-callout">
+          {rupees(Number(v) || 0)}
+          <span className="text-caption text-muted-foreground">worked out</span>
+        </div>
+      );
     const type = f.type === "date" ? "date" : f.type === "tel" ? "tel" : f.type === "email" ? "email" : f.type === "url" ? "url" : "text";
     return (
       <Input
@@ -241,25 +261,21 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
   };
 
   const isSame = (g: Group) => !!g.sameAs && values[g.sameAs.key] === "Yes";
-  const num = (k: string) => Number(String(values[k] ?? "").replace(/[^\d.]/g, "")) || 0;
   /** The plan's milestones as Zoho's form shows them: the bank part (value − management discount, with GST) by share,
    *  the management part (with its accessories %) on the first. */
   const breakdown = () => {
-    const shares = (String(values.Selected_Milestone ?? "").match(/\d+/g) ?? []).map(Number);
-    if (!shares.length || !form.data) return null;
-    const value = num("Order_Amount"), mgmt = Math.min(num("Management_Discount"), value);
-    const gst = form.data.taxRates[String(values.Tax_Type ?? "")] ?? 0;
-    const bank = (value - mgmt) * (1 + gst / 100), management = mgmt * (1 + num("Accessories") / 100);
+    if (!flow.milestones.length || !form.data) return null;
+    const gst = flow.gstPct;
     return (
       <table className="w-full text-footnote">
         <caption className="pb-1 text-left text-muted-foreground">Milestone breakdown · bank {gst ? `with ${gst}% GST` : "(set Tax in the price breakdown)"}</caption>
         <tbody>
-          {shares.map((share, i) => (
+          {flow.milestones.map((m, i) => (
             <tr key={i} className="border-t border-border/60">
               <td className="py-1.5">{form.data!.milestones[i] ?? `Milestone ${i + 1}`}</td>
-              <td className="tabular py-1.5 text-right">{share}%</td>
-              <td className="tabular py-1.5 text-right">₹{Math.round((bank * share) / 100).toLocaleString("en-IN")}</td>
-              <td className="tabular py-1.5 text-right text-muted-foreground">{i === 0 && management ? `+ ₹${Math.round(management).toLocaleString("en-IN")} mgmt` : ""}</td>
+              <td className="tabular py-1.5 text-right">{m.share}%</td>
+              <td className="tabular py-1.5 text-right">{rupees(m.bank)}</td>
+              <td className="tabular py-1.5 text-right text-muted-foreground">{i === 0 && flow.cash ? `+ ${rupees(flow.cash)} cash / PDC` : ""}</td>
             </tr>
           ))}
         </tbody>
@@ -269,6 +285,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
   const extras = (g: Group) => (
     <>
       {g.breakdown && breakdown()}
+      {g.flow && <FlowCard f={flow} />}
       {g.files && dealId && (
         <DealFiles dealId={dealId} kind={g.files.kind} label={g.files.label} needed={fileNeeded(g)} onCount={(n) => setFileCounts((c) => (c[g.files!.kind] === n ? c : { ...c, [g.files!.kind]: n }))} />
       )}
@@ -419,5 +436,53 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
         <span className={cn("absolute top-0.5 size-6 rounded-full bg-white shadow-1 transition-transform", on ? "translate-x-[22px]" : "translate-x-0.5")} />
       </span>
     </button>
+  );
+}
+
+/** The order's money from start to finish: what the client pays in bank and in cash / PDC, what goes out, what stays. */
+function FlowCard({ f }: { f: MoneyFlow }) {
+  if (!f.value) return <p className="text-footnote text-muted-foreground">Enter the order value to see the money flow.</p>;
+  const row = (label: string, n: number, opts: { sub?: boolean; minus?: boolean; strong?: boolean; note?: string } = {}) => (
+    <div className={cn("flex items-baseline justify-between gap-3 py-1", opts.sub && "pl-4 text-muted-foreground", opts.strong && "font-semibold")}>
+      <span>
+        {label}
+        {opts.note && <span className="ml-1.5 text-caption text-muted-foreground">{opts.note}</span>}
+      </span>
+      <span className="tabular">{(opts.minus ? "− " : "") + rupees(n)}</span>
+    </div>
+  );
+  return (
+    <div className="grid gap-3 text-callout sm:grid-cols-2">
+      <section aria-label="The price" className="rounded-xl border border-border p-3">
+        <h4 className="mb-1 text-footnote font-semibold uppercase tracking-wide text-muted-foreground">The price</h4>
+        {row("Offer price", f.offer)}
+        {!!f.discount && row("Discount", f.discount, { minus: true })}
+        {row("Order value", f.value, { strong: true, note: "before tax" })}
+        {!!f.freight && row("of which freight", f.freight, { sub: true, note: "bank or cash" })}
+      </section>
+      <section aria-label="Money in" className="rounded-xl border border-border p-3">
+        <h4 className="mb-1 text-footnote font-semibold uppercase tracking-wide text-muted-foreground">Money in</h4>
+        {row("Bank", f.bank, { strong: true })}
+        {row("order value less management", f.bankBase, { sub: true })}
+        {row(`GST ${f.gstPct}%`, f.gst, { sub: true })}
+        {row("Cash / PDC", f.cash, { strong: true })}
+        {row("management discount", f.management, { sub: true })}
+        {!!f.accessories && row("free accessories", f.accessories, { sub: true })}
+        <div className="mt-1 border-t border-border pt-1">{row("Total inflow", f.inflow, { strong: true })}</div>
+      </section>
+      <section aria-label="Money out" className="rounded-xl border border-border p-3">
+        <h4 className="mb-1 text-footnote font-semibold uppercase tracking-wide text-muted-foreground">Money out</h4>
+        {row("GST to the government", f.gst)}
+        {row(f.commissionPct ? `Architect commission ${f.commissionPct}%` : "Architect commission", f.commission, { note: f.commissionPct ? "of the order value" : "none" })}
+        <div className="mt-1 border-t border-border pt-1">{row("Total outflow", f.outflow, { strong: true })}</div>
+      </section>
+      <section aria-label="What stays" className="rounded-xl border border-brand/30 bg-brand/5 p-3">
+        <h4 className="mb-1 text-footnote font-semibold uppercase tracking-wide text-muted-foreground">What stays</h4>
+        {row("Net inflow", f.net, { strong: true })}
+        {!!f.booking && row("Booking amount received", f.booking)}
+        {row("Still to collect", f.toCollect)}
+        {!!f.retention && row(`Held as retention ${f.retentionPct}%`, f.retention, { note: "of the bank part" })}
+      </section>
+    </div>
   );
 }

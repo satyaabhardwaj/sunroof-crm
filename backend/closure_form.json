@@ -83,7 +83,7 @@
    "fields": [
     {
      "key": "Management_Discount",
-     "label": "Management discount (₹)",
+     "label": "Management discount, cash / PDC (₹)",
      "type": "money"
     },
     {
@@ -92,6 +92,63 @@
      "type": "percent"
     }
    ]
+  },
+  {
+   "group": "Price breakdown",
+   "fields": [
+    {
+     "key": "Details_Offer_Price",
+     "label": "Offer price",
+     "type": "money"
+    },
+    {
+     "key": "Details_Discount",
+     "label": "Discount",
+     "type": "money",
+     "auto": true
+    },
+    {
+     "key": "Details_Final_Price",
+     "label": "Final price",
+     "type": "money",
+     "auto": true
+    },
+    {
+     "key": "Details_GST",
+     "label": "GST",
+     "type": "money",
+     "auto": true
+    },
+    {
+     "key": "Tax_Type",
+     "label": "Tax",
+     "type": "pick",
+     "options": [
+      "TAX@18",
+      "VAT@5",
+      "No Tax"
+     ]
+    },
+    {
+     "key": "Freight",
+     "label": "Freight",
+     "type": "money"
+    },
+    {
+     "key": "Details_Prod_Payment",
+     "label": "Before production (bank)",
+     "type": "money",
+     "auto": true
+    },
+    {
+     "key": "Details_Reqd_Dispatch",
+     "label": "Before dispatch (bank)",
+     "type": "money",
+     "auto": true
+    }
+   ],
+   "flow": true,
+   "hint": "Filled from the order: the bank part, cash / PDC, GST, the architect's commission and what comes in."
   },
   {
    "group": "Booking amount",
@@ -130,11 +187,6 @@
      "key": "Booking_Payment_Reference",
      "label": "Payment reference number",
      "type": "text"
-    },
-    {
-     "key": "TDS",
-     "label": "TDS %",
-     "type": "percent"
     }
    ]
   },
@@ -431,59 +483,6 @@
    }
   },
   {
-   "group": "Price breakdown",
-   "fields": [
-    {
-     "key": "Details_Offer_Price",
-     "label": "Offer price",
-     "type": "money"
-    },
-    {
-     "key": "Details_Discount",
-     "label": "Discount",
-     "type": "money"
-    },
-    {
-     "key": "Details_Final_Price",
-     "label": "Final price",
-     "type": "money"
-    },
-    {
-     "key": "Details_GST",
-     "label": "GST",
-     "type": "money"
-    },
-    {
-     "key": "Tax_Type",
-     "label": "Tax",
-     "type": "pick",
-     "options": [
-      "TAX@18",
-      "VAT@5",
-      "No Tax"
-     ]
-    },
-    {
-     "key": "Freight",
-     "label": "Freight",
-     "type": "money"
-    },
-    {
-     "key": "Details_Prod_Payment",
-     "label": "Production payment",
-     "type": "money"
-    },
-    {
-     "key": "Details_Reqd_Dispatch",
-     "label": "Due before dispatch",
-     "type": "money"
-    }
-   ],
-   "reveal": {
-    "label": "Add the price breakdown"
-   }
-  },
-  {
    "group": "More about the client",
    "fields": [
     {
@@ -579,7 +578,9 @@
    "Order_Type_Customer_Type"
   ],
   "Billing_Name": [
-   "Billing_Name"
+   "Billing_Name",
+   "Contact_Name",
+   "Deal_Name"
   ],
   "Billing_Address_Flat_House_No_Building_Apartment_N": [
    "Billing_Address_Flat_House_No_Building_Apartment_N"
@@ -621,6 +622,16 @@
   ],
   "Shipping_Address_Country_Region": [
    "Shipping_Address_Country_Region"
+  ],
+  "Architect": [
+   "Architect_Refferal",
+   "Architect"
+  ],
+  "Architect_Commission": [
+   "Architect_Commission"
+  ],
+  "Google_Map_Location": [
+   "Google_Map_Location"
   ]
  },
  "dealStage": "Closed",
@@ -683,5 +694,13 @@
   "No Tax": 0
  },
  "_closure3": "Owner, later on 8 Dec 2026: the closure form follows Zoho's own closure window (the Edit Payment Milestones form: payment term structure, management discount with accessories, milestone breakdown, order booking amount with its payment details and receipt, retention up to 15% with a note, the order closure form file, order type, billing and shipping address, rafter installation date, location, express delivery, the EC question), with the CRM's own parts after it behind switches. The architect is chosen from Zoho's architects (contacts named as Architect_Refferal), which fills their phone and the commission % last given to them. The milestone breakdown is shown from the plan, order value, management discount and tax.",
- "_places": "Country and state (owner, 8 Dec 2026): every country Zoho has, India unless chosen; the state list follows the country (backend/places.py, zoho_blueprints/places.json)."
+ "_places": "Country and state (owner, 8 Dec 2026): every country Zoho has, India unless chosen; the state list follows the country (backend/places.py, zoho_blueprints/places.json).",
+ "productOfStyle": {
+  "Classical": "Classical",
+  "Modern": "Modern",
+  "Fluted Minimalist": "Minimilist",
+  "French Window": "Window",
+  "Green": "Green"
+ },
+ "_earlier": "What the closure form starts from (8 Dec 2026, owner: \"all the info updated before should be in the closure form\"): the deal in the mirror (prefill: every stage form and the lead qualification form write their answers there), then the lead qualification form (products from its rooms' styles via productOfStyle, offer price, discount, final price, GST and freight), the value the Sales Head set on the sheet, and the Payment Awaited plan (plan, value, management discount, accessories). A closure saved before keeps its own answers; only its gaps are filled."
 }

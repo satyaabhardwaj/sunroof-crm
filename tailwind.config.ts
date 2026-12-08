@@ -5,7 +5,8 @@ const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 
 export default {
   // dark: applies when the theme is dark, or "system" on a computer set to dark (the same two cases globals.css colours).
-  darkMode: ["variant", ['&:is([data-theme="dark"] *)', '@media (prefers-color-scheme: dark) { &:is([data-theme="system"] *) }']],
+  // Light only (owner, 8 Dec 2026). Nothing sets data-theme="dark" any more, so the dark: classes left in components never apply.
+  darkMode: ["variant", '&:is([data-theme="dark"] *)'],
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {

@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { ProfileMenu } from "@/components/layout/profile-menu";
-import { ThemeSync } from "@/components/layout/theme";
 import { useIdleSession } from "@/hooks/use-idle-session";
 import { useRealtime } from "@/hooks/use-realtime";
 import { cn } from "@/lib/utils";
@@ -72,7 +71,6 @@ export function SameerShell({
   useIdleSession();
   return (
     <div className="sales-ui min-h-dvh bg-background">
-      <ThemeSync />
       <header className="sticky top-0 z-30 print:hidden">
         {/* A translucent material the page scrolls under (Apple's floating chrome); solid when less transparency is asked for. */}
         <div className="glass-bar relative text-white">

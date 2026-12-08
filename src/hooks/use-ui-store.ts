@@ -5,7 +5,6 @@ export type ViewId = "cards" | "table" | "kanban" | "calendar" | "agenda" | "sta
 /** The order filter bar: scope, urgency (the Overdue and Due soon tiles), "What's due" (any of) and "Where it is" (one). Keys are defined in lib/order-due. */
 export type OrderFilters = { scope: "all" | "needs"; due: string[]; where: string | null; when?: "overdue" | "soon" | null };
 export const NO_FILTERS: OrderFilters = { scope: "all", due: [], where: null, when: null };
-export type Theme = "system" | "light" | "dark";
 
 /**
  * Per-person preferences, kept in this browser under the signed-in email (two people sharing a computer keep their own).
@@ -13,14 +12,13 @@ export type Theme = "system" | "light" | "dark";
  */
 type Saved = {
   pinned: Record<string, ViewId>;
-  theme: Theme;
   sidebarCollapsed: boolean;
   /** The view last chosen on screens that remember it (Design; a pinned view wins), and the last filters per screen. */
   lastViews: Record<string, ViewId>;
   filters: Record<string, OrderFilters>;
 };
 const keyFor = (user: string) => "sunrooof.ui." + (user || "anonymous").toLowerCase();
-const fallback: Saved = { pinned: {}, theme: "system", sidebarCollapsed: false, lastViews: {}, filters: {} };
+const fallback: Saved = { pinned: {}, sidebarCollapsed: false, lastViews: {}, filters: {} };
 
 function load(user: string): Saved {
   try {
@@ -28,7 +26,7 @@ function load(user: string): Saved {
     if (raw) return { ...fallback, ...raw, pinned: raw.pinned ?? raw.views ?? {} };
     // First visit with per-person storage: start from this browser's earlier shared preferences, if any.
     const old = JSON.parse(localStorage.getItem("sunrooof.ui") || "{}") as Partial<Saved> & { views?: Record<string, ViewId> };
-    return { ...fallback, theme: old.theme ?? fallback.theme, sidebarCollapsed: old.sidebarCollapsed ?? false, pinned: old.pinned ?? old.views ?? {} };
+    return { ...fallback, sidebarCollapsed: old.sidebarCollapsed ?? false, pinned: old.pinned ?? old.views ?? {} };
   } catch {
     return fallback;
   }
@@ -42,7 +40,7 @@ function save(user: string, s: Saved) {
 }
 
 /**
- * Light client state only: which order sheet is open, filters, view per screen, theme, sidebar.
+ * Light client state only: which order sheet is open, filters, view per screen, sidebar.
  * `editing` counts open forms with unsaved input; background refresh pauses while it is above zero.
  */
 type UiState = Saved & {
@@ -69,14 +67,13 @@ type UiState = Saved & {
   setFilters: (screen: string, filters: OrderFilters) => void;
   /** Open this screen in this view every time (or unpin when it is already pinned). */
   togglePin: (screen: string, view: ViewId) => void;
-  setTheme: (theme: Theme) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
 };
 
 export const useUi = create<UiState>((set, get) => {
   const persist = () => {
-    const { user, pinned, theme, sidebarCollapsed, lastViews, filters } = get();
-    save(user, { pinned, theme, sidebarCollapsed, lastViews, filters });
+    const { user, pinned, sidebarCollapsed, lastViews, filters } = get();
+    save(user, { pinned, sidebarCollapsed, lastViews, filters });
   };
   return {
     ...fallback,
@@ -116,7 +113,6 @@ export const useUi = create<UiState>((set, get) => {
       });
       persist();
     },
-    setTheme: (theme) => (set({ theme }), persist()),
     setSidebarCollapsed: (sidebarCollapsed) => (set({ sidebarCollapsed }), persist()),
   };
 });

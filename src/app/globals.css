@@ -8,7 +8,7 @@
  * Colours are RGB channels so Tailwind opacity works: bg-primary/10.
  * Every text/background pair meets WCAG AA (4.5:1 text, 3:1 control borders and focus ring);
  * ratios are listed in docs/SUNROOOF-DESIGN-SYSTEM.md.
- * Light is the default. Dark applies with data-theme="dark", or data-theme="system" when the OS is dark.
+ * Light only (owner, 8 Dec 2026: the dark theme was removed).
  */
 @layer base {
   :root {
@@ -69,99 +69,6 @@
     --side-hover: 0.32;
     --side-ring: 0.35;
   }
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-  --background: 22 28 39;
-  --surface: 40 51 68;
-  --surface-2: 52 66 87;
-  --foreground: 236 240 248;
-  --muted-foreground: 168 178 198;
-  --border: 66 80 104;
-  --input: 124 138 164;
-  --primary: 167 200 245;
-  --primary-foreground: 20 32 56;
-  --accent: 46 62 92;
-  --accent-foreground: 208 226 252;
-  --ring: 167 200 245;
-  --brand: 242 220 167;
-  --brand-foreground: 15 23 51;
-  --brand-ink: 242 220 167;
-  --gold: 242 220 167;
-  --gold-ink: 107 78 14;
-  --success: 98 207 150;
-  --success-soft: 23 50 38;
-  --warning: 240 180 76;
-  --warning-soft: 51 40 15;
-  --danger: 255 143 133;
-  --danger-soft: 58 26 24;
-  --info: 141 185 240;
-  --info-soft: 22 38 61;
-  --peach: 245 182 158;
-  --peach-foreground: 74 29 10;
-  --sky: 141 185 240;
-  --sky-foreground: 15 42 77;
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-2: 0 4px 14px rgb(0 0 0 / 0.45);
-    --shadow-3: 0 18px 44px rgb(0 0 0 / 0.55);
-    --glass-bg: 34 43 58;
-    --glass-alpha: 0.7;
-    --glass-border: 150 170 205;
-    --wash: 0.14;
-    --side-from: 32 44 70;
-    --side-to: 22 30 50;
-    --side-ink: 226 236 252;
-    --side-pill: 0.14;
-    --side-hover: 0.07;
-    --side-ring: 0.08;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root[data-theme="system"] {
-      color-scheme: dark;
-    --background: 22 28 39;
-    --surface: 40 51 68;
-    --surface-2: 52 66 87;
-    --foreground: 236 240 248;
-    --muted-foreground: 168 178 198;
-    --border: 66 80 104;
-    --input: 124 138 164;
-    --primary: 167 200 245;
-    --primary-foreground: 20 32 56;
-    --accent: 46 62 92;
-    --accent-foreground: 208 226 252;
-    --ring: 167 200 245;
-    --brand: 242 220 167;
-    --brand-foreground: 15 23 51;
-    --brand-ink: 242 220 167;
-    --gold: 242 220 167;
-    --gold-ink: 107 78 14;
-    --success: 98 207 150;
-    --success-soft: 23 50 38;
-    --warning: 240 180 76;
-    --warning-soft: 51 40 15;
-    --danger: 255 143 133;
-    --danger-soft: 58 26 24;
-    --info: 141 185 240;
-    --info-soft: 22 38 61;
-    --peach: 245 182 158;
-    --peach-foreground: 74 29 10;
-    --sky: 141 185 240;
-    --sky-foreground: 15 42 77;
-      --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
-      --shadow-2: 0 4px 14px rgb(0 0 0 / 0.45);
-      --shadow-3: 0 18px 44px rgb(0 0 0 / 0.55);
-      --glass-bg: 34 43 58;
-      --glass-alpha: 0.7;
-      --glass-border: 150 170 205;
-      --wash: 0.14;
-    --side-from: 32 44 70;
-    --side-to: 22 30 50;
-    --side-ink: 226 236 252;
-    --side-pill: 0.14;
-    --side-hover: 0.07;
-    --side-ring: 0.08;
-    }
-  }
-
   html {
     -webkit-text-size-adjust: 100%;
   }

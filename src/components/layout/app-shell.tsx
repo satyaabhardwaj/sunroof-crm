@@ -7,7 +7,6 @@ import { SunrooofBrand } from "./SunrooofBrand";
 import { NotificationBell } from "./notification-bell";
 import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 import { ProfileMenu } from "./profile-menu";
-import { ThemeSync } from "./theme";
 import { COMPANY_NAV, DEPARTMENT_NAV, OPERATIONS_NAV, SETTINGS_NAV, TASKS_NAV, type NavItem } from "./nav";
 import { OPS } from "@/components/operations/operations-frame";
 import { Button } from "@/components/ui/button";
@@ -35,7 +34,7 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   const { data } = useWorkspace();
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const setUser = useUi((s) => s.setUser);
-  // Preferences (pinned views, theme, sidebar) belong to the person signed in.
+  // Preferences (pinned views, sidebar) belong to the person signed in.
   useEffect(() => setUser(email), [email, setUser]);
   const setCollapsed = useUi((s) => s.setSidebarCollapsed);
   useRealtime();
@@ -122,7 +121,6 @@ export function AppShell({ email, role, children }: { email: string; role: strin
 
   return (
     <>
-      <ThemeSync />
       <a
         href="#main"
         className="sr-only z-toast rounded-sm bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"

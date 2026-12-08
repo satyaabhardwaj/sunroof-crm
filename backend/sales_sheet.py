@@ -495,6 +495,49 @@ def architects(db):
     return sorted(out, key=lambda a: (-seen[a['id']]['uses'], a['name'].casefold()))
 
 
+def money_flow(fields):
+    """The closure's price breakdown worked out from its own answers, the same sums as src/lib/closure-money.ts (the form
+    shows them live; these are what is saved and sent): final price = the order value, discount = offer − final, GST on
+    the bank part (order value − management discount), and the bank part shared over the payment plan."""
+    num = lambda k: float(re.sub(r'[^\d.]', '', str(fields.get(k) or '')) or 0)
+    value = num('Order_Amount')
+    offer = num('Details_Offer_Price') or value
+    bank_base = value - min(num('Management_Discount'), value)
+    gst = round(bank_base * CLOSURE['taxRates'].get(fields.get('Tax_Type') or '', 0) / 100, 2)
+    bank = bank_base + gst
+    shares = [int(x) for x in re.findall(r'\d+', str(fields.get('Selected_Milestone') or ''))]
+    by_share = [round(bank * x / 100, 2) for x in shares]
+    return {'Details_Final_Price': value, 'Details_Discount': round(max(0.0, offer - value), 2), 'Details_GST': gst,
+            'Details_Prod_Payment': by_share[1] if len(by_share) > 1 else 0, 'Details_Reqd_Dispatch': round(sum(by_share[2:]), 2)}
+
+
+def earlier_values(deal, quote=None, plan=None, mark=None):
+    """The closure form filled from everything already entered on the lead (closure_form.json _earlier): the deal's own
+    fields (stage forms and the lead qualification form write there), the qualification form's rooms and sums, the value
+    the Sales Head set on the sheet, then the Payment Awaited plan, the latest word on the money."""
+    fields = closure_fields()
+    values = {k: fit(fields[k], first(deal, src)) for k, src in CLOSURE['prefill'].items() if k in fields}
+    ref = deal.get('Architect_Refferal')
+    if isinstance(ref, dict) and ref.get('id'):  # Zoho's architect lookup: the dropdown keeps the id
+        values.update(Architect_Refferal=str(ref['id']), Architect_Involved='Yes')
+    totals = (quote or {}).get('totals') or {}
+    rooms = (quote or {}).get('rooms') or []
+    products = [p for prefix, p in CLOSURE.get('productOfStyle', {}).items() if any(r.get('style', '').startswith(prefix) for r in rooms)]
+    if products and not values.get('Product_Names'):
+        values['Product_Names'] = fit(fields['Product_Names'], products)
+    value = next((v for v in ((plan or {}).get('value'), mark, totals.get('afterDiscount')) if v not in (None, '')), None)
+    if value is not None:
+        values['Order_Amount'] = float(value)
+    if totals:  # the quote's price before any discount, and its freight; the rest of the breakdown is money_flow
+        values.update(Details_Offer_Price=totals.get('beforeTax'), Freight=totals.get('transport'))
+    if plan:
+        values.update({k: v for k, v in (('Selected_Milestone', plan.get('plan')), ('Management_Discount', plan.get('managementDiscount')),
+                                         ('Accessories', plan.get('accessoriesPct'))) if v not in (None, '')})
+    if values.get('Order_Amount'):
+        values.update(money_flow(values))
+    return {k: v for k, v in values.items() if v not in (None, '', [])}
+
+
 def register_closure(app, engine, who, access):
     @app.get('/api/sales/places')
     def place_list(request: Request, response: Response):
@@ -518,14 +561,14 @@ def register_closure(app, engine, who, access):
             if not deal:
                 raise HTTPException(404, 'That lead is not in the Zoho mirror.')
             saved = db.execute(text('select fields, closed_by, closed_at, zoho_order_id from sales_closures where deal_id = :i'), {'i': deal_id}).first()
-            plan = db.execute(text("select data from sales_deal_forms where deal_id = :i and form = 'plan'"), {'i': deal_id}).scalar()
-        values = dict(saved.fields) if saved else {k: fit(closure_fields()[k], first(deal.data, src)) for k, src in CLOSURE['prefill'].items()}
+            forms = dict(db.execute(text("select form, data from sales_deal_forms where deal_id = :i and form in ('quote', 'plan')"), {'i': deal_id}).all())
+            mark = db.execute(text('select value from sales_marks where deal_id = :i'), {'i': deal_id}).scalar()
+        values = earlier_values(deal.data, forms.get('quote'), forms.get('plan'), mark)
+        if saved:  # a closure saved before keeps its own answers; only its gaps come from what was entered since
+            values.update({k: v for k, v in saved.fields.items() if v not in (None, '', [])})
         for f in closure_fields().values():  # India unless the deal says otherwise
             if f['type'] == 'country' and not values.get(f['key']):
                 values[f['key']] = PLACES['default']
-        if plan and not saved:  # the lead's Payment Awaited plan: what was agreed starts the closure form
-            values.update({k: v for k, v in (('Selected_Milestone', plan.get('plan')), ('Order_Amount', plan.get('value')),
-                                             ('Management_Discount', plan.get('managementDiscount')), ('Accessories', plan.get('accessoriesPct'))) if v})
         return {'dealId': deal_id, 'title': deal.title, 'owner': (deal.data.get('Owner') or {}).get('name'), 'groups': CLOSURE['groups'],
                 'values': {k: v for k, v in values.items() if v not in (None, '')}, 'closedAt': saved.closed_at.isoformat() if saved else None,
                 'zohoOrderId': saved.zoho_order_id if saved else None, 'colours': stage_form.colours(), 'sameAsBilling': CLOSURE['sameAsBilling'],
@@ -598,6 +641,8 @@ def register_closure(app, engine, who, access):
         else:
             raw['Same_as_Billing_Address'] = 'No'
         fields, problems = clean_closure(raw)  # Zoho's closure needs the whole shipping address either way
+        if fields.get('Order_Amount'):  # the price breakdown follows the order's own money, never typed
+            fields.update({k: v for k, v in money_flow(fields).items() if k in closure_fields()})
         if problems:
             raise HTTPException(422, '; '.join(problems[:4]) + ('…' if len(problems) > 4 else ''))
         ret = CLOSURE['retention']
