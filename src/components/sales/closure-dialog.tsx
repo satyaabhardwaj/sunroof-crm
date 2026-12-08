@@ -13,13 +13,33 @@ import { cn } from "@/lib/utils";
 import { DealFiles } from "./deal-files";
 import { zohoChip } from "./tones";
 
-type Field = { key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean; defaultToday?: boolean };
+/** `country`: the country field a state list follows; `fills`: what choosing an architect fills (name, phone, commission). */
+type Field = {
+  key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean; defaultToday?: boolean;
+  country?: string; fills?: { name: string; phone: string; commission: string };
+};
 /** A group behind a switch (backend/closure_form.json "reveal"): closed until needed; `key` is the Zoho field the switch writes. */
 type Reveal = { label: string; key?: string; on?: string; off?: string };
 /** `files`: a place to add files in this group; needed once `requiredWith` holds something (the receipt with the money). */
-type Group = { group: string; hint?: string; reveal?: Reveal; fields: Field[]; files?: { kind: string; label: string; requiredWith?: string } };
+/** `sameAs`: a button that makes this group a copy of another (the shipping address = the billing one), kept in step. */
+type Group = {
+  group: string; hint?: string; reveal?: Reveal; fields: Field[]; sameAs?: { key: string; label: string };
+  /** Files in this group: needed once `requiredWith` holds something, or always (`required`) unless Zoho already has one (`unlessZohoFile`). */
+  files?: { kind: string; label: string; requiredWith?: string; required?: boolean; unlessZohoFile?: boolean };
+  /** Show the milestone breakdown of the payment plan here. */
+  breakdown?: boolean;
+};
+type Places = { default: string; countries: string[]; states: Record<string, string[]>; other: string[] };
+type Architect = { id: string; name: string; commission: number | null; phone: string | null };
 type ZohoFile = { kind: "field" | "attachment"; id: string; name: string; size: number | null; at: string | null; by: string | null; closure: boolean };
-type Form = { dealId: string; title: string; owner: string | null; groups: Group[]; values: Record<string, unknown>; closedAt: string | null; zohoOrderId: string | null; colours: Record<string, Record<string, string>> };
+type Form = {
+  dealId: string; title: string; owner: string | null; groups: Group[]; values: Record<string, unknown>; closedAt: string | null; zohoOrderId: string | null;
+  colours: Record<string, Record<string, string>>;
+  /** Shipping field → the billing field it copies when "Same as billing address" is on. */
+  sameAsBilling: Record<string, string>;
+  /** Tax Type → GST %, and the plan's milestone names, for the breakdown. */
+  taxRates: Record<string, number>; milestones: string[];
+};
 
 const api = createApiClient();
 const select = "h-11 w-full rounded-xl border border-input bg-surface px-3 text-callout focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
@@ -39,6 +59,8 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
     enabled: !!dealId,
     queryFn: async () => (await api.get<{ files: ZohoFile[] }>(`/api/sales/closure/${dealId}/files`)).data.files,
   });
+  const places = useQuery({ queryKey: ["places"], enabled: !!dealId, staleTime: Infinity, queryFn: async () => (await api.get<Places>("/api/sales/places")).data });
+  const architects = useQuery({ queryKey: ["architects"], enabled: !!dealId, staleTime: 10 * 60_000, queryFn: async () => (await api.get<{ architects: Architect[] }>("/api/sales/architects")).data.architects });
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [problem, setProblem] = useState("");
@@ -75,7 +97,16 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
   const groups = form.data?.groups ?? [];
   const shown = (g: Group) => !g.reveal || open[g.group];
   const [fileCounts, setFileCounts] = useState<Record<string, number>>({});
-  const fileNeeded = (g: Group) => !!g.files?.requiredWith && filled(values[g.files.requiredWith]);
+  const sameOn = (form.data?.groups ?? []).some((g) => g.sameAs && values[g.sameAs.key] === "Yes");
+  useEffect(() => {
+    if (!sameOn || !form.data) return;
+    const map = form.data.sameAsBilling;
+    if (Object.entries(map).every(([ship, bill]) => values[ship] === values[bill])) return;
+    setValues((x) => ({ ...x, ...Object.fromEntries(Object.entries(map).map(([ship, bill]) => [ship, x[bill] ?? ""])) }));
+  }, [sameOn, values, form.data]);
+  const zohoHasClosure = !!files.data?.some((f) => f.closure);
+  const fileNeeded = (g: Group) =>
+    !!g.files && ((!!g.files.requiredWith && filled(values[g.files.requiredWith])) || (!!g.files.required && !(g.files.unlessZohoFile && zohoHasClosure)));
   const missing = useMemo(
     () =>
       groups.filter(shown).flatMap((g) => [
@@ -100,9 +131,66 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
     }
   }
 
-  const input = (f: Field) => {
+  const input = (f: Field, locked = false) => {
     const v = values[f.key];
     const id = "cf-" + f.key;
+    if (f.type === "country" || f.type === "state") {
+      const p = places.data;
+      const country = f.type === "state" ? String(values[f.country!] || p?.default || "") : "";
+      const own = f.type === "state" ? (p?.states[country] ?? []) : (p?.countries ?? []);
+      return (
+        <select
+          id={id}
+          className={cn(select, locked && "opacity-70")}
+          disabled={locked || !p}
+          value={String(v ?? "")}
+          onChange={(e) => {
+            set(f.key, e.target.value);
+            // A new country empties its state, unless that state is also one of the new country's.
+            if (f.type === "country") for (const s of groups.flatMap((g) => g.fields)) if (s.country === f.key && !(p?.states[e.target.value] ?? []).includes(String(values[s.key] ?? ""))) set(s.key, "");
+          }}
+        >
+          <option value="">{p ? "Choose…" : "Loading…"}</option>
+          {own.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+          {f.type === "state" && !!p?.other.length && (
+            <optgroup label="Other states">
+              {p.other.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      );
+    }
+    if (f.type === "architect") {
+      const list = architects.data ?? [];
+      return (
+        <select
+          id={id}
+          className={select}
+          value={String(v ?? "")}
+          onChange={(e) => {
+            const a = list.find((x) => x.id === e.target.value);
+            set(f.key, e.target.value);
+            if (a && f.fills) {
+              set(f.fills.name, a.name);
+              if (a.phone) set(f.fills.phone, a.phone);
+              if (a.commission != null) set(f.fills.commission, String(a.commission));
+            }
+          }}
+        >
+          <option value="">{architects.isLoading ? "Loading Zoho's architects…" : "Choose an architect…"}</option>
+          {list.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+              {a.commission != null ? ` · ${a.commission}%` : ""}
+            </option>
+          ))}
+        </select>
+      );
+    }
     // Up to six choices: one tap each. Longer lists (the state) stay a dropdown.
     if (f.type === "pick" && (f.options?.length ?? 0) <= 6)
       return (
@@ -116,7 +204,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
       );
     if (f.type === "pick")
       return (
-        <select id={id} className={select} value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)}>
+        <select id={id} className={cn(select, locked && "opacity-70")} disabled={locked} value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)}>
           <option value="">Choose…</option>
           {f.options?.map((o) => (
             <option key={o} value={o}>
@@ -146,11 +234,46 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
         inputMode={["money", "number", "percent"].includes(f.type) ? "decimal" : type === "tel" ? "tel" : undefined}
         placeholder={f.type === "money" ? "₹" : f.type === "percent" ? "%" : undefined}
         value={String(v ?? "")}
+        disabled={locked}
         onChange={(e) => set(f.key, e.target.value)}
       />
     );
   };
 
+  const isSame = (g: Group) => !!g.sameAs && values[g.sameAs.key] === "Yes";
+  const num = (k: string) => Number(String(values[k] ?? "").replace(/[^\d.]/g, "")) || 0;
+  /** The plan's milestones as Zoho's form shows them: the bank part (value − management discount, with GST) by share,
+   *  the management part (with its accessories %) on the first. */
+  const breakdown = () => {
+    const shares = (String(values.Selected_Milestone ?? "").match(/\d+/g) ?? []).map(Number);
+    if (!shares.length || !form.data) return null;
+    const value = num("Order_Amount"), mgmt = Math.min(num("Management_Discount"), value);
+    const gst = form.data.taxRates[String(values.Tax_Type ?? "")] ?? 0;
+    const bank = (value - mgmt) * (1 + gst / 100), management = mgmt * (1 + num("Accessories") / 100);
+    return (
+      <table className="w-full text-footnote">
+        <caption className="pb-1 text-left text-muted-foreground">Milestone breakdown · bank {gst ? `with ${gst}% GST` : "(set Tax in the price breakdown)"}</caption>
+        <tbody>
+          {shares.map((share, i) => (
+            <tr key={i} className="border-t border-border/60">
+              <td className="py-1.5">{form.data!.milestones[i] ?? `Milestone ${i + 1}`}</td>
+              <td className="tabular py-1.5 text-right">{share}%</td>
+              <td className="tabular py-1.5 text-right">₹{Math.round((bank * share) / 100).toLocaleString("en-IN")}</td>
+              <td className="tabular py-1.5 text-right text-muted-foreground">{i === 0 && management ? `+ ₹${Math.round(management).toLocaleString("en-IN")} mgmt` : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
+  const extras = (g: Group) => (
+    <>
+      {g.breakdown && breakdown()}
+      {g.files && dealId && (
+        <DealFiles dealId={dealId} kind={g.files.kind} label={g.files.label} needed={fileNeeded(g)} onCount={(n) => setFileCounts((c) => (c[g.files!.kind] === n ? c : { ...c, [g.files!.kind]: n }))} />
+      )}
+    </>
+  );
   const fieldGrid = (g: Group) => (
     <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
       {g.fields
@@ -161,7 +284,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
               {f.label}
               {f.required && !filled(values[f.key]) && <span className="text-danger"> · needed</span>}
             </label>
-            {input(f)}
+            {input(f, isSame(g) && f.key in (form.data?.sameAsBilling ?? {}))}
           </div>
         ))}
     </div>
@@ -189,11 +312,19 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
               .filter((g) => !g.reveal)
               .map((g) => (
                 <section key={g.group} aria-label={g.group} className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-1">
-                  <div>
-                    <h3 className="text-headline">{g.group}</h3>
-                    {g.hint && <p className="text-footnote text-muted-foreground">{g.hint}</p>}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-headline">{g.group}</h3>
+                      {g.hint && <p className="text-footnote text-muted-foreground">{g.hint}</p>}
+                    </div>
+                    {g.sameAs && (
+                      <Chip on={isSame(g)} onClick={() => set(g.sameAs!.key, isSame(g) ? "No" : "Yes")}>
+                        {g.sameAs.label}
+                      </Chip>
+                    )}
                   </div>
                   {fieldGrid(g)}
+                  {extras(g)}
                 </section>
               ))}
 
@@ -208,9 +339,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
                       {open[g.group] && (
                         <div className="grid gap-4 border-t border-border/60 bg-surface-2/40 p-4">
                           {fieldGrid(g)}
-                          {g.files && dealId && (
-                            <DealFiles dealId={dealId} kind={g.files.kind} label={g.files.label} needed={fileNeeded(g)} onCount={(n) => setFileCounts((c) => (c[g.files!.kind] === n ? c : { ...c, [g.files!.kind]: n }))} />
-                          )}
+                          {extras(g)}
                         </div>
                       )}
                     </li>

@@ -26,7 +26,7 @@ from core.server import safe_name
 from . import zoho_push
 from .storage import Attachments
 
-KINDS = ('receipt', 'site')
+KINDS = ('receipt', 'site', 'closure')  # payment receipt, where the sunroof goes, the order closure form
 MAX_BYTES = 15 * 1024 * 1024
 FILE_LIMIT = 10
 OWNER_PREFIX = 'sales-deal-'

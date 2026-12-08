@@ -22,6 +22,10 @@ from sqlalchemy import select, text
 
 from .models import state
 from . import stage_form, zoho_push
+from .sales_quote import config as quote_config
+from .places import places as load_places
+
+PLACES = load_places()
 
 HERE = Path(__file__).resolve().parent
 CFG = json.loads((HERE / 'sales_sheet.json').read_text(encoding='utf-8'))
@@ -451,6 +455,16 @@ def clean_closure(raw):
             v = [x for x in (v if isinstance(v, list) else [v]) if x]
             if f.get('options') and any(x not in f['options'] for x in v):
                 problems.append(f['label'] + ': choose from the list'); continue
+        elif t == 'country':
+            if v not in PLACES['countries']:
+                problems.append(f['label'] + ': choose a country from the list'); continue
+        elif t == 'state':
+            country = raw.get(f['country']) or PLACES['default']
+            if v not in PLACES['states'].get(country, []) and v not in PLACES['other']:
+                problems.append(f['label'] + ': choose a state of ' + country); continue
+        elif t == 'architect':
+            if not re.fullmatch(r'\d{6,25}', str(v)):
+                problems.append(f['label'] + ': choose from the list'); continue
         elif t == 'tel':
             if not re.fullmatch(r'[+\d][\d\s-]{6,19}', str(v)):
                 problems.append(f['label'] + ': type a phone number'); continue
@@ -460,7 +474,42 @@ def clean_closure(raw):
     return out, problems
 
 
+ARCHITECT_LINKS = (('Deals', 'Architect_Commission_Percent'), ('Orders_V2', 'Architect_Commission'))  # where Zoho names an architect
+
+
+def architects(db):
+    """Zoho's architects: the contacts its deals and orders name as Architect_Refferal, each with the commission % last
+    given to them there (newest first) and their phone from the Contacts mirror. Most used first."""
+    seen = {}
+    for module, pct in ARCHITECT_LINKS:
+        for r in db.execute(text("""select data->'Architect_Refferal'->>'id' as id, data->'Architect_Refferal'->>'name' as name,
+                                         data->>:pct as pct, modified_time from zoho_records
+                                  where module = :m and data->'Architect_Refferal'->>'id' is not null"""), {'m': module, 'pct': pct}):
+            a = seen.setdefault(r.id, {'id': r.id, 'name': r.name, 'commission': None, 'uses': 0, 'at': None})
+            a['uses'] += 1
+            if r.pct not in (None, '') and (a['at'] is None or (r.modified_time and r.modified_time > a['at'])):
+                a.update(commission=float(r.pct), at=r.modified_time)
+    phones = {r.id: r.phone for r in db.execute(text("""select id, coalesce(data->>'Mobile', data->>'Phone') as phone from zoho_records
+                                                        where module = 'Contacts' and id = any(:ids)"""), {'ids': list(seen)})}
+    out = [{'id': a['id'], 'name': (a['name'] or '').strip(), 'commission': a['commission'], 'phone': phones.get(a['id'])} for a in seen.values()]
+    return sorted(out, key=lambda a: (-seen[a['id']]['uses'], a['name'].casefold()))
+
+
 def register_closure(app, engine, who, access):
+    @app.get('/api/sales/places')
+    def place_list(request: Request, response: Response):
+        """Countries and their states for the address fields (Zoho's names); fixed, so kept by the browser for a day."""
+        access(request, own=True)
+        response.headers['Cache-Control'] = 'private, max-age=86400'
+        return {k: PLACES[k] for k in ('default', 'countries', 'states', 'other')}
+
+    @app.get('/api/sales/architects')
+    def architect_list(request: Request):
+        """For the closure form's architect dropdown (picking one fills their phone and commission)."""
+        access(request, own=True)
+        with engine.connect() as db:
+            return {'architects': architects(db)}
+
     @app.get('/api/sales/closure/{deal_id}')
     def closure_form(deal_id: str, request: Request):
         access(request, deal=deal_id)
@@ -471,12 +520,16 @@ def register_closure(app, engine, who, access):
             saved = db.execute(text('select fields, closed_by, closed_at, zoho_order_id from sales_closures where deal_id = :i'), {'i': deal_id}).first()
             plan = db.execute(text("select data from sales_deal_forms where deal_id = :i and form = 'plan'"), {'i': deal_id}).scalar()
         values = dict(saved.fields) if saved else {k: fit(closure_fields()[k], first(deal.data, src)) for k, src in CLOSURE['prefill'].items()}
+        for f in closure_fields().values():  # India unless the deal says otherwise
+            if f['type'] == 'country' and not values.get(f['key']):
+                values[f['key']] = PLACES['default']
         if plan and not saved:  # the lead's Payment Awaited plan: what was agreed starts the closure form
             values.update({k: v for k, v in (('Selected_Milestone', plan.get('plan')), ('Order_Amount', plan.get('value')),
-                                             ('Management_Discount', plan.get('managementTotal'))) if v})
+                                             ('Management_Discount', plan.get('managementDiscount')), ('Accessories', plan.get('accessoriesPct'))) if v})
         return {'dealId': deal_id, 'title': deal.title, 'owner': (deal.data.get('Owner') or {}).get('name'), 'groups': CLOSURE['groups'],
                 'values': {k: v for k, v in values.items() if v not in (None, '')}, 'closedAt': saved.closed_at.isoformat() if saved else None,
-                'zohoOrderId': saved.zoho_order_id if saved else None, 'colours': stage_form.colours()}
+                'zohoOrderId': saved.zoho_order_id if saved else None, 'colours': stage_form.colours(), 'sameAsBilling': CLOSURE['sameAsBilling'],
+                'taxRates': CLOSURE['taxRates'], 'milestones': quote_config()['milestones']}
 
     class Closure(BaseModel):
         model_config = ConfigDict(extra='forbid')
@@ -523,19 +576,38 @@ def register_closure(app, engine, who, access):
         return Response(body, media_type=ctype, headers={'Content-Disposition': ('inline' if safe else 'attachment') + "; filename*=UTF-8''" + quote(name),
                                                          'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=600'})
 
+    def has_closure_file(deal_id):
+        """Zoho's closure needs the order closure form: uploaded here, or already on the deal in Zoho."""
+        with engine.connect() as db:
+            if db.execute(text("select 1 from sales_deal_files where deal_id = :d and kind = 'closure'"), {'d': deal_id}).first():
+                return True
+        if deal_id.startswith('crm-') or not re.fullmatch(r'\d{6,25}', deal_id):
+            return False
+        from measurement.backend.mapping import ZohoError
+        try:
+            return any(f['closure'] for f in deal_files(deal_id))
+        except ZohoError:
+            return True  # Zoho cannot be asked right now: do not block the closure on it
+
     @app.post('/api/sales/closure')
     def close(body: Closure, request: Request):
         user, _ = access(request, change=True, deal=body.dealId, sm_may=True)  # a sales manager closes their own deals
-        fields, problems = clean_closure(body.fields)
+        raw = dict(body.fields)
+        if raw.get('Same_as_Billing_Address') == 'Yes':  # "Same as billing address": the shipping address is the billing one
+            raw.update({ship: raw.get(bill) for ship, bill in CLOSURE['sameAsBilling'].items()})
+        else:
+            raw['Same_as_Billing_Address'] = 'No'
+        fields, problems = clean_closure(raw)  # Zoho's closure needs the whole shipping address either way
         if problems:
             raise HTTPException(422, '; '.join(problems[:4]) + ('…' if len(problems) > 4 else ''))
-        if fields.get('Same_as_Billing_Address') != 'No':  # the site is the billing address unless switched (one click)
-            fields.update({ship: fields[bill] for ship, bill in CLOSURE['sameAsBilling'].items() if fields.get(bill) not in (None, '')})
-            fields['Same_as_Billing_Address'] = 'Yes'
-        else:  # another address: Zoho's closure needs all of it
-            gaps = [closure_fields()[k]['label'] for k in CLOSURE['sameAsBilling'] if fields.get(k) in (None, '')]
-            if gaps:
-                raise HTTPException(422, 'Site address: ' + ', '.join(gaps) + ' needed')
+        ret = CLOSURE['retention']
+        if fields.get(ret['percent']):
+            if fields[ret['percent']] > ret['max']:
+                raise HTTPException(422, 'Retention: at most %d%%.' % ret['max'])
+            if not fields.get(ret['note']):
+                raise HTTPException(422, 'Retention: the retention note is needed.')
+        if not has_closure_file(body.dealId):
+            raise HTTPException(422, 'Order closure form: upload it (Zoho has none on this deal).')
         b = CLOSURE['booking']
         receipts = []
         if fields.get(b['amount']):
@@ -569,7 +641,8 @@ def register_closure(app, engine, who, access):
             db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) where module = 'Deals' and id = :i"""),
                        {'s': CLOSURE['dealStage'], 'i': body.dealId})
             owner = (deal.data.get('Owner') or {}).get('id')
-            order = dict(order_part, **{CLOSURE['dealLookup']: {'id': body.dealId}}, **({'Owner': {'id': owner}} if owner else {}))
+            lookups = {k: {'id': v} for k, v in order_part.items() if closure_fields()[k]['type'] == 'architect'}  # Zoho lookups take {id}
+            order = dict(order_part, **lookups, **{CLOSURE['dealLookup']: {'id': body.dealId}}, **({'Owner': {'id': owner}} if owner else {}))
             if again:
                 # A corrected form: the order queued before (if still unsent) is replaced, never sent twice.
                 db.execute(text("delete from zoho_outbox where status = 'queued' and module = 'Orders_V2' and action = 'create' and crm_ref = :r"), {'r': body.dealId})

@@ -3,6 +3,7 @@
  "groups": [
   {
    "group": "The order",
+   "hint": "Filled in from the lead where Zoho has it.",
    "fields": [
     {
      "key": "Name",
@@ -15,16 +16,6 @@
      "label": "Mobile",
      "type": "tel",
      "required": true
-    },
-    {
-     "key": "Order_Type_Customer_Type",
-     "label": "Client type",
-     "type": "pick",
-     "required": true,
-     "options": [
-      "B2B",
-      "B2C"
-     ]
     },
     {
      "key": "Product_Names",
@@ -40,7 +31,7 @@
     },
     {
      "key": "Order_Amount",
-     "label": "Order amount",
+     "label": "Order value",
      "type": "money",
      "required": true
     },
@@ -51,6 +42,27 @@
      "required": true,
      "defaultToday": true
     },
+    {
+     "key": "Region",
+     "label": "Region",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "Delhi NCR",
+      "North India",
+      "Central India",
+      "East India",
+      "West India",
+      "South India"
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Payment term structure",
+   "hint": "How the client pays, as Zoho's milestone form.",
+   "breakdown": true,
+   "fields": [
     {
      "key": "Selected_Milestone",
      "label": "Payment plan",
@@ -63,8 +75,113 @@
       "50 · 25 · 25"
      ]
     }
-   ],
-   "hint": "Filled in from the lead where Zoho has it. Check and add what is missing."
+   ]
+  },
+  {
+   "group": "Management discount",
+   "hint": "The cash part and its accessories %. Stays in the CRM, never sent to Zoho.",
+   "fields": [
+    {
+     "key": "Management_Discount",
+     "label": "Management discount (₹)",
+     "type": "money"
+    },
+    {
+     "key": "Accessories",
+     "label": "Accessories (%)",
+     "type": "percent"
+    }
+   ]
+  },
+  {
+   "group": "Booking amount",
+   "hint": "Order booking amount: payment details, as Zoho's form.",
+   "files": {
+    "kind": "receipt",
+    "label": "Payment receipt (screenshot or bank receipt)",
+    "requiredWith": "Details_Advance_Paid"
+   },
+   "fields": [
+    {
+     "key": "Details_Advance_Paid",
+     "label": "Paid amount",
+     "type": "money"
+    },
+    {
+     "key": "Booking_Payment_Date",
+     "label": "Payment date",
+     "type": "date"
+    },
+    {
+     "key": "Booking_Payment_Mode",
+     "label": "Mode",
+     "type": "pick",
+     "options": [
+      "Bank transfer",
+      "UPI",
+      "Cheque",
+      "PDC",
+      "Cash",
+      "Card",
+      "Other"
+     ]
+    },
+    {
+     "key": "Booking_Payment_Reference",
+     "label": "Payment reference number",
+     "type": "text"
+    },
+    {
+     "key": "TDS",
+     "label": "TDS %",
+     "type": "percent"
+    }
+   ]
+  },
+  {
+   "group": "Retention",
+   "reveal": {
+    "label": "Retention milestone (optional, up to 15%)"
+   },
+   "hint": "Withheld until the project closes (B2B).",
+   "fields": [
+    {
+     "key": "Retention_Percent",
+     "label": "Retention (%)",
+     "type": "percent"
+    },
+    {
+     "key": "Retention_Note",
+     "label": "Retention note: terms, conditions, reason",
+     "type": "text"
+    }
+   ]
+  },
+  {
+   "group": "Order closure form",
+   "hint": "Upload it here unless it is already on the deal in Zoho.",
+   "fields": [],
+   "files": {
+    "kind": "closure",
+    "label": "Upload order closure form",
+    "required": true,
+    "unlessZohoFile": true
+   }
+  },
+  {
+   "group": "Client type",
+   "fields": [
+    {
+     "key": "Order_Type_Customer_Type",
+     "label": "Order type / customer type",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "B2B",
+      "B2C"
+     ]
+    }
+   ]
   },
   {
    "group": "Billing address",
@@ -95,47 +212,17 @@
      "required": true
     },
     {
+     "key": "Billing_Address_Country_Region",
+     "label": "Country",
+     "type": "country",
+     "required": true
+    },
+    {
      "key": "Billing_Address_State_Province",
      "label": "State",
-     "type": "pick",
+     "type": "state",
      "required": true,
-     "options": [
-      "Andaman and Nicobar Islands",
-      "Andhra Pradesh",
-      "Arunachal Pradesh",
-      "Assam",
-      "Bihar",
-      "Chandigarh",
-      "Chhattisgarh",
-      "Dadra and Nagar Haveli and Daman and Diu",
-      "Delhi",
-      "Goa",
-      "Gujarat",
-      "Haryana",
-      "Himachal Pradesh",
-      "Jammu and Kashmir",
-      "Jharkhand",
-      "Karnataka",
-      "Kerala",
-      "Ladakh",
-      "Lakshadweep",
-      "Madhya Pradesh",
-      "Maharashtra",
-      "Manipur",
-      "Meghalaya",
-      "Mizoram",
-      "Nagaland",
-      "Odisha",
-      "Puducherry",
-      "Rajasthan",
-      "Sikkim",
-      "Tamil Nadu",
-      "Telangana",
-      "Tripura",
-      "Uttar Pradesh",
-      "Uttarakhand",
-      "West Bengal"
-     ]
+     "country": "Billing_Address_Country_Region"
     },
     {
      "key": "Billing_Address_Zip_Postal_Code",
@@ -157,23 +244,67 @@
    ]
   },
   {
-   "group": "Region",
+   "group": "Shipping address",
+   "hint": "Where the sunroof goes.",
    "fields": [
     {
-     "key": "Region",
-     "label": "Region",
+     "key": "Same_as_Billing_Address",
+     "label": "Same as billing",
      "type": "pick",
-     "required": true,
      "options": [
-      "Delhi NCR",
-      "North India",
-      "Central India",
-      "East India",
-      "West India",
-      "South India"
-     ]
+      "Yes",
+      "No"
+     ],
+     "hidden": true
+    },
+    {
+     "key": "Shipping_Address_Flat_House_No_Building_Apartment",
+     "label": "Flat / house / building",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Shipping_Address_Street_Address",
+     "label": "Street",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Shipping_Address_Country_Region",
+     "label": "Country",
+     "type": "country",
+     "required": true
+    },
+    {
+     "key": "Shipping_Address_State_Province",
+     "label": "State",
+     "type": "state",
+     "required": true,
+     "country": "Shipping_Address_Country_Region"
+    },
+    {
+     "key": "Shipping_Address_City",
+     "label": "City",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Shipping_Address_Zip_Postal_Code",
+     "label": "PIN code",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Shipping_Floor",
+     "label": "Floor",
+     "type": "text",
+     "required": true
     }
-   ]
+   ],
+   "sameAs": {
+    "key": "Same_as_Billing_Address",
+    "label": "Same as billing address"
+   }
   },
   {
    "group": "Delivery",
@@ -182,6 +313,12 @@
      "key": "Expected_Rafter_Installation_Date",
      "label": "Rafter installation (expected)",
      "type": "date",
+     "required": true
+    },
+    {
+     "key": "Google_Map_Location",
+     "label": "Location (Google Maps link)",
+     "type": "url",
      "required": true
     },
     {
@@ -234,9 +371,20 @@
      "hidden": true
     },
     {
+     "key": "Architect_Refferal",
+     "label": "Architect",
+     "type": "architect",
+     "fills": {
+      "name": "Architect",
+      "phone": "Ar_Phone",
+      "commission": "Architect_Commission"
+     }
+    },
+    {
      "key": "Architect",
      "label": "Architect",
-     "type": "text"
+     "type": "text",
+     "hidden": true
     },
     {
      "key": "Ar_Phone",
@@ -283,157 +431,6 @@
    }
   },
   {
-   "group": "Site address",
-   "fields": [
-    {
-     "key": "Same_as_Billing_Address",
-     "label": "Same as billing",
-     "type": "pick",
-     "options": [
-      "Yes",
-      "No"
-     ],
-     "hidden": true
-    },
-    {
-     "key": "Shipping_Address_City",
-     "label": "City",
-     "type": "text"
-    },
-    {
-     "key": "Shipping_Address_Flat_House_No_Building_Apartment",
-     "label": "Flat / house / building",
-     "type": "text"
-    },
-    {
-     "key": "Shipping_Address_Street_Address",
-     "label": "Street",
-     "type": "text"
-    },
-    {
-     "key": "Shipping_Address_State_Province",
-     "label": "State",
-     "type": "pick",
-     "options": [
-      "Andaman and Nicobar Islands",
-      "Andhra Pradesh",
-      "Arunachal Pradesh",
-      "Assam",
-      "Bihar",
-      "Chandigarh",
-      "Chhattisgarh",
-      "Dadra and Nagar Haveli and Daman and Diu",
-      "Delhi",
-      "Goa",
-      "Gujarat",
-      "Haryana",
-      "Himachal Pradesh",
-      "Jammu and Kashmir",
-      "Jharkhand",
-      "Karnataka",
-      "Kerala",
-      "Ladakh",
-      "Lakshadweep",
-      "Madhya Pradesh",
-      "Maharashtra",
-      "Manipur",
-      "Meghalaya",
-      "Mizoram",
-      "Nagaland",
-      "Odisha",
-      "Puducherry",
-      "Rajasthan",
-      "Sikkim",
-      "Tamil Nadu",
-      "Telangana",
-      "Tripura",
-      "Uttar Pradesh",
-      "Uttarakhand",
-      "West Bengal"
-     ]
-    },
-    {
-     "key": "Shipping_Address_Zip_Postal_Code",
-     "label": "PIN code",
-     "type": "text"
-    },
-    {
-     "key": "Shipping_Floor",
-     "label": "Floor",
-     "type": "text"
-    },
-    {
-     "key": "Google_Map_Location",
-     "label": "Google Maps link",
-     "type": "url"
-    }
-   ],
-   "reveal": {
-    "label": "The site is at another address",
-    "key": "Same_as_Billing_Address",
-    "on": "No",
-    "off": "Yes"
-   }
-  },
-  {
-   "group": "Booking amount",
-   "reveal": {
-    "label": "Booking amount"
-   },
-   "hint": "Becomes the order's first payment: the Sales Head approves it, then Accounts.",
-   "fields": [
-    {
-     "key": "Details_Advance_Paid",
-     "label": "Amount",
-     "type": "money"
-    },
-    {
-     "key": "Booking_Payment_Date",
-     "label": "Payment date",
-     "type": "date"
-    },
-    {
-     "key": "Booking_Payment_Mode",
-     "label": "Mode",
-     "type": "pick",
-     "options": [
-      "Bank transfer",
-      "UPI",
-      "Cheque",
-      "PDC",
-      "Cash",
-      "Card",
-      "Other"
-     ]
-    },
-    {
-     "key": "Booking_Payment_Reference",
-     "label": "Payment reference number",
-     "type": "text"
-    },
-    {
-     "key": "TDS",
-     "label": "TDS %",
-     "type": "percent"
-    },
-    {
-     "key": "Details_Prod_Payment",
-     "label": "Production payment",
-     "type": "money"
-    },
-    {
-     "key": "Details_Reqd_Dispatch",
-     "label": "Due before dispatch",
-     "type": "money"
-    }
-   ],
-   "files": {
-    "kind": "receipt",
-    "label": "Payment receipt (screenshot or bank receipt)",
-    "requiredWith": "Details_Advance_Paid"
-   }
-  },
-  {
    "group": "Price breakdown",
    "fields": [
     {
@@ -472,8 +469,13 @@
      "type": "money"
     },
     {
-     "key": "Management_Discount",
-     "label": "Management discount",
+     "key": "Details_Prod_Payment",
+     "label": "Production payment",
+     "type": "money"
+    },
+    {
+     "key": "Details_Reqd_Dispatch",
+     "label": "Due before dispatch",
      "type": "money"
     }
    ],
@@ -564,9 +566,6 @@
   "Tax_Type": [
    "Tax_Type"
   ],
-  "Management_Discount": [
-   "Management_Discount"
-  ],
   "Freight": [
    "Freight"
   ],
@@ -616,6 +615,12 @@
   ],
   "EC_Visited": [
    "EC_Visited"
+  ],
+  "Billing_Address_Country_Region": [
+   "Billing_Address_Country_Region"
+  ],
+  "Shipping_Address_Country_Region": [
+   "Shipping_Address_Country_Region"
   ]
  },
  "dealStage": "Closed",
@@ -635,12 +640,15 @@
   "Expected_Rafter_Installation_Date",
   "Express_delivery_needed",
   "Did_the_customer_see_our_product_in_our_EC_before",
-  "EC_Visited"
+  "EC_Visited",
+  "Billing_Address_Country_Region"
  ],
  "crmOnly": [
   "Booking_Payment_Date",
   "Booking_Payment_Mode",
-  "Booking_Payment_Reference"
+  "Booking_Payment_Reference",
+  "Retention_Note",
+  "Retention_Percent"
  ],
  "sameAsBilling": {
   "Shipping_Address_Flat_House_No_Building_Apartment": "Billing_Address_Flat_House_No_Building_Apartment_N",
@@ -648,7 +656,8 @@
   "Shipping_Address_City": "Billing_Address_City",
   "Shipping_Address_State_Province": "Billing_Address_State_Province",
   "Shipping_Address_Zip_Postal_Code": "Billing_Address_Zip_Postal_Code",
-  "Shipping_Floor": "Billing_Floor"
+  "Shipping_Floor": "Billing_Floor",
+  "Shipping_Address_Country_Region": "Billing_Address_Country_Region"
  },
  "booking": {
   "amount": "Details_Advance_Paid",
@@ -662,5 +671,17 @@
   "share": "booking",
   "files": "receipt"
  },
- "_closure2": "8 Dec 2026, owner's meeting: Full/Split removed (never used); client type B2B/B2C, the billing address, the delivery questions and the booking money, as Zoho's closure needs them so the post-sales team gets everything in one go. 'dealFields' go to the Deal (where Zoho keeps them), the rest to the Orders V2 record; 'crmOnly' never leaves the CRM (the booking money (Zoho's Advance paid, with its date, mode and reference) also becomes the CRM order's first payment: PDC and cash are management money). The site address is the billing one unless switched (sameAsBilling copies it). Payment plan and management discount start from the lead's Payment Awaited plan."
+ "_closure2": "8 Dec 2026, owner's meeting: Full/Split removed (never used); client type B2B/B2C, the billing address, the delivery questions and the booking money, as Zoho's closure needs them so the post-sales team gets everything in one go. 'dealFields' go to the Deal (where Zoho keeps them), the rest to the Orders V2 record; 'crmOnly' never leaves the CRM (the booking money (Zoho's Advance paid, with its date, mode and reference) also becomes the CRM order's first payment: PDC and cash are management money). The site address is the billing one unless switched (sameAsBilling copies it). Payment plan and management discount start from the lead's Payment Awaited plan. Shipping address (owner, later on 8 Dec): always shown, in Zoho's order, with a 'Same as billing address' button (sameAs) that fills it from the billing address (sameAsBilling) and keeps it in step.",
+ "retention": {
+  "percent": "Retention_Percent",
+  "note": "Retention_Note",
+  "max": 15
+ },
+ "taxRates": {
+  "TAX@18": 18,
+  "VAT@5": 5,
+  "No Tax": 0
+ },
+ "_closure3": "Owner, later on 8 Dec 2026: the closure form follows Zoho's own closure window (the Edit Payment Milestones form: payment term structure, management discount with accessories, milestone breakdown, order booking amount with its payment details and receipt, retention up to 15% with a note, the order closure form file, order type, billing and shipping address, rafter installation date, location, express delivery, the EC question), with the CRM's own parts after it behind switches. The architect is chosen from Zoho's architects (contacts named as Architect_Refferal), which fills their phone and the commission % last given to them. The milestone breakdown is shown from the plan, order value, management discount and tax.",
+ "_places": "Country and state (owner, 8 Dec 2026): every country Zoho has, India unless chosen; the state list follows the country (backend/places.py, zoho_blueprints/places.json)."
 }

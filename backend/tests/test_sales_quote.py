@@ -91,3 +91,30 @@ def test_a_room_goes_to_zoho_with_its_grid_package_and_size():
 
 def test_the_usual_grid_for_each_package_is_as_square_as_it_goes():
     assert Q.grids_for([4, 5, 6, 8, 12, 16]) == [[2, 2], [3, 2], [4, 2], [4, 3], [4, 4]]
+
+
+def test_states_go_to_their_country_and_a_single_typo_record_does_not_move_one():
+    from backend import places as PL
+    countries, states = ['India', 'Bangladesh'], ['Delhi', 'Goa', 'Haryana', 'Chattogram', 'Dhaka']
+    pairs = {('India', 'Delhi'): 5, ('India', 'Chattogram'): 1, ('Bangladesh', 'Dhaka'): 3}
+    subs = [(PL.norm('Haryana'), 'IN'), (PL.norm('Chattogram'), 'BD')]
+    placed = PL.assign(countries, states, pairs, subs, {'India': 'IN', 'Bangladesh': 'BD'})
+    assert placed['Delhi'] == 'India' and placed['Haryana'] == 'India'
+    assert placed['Goa'] == 'India'  # between two Indian states in Zoho's own order
+    assert placed['Chattogram'] == 'Bangladesh' and placed['Dhaka'] == 'Bangladesh'  # one India record is a typo
+
+
+def test_the_saved_places_have_every_indian_state_and_india_by_default():
+    p = SS.PLACES
+    assert p['default'] == 'India' and 'India' in p['countries'] and len(p['states']['India']) == 36
+    assert 'Maharashtra' in p['states']['India'] and 'Dubai' in p['states']['United Arab Emirates']
+
+
+def test_the_closure_form_checks_country_state_architect_and_retention():
+    fields, problems = SS.clean_closure({'Billing_Address_Country_Region': 'Narnia', 'Billing_Address_State_Province': 'Maharashtra'})
+    assert any('Country' in p for p in problems)
+    fields, problems = SS.clean_closure({'Billing_Address_Country_Region': 'India', 'Billing_Address_State_Province': 'California'})
+    assert any(p.startswith('State: choose a state of India') for p in problems)
+    fields, problems = SS.clean_closure({'Billing_Address_Country_Region': 'India', 'Billing_Address_State_Province': 'Maharashtra', 'Architect_Refferal': 'Robert'})
+    assert not any(p.startswith('State: choose') for p in problems) and any(p.startswith('Architect') for p in problems)
+    assert SS.CLOSURE['retention']['max'] == 15 and 'Retention_Note' in SS.CLOSURE['crmOnly']
