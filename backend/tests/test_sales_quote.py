@@ -118,3 +118,13 @@ def test_the_closure_form_checks_country_state_architect_and_retention():
     fields, problems = SS.clean_closure({'Billing_Address_Country_Region': 'India', 'Billing_Address_State_Province': 'Maharashtra', 'Architect_Refferal': 'Robert'})
     assert not any(p.startswith('State: choose') for p in problems) and any(p.startswith('Architect') for p in problems)
     assert SS.CLOSURE['retention']['max'] == 15 and 'Retention_Note' in SS.CLOSURE['crmOnly']
+
+
+def test_the_frame_grids_are_the_design_tools_and_never_longer_than_three():
+    """Owner, 8 Dec 2026: width goes further, length stops at 3 (the Quick Design Tool's sizes, 4X2 first)."""
+    cfg = Q.config()
+    most = cfg['gridMax']
+    assert most['along'] == 3
+    assert cfg['grids'][0] == [4, 2]
+    assert all(1 <= a <= most['across'] and 1 <= b <= most['along'] for a, b in cfg['grids'])
+    assert most['across'] <= Q.MAX_SIDE and most['along'] <= Q.MAX_SIDE

@@ -76,6 +76,7 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
               <div className="grid gap-5">
                 <DealFiles dealId={lead.dealId} kind="site" label="Where the sunroof goes" />
                 <DealFiles dealId={lead.dealId} kind="receipt" label="Payment receipts" />
+                <DealFiles dealId={lead.dealId} kind="layout" label="Site layout" />
               </div>
             ) : tab === "journey" ? (
               lead.dealId.startsWith("crm-") ? (

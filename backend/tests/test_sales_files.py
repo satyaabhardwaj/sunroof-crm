@@ -44,3 +44,15 @@ def test_attach_uploads_the_file_to_the_records_attachments(monkeypatch):
     assert b'%PDF-1.7 bytes' in sent['body'] and b'filename="receipt.pdf"' in sent['body'] and sent['ctype'].startswith('multipart/form-data')
     assert P._attach(z, {'module': 'Deals', 'zoho_id': 'D1', 'payload': {'file': 'gone'}})['error'] == 'missing'
     P.set_file_reader(None)
+
+
+def test_a_layout_may_be_any_document_but_only_downloads():
+    assert 'layout' in F.ANY_TYPE and 'receipt' not in F.ANY_TYPE
+    assert F.any_document('Site plan.dwg') == ('application/octet-stream', 'dwg') or F.any_document('Site plan.dwg')[1] == 'dwg'
+    assert F.any_document('plan.docx')[1] == 'docx'
+    assert F.any_document('no extension') == ('application/octet-stream', 'bin')
+    assert F.any_document('../../x.p/hp')[1] == 'bin'
+    for risky in ('page.html', 'logo.svg', 'fake.pdf', 'fake.png'):  # not a real PDF or picture by its bytes: never shown inline
+        ctype = F.any_document(risky)[0]
+        assert ctype not in F.INLINE and not ctype.startswith(('text/html', 'image/svg'))
+    assert F.MAX_BYTES_FOR['layout'] > F.MAX_BYTES

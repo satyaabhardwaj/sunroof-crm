@@ -1,5 +1,5 @@
 {
- "_about": "Made by python -m backend.sales_quote refresh on 2026-12-08 from Zoho: console rate per design style (the most used rate in Zoho's Qualification_Rooms), room types and floors (most used first), the questions' choices (Zoho Deal fields). pricing: from Zoho's Lead Qualification Form (₹11,000 remote per area; transport ₹50,000 up to 14 consoles + ₹1,800 per extra console; 18% GST) and the owner (no tax on foreign clients; accessories usually 6% of the management discount). Kept when refreshing.",
+ "_about": "Made by python -m backend.sales_quote refresh on 2026-12-08 from Zoho: console rate per design style (the most used rate in Zoho's Qualification_Rooms), room types and floors (most used first), the questions' choices (Zoho Deal fields). pricing: from Zoho's Lead Qualification Form (₹11,000 remote per area; transport ₹50,000 up to 14 consoles + ₹1,800 per extra console; 18% GST) and the owner (no tax on foreign clients; accessories usually 6% of the management discount). Kept when refreshing. grids / gridMax: the frame grid sizes the Sunrooof Quick Design Tool offers (width × length in consoles; length at most 3, owner 8 Dec 2026). Kept when refreshing. fileFor: a file upload beside a link question (the layout: any document, backend/sales_files.py ANY_TYPE). Kept when refreshing.",
  "stage": "Raw Quote",
  "planStage": "Payment Awaited",
  "roomModule": "Qualification_Rooms",
@@ -296,140 +296,60 @@
  ],
  "grids": [
   [
+   4,
+   2
+  ],
+  [
+   1,
+   2
+  ],
+  [
+   1,
+   3
+  ],
+  [
+   2,
+   1
+  ],
+  [
    2,
    2
   ],
   [
-   3,
-   2
-  ],
-  [
-   4,
-   2
-  ],
-  [
-   3,
+   2,
    3
   ],
   [
-   5,
-   2
+   4,
+   1
   ],
   [
    4,
    3
   ],
   [
-   7,
-   2
-  ],
-  [
-   5,
-   3
-  ],
-  [
-   4,
-   4
+   6,
+   1
   ],
   [
    6,
-   3
-  ],
-  [
-   5,
-   4
-  ],
-  [
-   7,
-   3
-  ],
-  [
-   11,
    2
   ],
   [
    6,
-   4
-  ],
-  [
-   5,
-   5
-  ],
-  [
-   13,
-   2
-  ],
-  [
-   9,
-   3
-  ],
-  [
-   7,
-   4
-  ],
-  [
-   6,
-   5
-  ],
-  [
-   8,
-   4
-  ],
-  [
-   11,
-   3
-  ],
-  [
-   17,
-   2
-  ],
-  [
-   7,
-   5
-  ],
-  [
-   6,
-   6
-  ],
-  [
-   19,
-   2
-  ],
-  [
-   13,
    3
   ],
   [
    8,
-   5
+   1
   ],
   [
-   7,
-   6
-  ],
-  [
-   11,
-   4
-  ],
-  [
-   9,
-   5
-  ],
-  [
-   23,
+   8,
    2
   ],
   [
    8,
-   6
-  ],
-  [
-   7,
-   7
-  ],
-  [
-   10,
-   5
+   3
   ]
  ],
  "units": [
@@ -480,5 +400,15 @@
   "exceptional": "Qualification_Exceptional_Pricing",
   "discountPct": "Qualification_Discount_Percent",
   "discounted": "Qualification_Discounted_Total"
+ },
+ "gridMax": {
+  "across": 8,
+  "along": 3
+ },
+ "fileFor": {
+  "Layout_Link": {
+   "kind": "layout",
+   "label": "No link? Upload the layout (any document)"
+  }
  }
 }

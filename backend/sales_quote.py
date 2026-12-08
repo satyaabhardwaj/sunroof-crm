@@ -42,6 +42,7 @@ def money(n):
 
 
 MAX_SIDE = 20  # consoles along one side of a grid
+GRID_MAX = {'across': 8, 'along': 3}  # the frame's width × length in consoles (raw_quote.json gridMax; length never above 3)
 
 
 def room_record(r, n, deal_id, cfg):
@@ -171,7 +172,10 @@ def register(app, engine, access, deal_row, page_stage):
         user, _ = access(request, change=True, deal=body.dealId, sm_may=True)
         cfg = config()
         rooms = [dict(r.model_dump(), consoles=r.across * r.along) for r in body.rooms]
-        for r in rooms:
+        most = cfg.get('gridMax') or GRID_MAX
+        for n, r in enumerate(rooms, 1):
+            if r['across'] > most['across'] or r['along'] > most['along']:
+                raise HTTPException(422, 'Room %d: the grid goes up to %d wide and %d long.' % (n, most['across'], most['along']))
             if r['size'] and r['size']['unit'] not in cfg['units']:
                 raise HTTPException(422, 'Room size: the unit must be one of ' + ', '.join(cfg['units']))
             if r['style'] not in cfg['styles']:
@@ -364,7 +368,8 @@ def refresh(engine):
                   'discount). Kept when refreshing.' % date.today().isoformat(),
         'stage': 'Raw Quote', 'planStage': 'Payment Awaited', 'roomModule': ROOM_MODULE, 'followUpField': 'Follow_Up_Date_Time',
         'styles': styles, 'rooms': rooms, 'floors': floors, 'questions': groups,
-        'packages': packages, 'grids': grids_for(packages), 'units': units,
+        'packages': packages, 'grids': old.get('grids') or grids_for(packages), 'gridMax': old.get('gridMax') or GRID_MAX, 'units': units,
+        'fileFor': old.get('fileFor') or {},
         'plans': plans, 'milestones': milestones,
         'pricing': old.get('pricing') or {'remoteRate': 11000, 'remotesPerRoom': 1, 'transportBase': 50000, 'transportBaseConsoles': 14,
                                           'transportPerExtraConsole': 1800, 'gstPct': 18, 'foreignTax': 'No Tax', 'accessoriesPct': 6,

@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/ui/states";
 import { Textarea } from "@/components/ui/textarea";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { DealFiles } from "./deal-files";
 import { Chip } from "./closure-dialog";
 import { rupees } from "./sales-data";
 import type { Move } from "./stage-dialog";
@@ -29,6 +30,10 @@ type Config = {
   styles: Record<string, number>; rooms: string[]; floors: string[]; questions: { group: string; fields: Question[] }[]; pricing: Pricing;
   /** Zoho's console packages, the usual grid for each (across × along) and its measurement units. */
   packages: number[]; grids: [number, number][]; units: string[];
+  /** The largest frame: consoles wide (across) and long (along); length never above 3. */
+  gridMax: { across: number; along: number };
+  /** A file upload beside a link question: Layout_Link → the layout, any document. */
+  fileFor?: Record<string, { kind: string; label: string }>;
 };
 type Size = { unit: string; length: number; width: number; height?: number | null; lengthIn?: number | null; widthIn?: number | null; heightIn?: number | null };
 /** A room's sunroof as a grid of consoles: across (width) × along (length), 3 × 2 = 6. */
@@ -38,12 +43,9 @@ type Saved = { rooms: SavedRoom[]; discountPct: number; notes: string };
 type Form = { client: string; indian: boolean; config: Config; saved: Saved | null; answers: Record<string, string> };
 
 const api = createApiClient();
-const MAX_SIDE = 20; // consoles along one side (backend/sales_quote.py MAX_SIDE)
-const GRID_CHIPS_UP_TO = 20; // consoles: bigger grids are set with the steppers
-const FIRST_GRID: [number, number] = [2, 2];
 const consolesOf = (r: Room) => r.across * r.along;
 /** A room saved before grids (a console count only) as one row of that many. */
-const withGrid = (r: SavedRoom): Room => (r.across ? r : { ...r, across: r.consoles ?? FIRST_GRID[0] * FIRST_GRID[1], along: 1 });
+const withGrid = (r: SavedRoom): Room => (r.across ? r : { ...r, across: r.consoles ?? 1, along: 1 });
 
 /** The quote's sums (the same rule as backend/sales_quote.py quote_totals / with_discount). */
 function totals(rooms: Room[], c: Config, indian: boolean, discountPct: number) {
@@ -77,8 +79,9 @@ export function QuoteDialog({ move, tool, onCancel, onSaved }: { move: Move; too
 
 function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCancel: () => void; onSaved: () => Promise<void> }) {
   const c = form.config;
+  const [firstAcross, firstAlong] = c.grids[0] ?? [1, 1]; // the design tool's first frame (4 × 2)
   const firstStyle = Object.keys(c.styles)[0];
-  const [rooms, setRooms] = useState<Room[]>(form.saved?.rooms.map(withGrid) ?? [{ room: c.rooms[0], floor: c.floors.find((f) => /ground/i.test(f)) ?? "", style: firstStyle, across: FIRST_GRID[0], along: FIRST_GRID[1] }]);
+  const [rooms, setRooms] = useState<Room[]>(form.saved?.rooms.map(withGrid) ?? [{ room: c.rooms[0], floor: c.floors.find((f) => /ground/i.test(f)) ?? "", style: firstStyle, across: firstAcross, along: firstAlong }]);
   const [answers, setAnswers] = useState<Record<string, string>>(form.answers ?? {});
   const [discount, setDiscount] = useState(form.saved?.discountPct ?? 0);
   const [notes, setNotes] = useState("");
@@ -126,7 +129,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
                 {select(`Floor of room ${i + 1}`, r.floor, ["", ...c.floors], (v) => setRoom(i, { floor: v }), (o) => o || "Floor…")}
                 {select(`Design style of room ${i + 1}`, r.style, Object.keys(c.styles), (v) => setRoom(i, { style: v }), (o) => `${o} · ${rupees(c.styles[o])}`)}
               </div>
-              <GridPicker room={r} label={`room ${i + 1}`} grids={c.grids.filter(([a, b]) => a * b <= GRID_CHIPS_UP_TO)} onChange={(across, along) => setRoom(i, { across, along })} />
+              <GridPicker room={r} label={`room ${i + 1}`} grids={c.grids} most={c.gridMax} onChange={(across, along) => setRoom(i, { across, along })} />
               <div className="flex flex-wrap items-center gap-2">
                 <RoomSize size={r.size ?? null} units={c.units} label={`room ${i + 1}`} onChange={(size) => setRoom(i, { size })} />
                 <span className="tabular ml-auto text-footnote text-muted-foreground">
@@ -138,7 +141,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
               </div>
             </div>
           ))}
-          <button type="button" className="h-10 rounded-full border border-dashed border-brand/50 text-callout font-medium text-brand-ink" onClick={() => setRooms([...rooms, { ...rooms[rooms.length - 1], across: FIRST_GRID[0], along: FIRST_GRID[1], size: null }])}>
+          <button type="button" className="h-10 rounded-full border border-dashed border-brand/50 text-callout font-medium text-brand-ink" onClick={() => setRooms([...rooms, { ...rooms[rooms.length - 1], across: firstAcross, along: firstAlong, size: null }])}>
             + Add a room
           </button>
         </section>
@@ -200,6 +203,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
                   ) : (
                     <Input aria-labelledby={"q-" + f.api} type={f.type === "date" ? "date" : f.type === "url" ? "url" : "text"} placeholder={f.type === "url" ? "https://" : undefined} className="h-10 rounded-xl" value={answers[f.api] ?? ""} onChange={(e) => setAnswers({ ...answers, [f.api]: e.target.value })} />
                   )}
+                  {c.fileFor?.[f.api] && <DealFiles dealId={move.dealId} kind={c.fileFor[f.api].kind} label={c.fileFor[f.api].label} />}
                 </div>
               ))}
           </div>
@@ -225,15 +229,17 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
   );
 }
 
-/** The grid: one tap for Zoho's usual packages (3 × 2 = 6), or the two steppers for any other; a small drawing of it. */
-function GridPicker({ room, label, grids, onChange }: { room: Room; label: string; grids: [number, number][]; onChange: (across: number, along: number) => void }) {
-  const stepper = (name: string, value: number, set: (v: number) => void) => (
+/** The frame grid in consoles, width × length: one tap for the design tool's sizes (4 × 2 = 8), or the two steppers within the limits; a small drawing of it. */
+function GridPicker({ room, label, grids, most, onChange }: {
+  room: Room; label: string; grids: [number, number][]; most: { across: number; along: number }; onChange: (across: number, along: number) => void;
+}) {
+  const stepper = (name: string, value: number, max: number, set: (v: number) => void) => (
     <span className="inline-flex items-center gap-1" aria-label={`${name} in ${label}`}>
-      <button type="button" aria-label={`One fewer ${name}`} className="grid size-8 place-items-center rounded-full border border-border" onClick={() => set(Math.max(1, value - 1))}>
+      <button type="button" aria-label={`One fewer ${name}`} disabled={value <= 1} className="grid size-8 place-items-center rounded-full border border-border disabled:opacity-40" onClick={() => set(Math.max(1, value - 1))}>
         <Minus className="size-3.5" />
       </button>
       <span className="tabular w-6 text-center text-callout font-semibold">{value}</span>
-      <button type="button" aria-label={`One more ${name}`} className="grid size-8 place-items-center rounded-full border border-border" onClick={() => set(Math.min(MAX_SIDE, value + 1))}>
+      <button type="button" aria-label={`One more ${name}`} className="grid size-8 place-items-center rounded-full border border-border disabled:opacity-40" disabled={value >= max} onClick={() => set(Math.min(max, value + 1))}>
         <Plus className="size-3.5" />
       </button>
     </span>
@@ -241,21 +247,22 @@ function GridPicker({ room, label, grids, onChange }: { room: Room; label: strin
   return (
     <div className="grid gap-2 rounded-xl bg-surface-2/50 p-2.5">
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={`Grid of ${label}`}>
-        <span className="mr-1 text-footnote font-medium text-muted-foreground">Grid</span>
+        <span className="mr-1 text-footnote font-medium text-muted-foreground">Frame grid</span>
         {grids.map(([a, b]) => {
           const on = room.across === a && room.along === b;
           return (
             <button key={`${a}x${b}`} type="button" role="radio" aria-checked={on} onClick={() => onChange(a, b)} className={cn("h-8 rounded-full border px-2.5 text-footnote tabular", on ? "border-brand bg-brand text-brand-foreground font-semibold" : "border-border hover:bg-surface-2")}>
-              {a} × {b}
+              {a}X{b}
             </button>
           );
         })}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-footnote text-muted-foreground">Across</span>
-        {stepper("across", room.across, (v) => onChange(v, room.along))}
-        <span className="text-footnote text-muted-foreground">Along</span>
-        {stepper("along", room.along, (v) => onChange(room.across, v))}
+        <span className="text-footnote text-muted-foreground">Width</span>
+        {stepper("width", room.across, most.across, (v) => onChange(v, room.along))}
+        <span className="text-footnote text-muted-foreground">Length</span>
+        {stepper("length", room.along, most.along, (v) => onChange(room.across, v))}
+        <span className="text-caption text-muted-foreground">up to {most.across} × {most.along}</span>
         <span aria-hidden className="ml-auto grid gap-0.5" style={{ gridTemplateColumns: `repeat(${room.across}, 8px)` }}>
           {Array.from({ length: room.across * room.along }, (_, k) => (
             <span key={k} className="size-2 rounded-[2px] bg-brand/70" />

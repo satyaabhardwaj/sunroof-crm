@@ -2,16 +2,18 @@
 (Zoho's own form asks for it), and the photo or screenshot of where the client wants the sunroof (Design Discussion), so
 the designer knows where to work.
 
-PUT    /api/sales/files/{deal}?kind=receipt|site&name=…   the file's bytes as the body (src/lib/api-client uploadFile)
+PUT    /api/sales/files/{deal}?kind=receipt|site|closure|layout&name=…   the file's bytes as the body (src/lib/api-client uploadFile)
 GET    /api/sales/files/{deal}                      the lead's files
 GET    /api/sales/files/{deal}/{id}                 one file (pictures and PDFs open in the browser, others download)
 DELETE /api/sales/files/{deal}/{id}                 remove one (whoever added it, the Sales Head or an admin)
 
 Only pictures and PDFs, checked by their first bytes, not their name; at most FILE_LIMIT a lead per kind and MAX_BYTES
-each. Kept in the CRM's private file storage (backend/storage.py), never served by path; a sales manager reaches only
+each. The layout (Lead Qualification Form, owner 8 Dec 2026: "any type of document if not a link") takes any file up to
+LAYOUT_MAX_BYTES (drawings, CAD, Word, Excel…); anything that is not a picture or PDF by its bytes only ever downloads. Kept in the CRM's private file storage (backend/storage.py), never served by path; a sales manager reaches only
 their own leads' files. Each file is queued for Zoho as an attachment on the deal (zoho_push.queue_file): sent in the
 batches only once sending is live.
 """
+import mimetypes
 import re
 import uuid
 from urllib.parse import quote
@@ -26,8 +28,10 @@ from core.server import safe_name
 from . import zoho_push
 from .storage import Attachments
 
-KINDS = ('receipt', 'site', 'closure')  # payment receipt, where the sunroof goes, the order closure form
+KINDS = ('receipt', 'site', 'closure', 'layout')  # payment receipt, where the sunroof goes, the order closure form, the site layout
+ANY_TYPE = ('layout',)  # kinds that take any document, not only pictures and PDFs
 MAX_BYTES = 15 * 1024 * 1024
+MAX_BYTES_FOR = {'layout': 25 * 1024 * 1024}  # drawings and CAD files run larger
 FILE_LIMIT = 10
 OWNER_PREFIX = 'sales-deal-'
 # What a file really is, from its first bytes: (signature, offset, content type, extension).
@@ -50,6 +54,14 @@ def sniff(data):
         if data[at:at + len(sig)] == sig:
             return ctype, ext
     return None
+
+
+def any_document(name):
+    """(content type, extension) for a file that is not a picture or PDF: from its name, but never one a browser would show inline."""
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    ext = ext if re.fullmatch(r'[a-z0-9]{1,10}', ext) else 'bin'
+    ctype = mimetypes.guess_type('x.' + ext)[0] or 'application/octet-stream'
+    return ('application/octet-stream' if ctype in INLINE or ctype.startswith(('text/html', 'image/svg')) else ctype), ext
 
 
 def owner_of(deal_id):
@@ -90,9 +102,10 @@ def register(app, engine, access, settings):
         data = await request.body()
         if not data:
             raise HTTPException(422, 'The file is empty.')
-        if len(data) > MAX_BYTES:
-            raise HTTPException(413, 'A file can be at most %d MB.' % (MAX_BYTES // 1024 // 1024))
-        found = sniff(data)
+        most = MAX_BYTES_FOR.get(kind, MAX_BYTES)
+        if len(data) > most:
+            raise HTTPException(413, 'A file can be at most %d MB.' % (most // 1024 // 1024))
+        found = sniff(data) or (any_document(name) if kind in ANY_TYPE else None)
         if not found:
             raise HTTPException(415, 'Only pictures (JPG, PNG, WebP, HEIC) and PDFs.')
         ctype, ext = found
@@ -116,7 +129,8 @@ def register(app, engine, access, settings):
         user, _ = access(request, deal=deal_id)
         with engine.connect() as db:
             rows = db.execute(text('select * from sales_deal_files where deal_id = :d order by uploaded_at'), {'d': deal_id})
-            return {'files': [row_out(r, user) for r in rows], 'kinds': list(KINDS), 'limit': FILE_LIMIT, 'maxBytes': MAX_BYTES}
+            return {'files': [row_out(r, user) for r in rows], 'kinds': list(KINDS), 'limit': FILE_LIMIT, 'maxBytes': MAX_BYTES,
+                    'maxBytesFor': MAX_BYTES_FOR, 'anyType': list(ANY_TYPE)}
 
     @app.get('/api/sales/files/{deal_id}/{file_id}')
     def get_file(deal_id: str, file_id: str, request: Request):

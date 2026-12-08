@@ -8,14 +8,15 @@ import { cn } from "@/lib/utils";
 
 /*
  * A lead's files (backend/sales_files.py, 8 Dec 2026): the payment receipt with the closure form's booking money and the
- * photo of where the sunroof goes (Design Discussion). Pictures and PDFs only; the server checks what a file really is.
+ * photo of where the sunroof goes (Design Discussion), the closure form, and the site layout (any document). Pictures and PDFs
+ * only, except the kinds the server says take any document; the server checks what a file really is.
  */
 
 export type DealFile = { id: string; kind: string; name: string; size: number; type: string; at: string; mine: boolean };
-type Answer = { files: DealFile[]; limit: number; maxBytes: number };
+type Answer = { files: DealFile[]; limit: number; maxBytes: number; maxBytesFor: Record<string, number>; anyType: string[] };
 
 const api = createApiClient();
-const ACCEPT = "image/*,application/pdf,.heic,.heif";
+const PICTURES_AND_PDFS = "image/*,application/pdf,.heic,.heif";
 const url = (dealId: string, id: string) => `/api/sales/files/${encodeURIComponent(dealId)}/${id}`;
 
 export function useDealFiles(dealId: string | null) {
@@ -34,14 +35,16 @@ export function DealFiles({ dealId, kind, label, needed, readOnly, onCount }: { 
   const [progress, setProgress] = useState<number | null>(null);
   const files = (q.data?.files ?? []).filter((f) => f.kind === kind);
   const limit = q.data?.limit ?? 0;
+  const anyType = !!q.data?.anyType.includes(kind); // the layout: any document (the server decides)
+  const maxBytes = q.data ? (q.data.maxBytesFor[kind] ?? q.data.maxBytes) : Infinity;
 
   useEffect(() => onCount?.(files.length), [files.length, onCount]);
 
   async function add(list: FileList | null) {
     if (!list?.length) return;
     for (const file of Array.from(list)) {
-      if (q.data && file.size > q.data.maxBytes) {
-        toast.error(`${file.name}: at most ${Math.round(q.data.maxBytes / 1048576)} MB`);
+      if (file.size > maxBytes) {
+        toast.error(`${file.name}: at most ${Math.round(maxBytes / 1048576)} MB`);
         continue;
       }
       try {
@@ -97,7 +100,7 @@ export function DealFiles({ dealId, kind, label, needed, readOnly, onCount }: { 
       )}
       {!readOnly && files.length < (limit || Infinity) && (
         <>
-          <input ref={input} type="file" accept={ACCEPT} multiple className="sr-only" aria-label={label} onChange={(e) => void add(e.target.files)} />
+          <input ref={input} type="file" accept={anyType ? undefined : PICTURES_AND_PDFS} multiple className="sr-only" aria-label={label} onChange={(e) => void add(e.target.files)} />
           <button
             type="button"
             disabled={progress != null}
@@ -110,7 +113,7 @@ export function DealFiles({ dealId, kind, label, needed, readOnly, onCount }: { 
             className={cn("flex h-12 items-center justify-center gap-2 rounded-xl border border-dashed text-callout transition-colors", needed && !files.length ? "border-danger/50" : "border-border", "hover:bg-surface-2 disabled:opacity-70")}
           >
             <Paperclip aria-hidden className="size-4" />
-            {progress != null ? `Uploading… ${Math.round(progress * 100)}%` : files.length ? "Add another" : "Choose or drop a photo or PDF"}
+            {progress != null ? `Uploading… ${Math.round(progress * 100)}%` : files.length ? "Add another" : anyType ? "Choose or drop any document" : "Choose or drop a photo or PDF"}
           </button>
         </>
       )}
