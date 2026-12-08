@@ -75,7 +75,10 @@ import { install } from './sheet-functions.js';
         take(); const args = [];
         if (peek().t !== ')') { do { args.push(peek().t === ',' || peek().t === ')' ? { k: 'lit', v: null } : binary(1)); } while (peek() && peek().t === ',' && take()); }
         expect(')');
-        return { k: 'fn', name: t.v, args: args };
+        let node = { k: 'fn', name: t.v, args: args };
+        // LAMBDA(x, x*2)(4): a function called straight away
+        while (peek() && peek().t === '(') { take(); const more = []; if (peek().t !== ')') { do { more.push(binary(1)); } while (peek() && peek().t === ',' && take()); } expect(')'); node = { k: 'call', f: node, args: more }; }
+        return node;
       }
       throw new Error('Unexpected ' + (t.v || t.t));
     }
@@ -169,9 +172,14 @@ import { install } from './sheet-functions.js';
       case 'arr': return { a: n.items.map(function (x) { return self.scalar(self.eval(x, ctx)); }) };
       case 'neg': return this.lift([this.eval(n.x, ctx)], function (v) { const x = num(v); return isErr(x) ? x : -x; });
       case 'bin': return this.lift([this.eval(n.l, ctx), this.eval(n.r, ctx)], function (a, b) { return binop(n.op, a, b); });
+      case 'call': { const f = this.eval(n.f, ctx); return f && f.lam ? FN.__call(this, f, n.args.map(function (a) { return self.eval(a, ctx); })) : ERR('#VALUE!'); }
       case 'fn': {
         const f = FN[n.name];
-        if (!f) return ERR('#NAME?');
+        if (!f) {
+          // A LAMBDA given a name with LET is called by that name: LET(double, LAMBDA(x, x*2), double(4)).
+          const named = ctx.vars[n.name.toLowerCase()];
+          return named && named.lam ? FN.__call(this, named, n.args.map(function (a) { return self.eval(a, ctx); })) : ERR('#NAME?');
+        }
         return f.lazy ? f.run.call(this, n.args, ctx) : f.apply(this, n.args.map(function (a) { return self.eval(a, ctx); }));
       }
     }

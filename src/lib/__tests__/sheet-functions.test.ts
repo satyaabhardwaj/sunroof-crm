@@ -199,6 +199,46 @@ const CASES: [string, unknown][] = [
   ["TO_DATE(46357)", 46357], ["TO_DOLLARS(5)", 5], ["TO_PERCENT(0.5)", 0.5], ["EPOCHTODATE(0)", 25569], ["EPOCHTODATE(86400)", 25570], ["EPOCHTODATE(86400000,2)", 25570],
   ["ARRAY_CONSTRAIN(A1:A5,2,1)", [1, 2]], ["ARRAY_CONSTRAIN(A1:A5,9,1)", [1, 2, 3, 4, 5]], ['HYPERLINK("https://sunrooof.com","Sunrooof")', "Sunrooof"], ['HYPERLINK("https://sunrooof.com")', "https://sunrooof.com"], ['IMAGE("https://x/y.png")', ""],
   ['GOOGLEFINANCE("NSE:TCS")', E("#N/A")], ['IMPORTRANGE("x","A1")', E("#N/A")],
+
+  // ---------- complex numbers ----------
+  ['COMPLEX(3,4)', "3+4i"], ['COMPLEX(3,-1)', "3-i"], ['COMPLEX(0,1)', "i"], ['COMPLEX(3,0)', "3"], ['COMPLEX(1,2,"j")', "1+2j"], ['COMPLEX(1,2,"k")', E("#VALUE!")],
+  ['IMREAL("3+4i")', 3], ['IMAGINARY("3+4i")', 4], ['IMAGINARY("-i")', -1], ['IMABS("3+4i")', 5], ['IMARGUMENT("3+4i")', 0.9272952180016122], ['IMCONJUGATE("3+4i")', "3-4i"],
+  ['IMSUM("3+4i","5-3i")', "8+i"], ['IMSUB("13+4i","5+3i")', "8+i"], ['IMPRODUCT("3+4i","5-3i")', "27+11i"], ['IMDIV("-238+240i","10+24i")', "5+12i"], ['IMDIV("1","0")', E("#NUM!")],
+  ['IMPOWER("2+3i",3)', "-46+9i"], ['IMSQRT("3+4i")', "2+i"], ['IMEXP("1+i")', "1.46869393991589+2.28735528717884i"], ['IMLN("3+4i")', "1.6094379124341+0.927295218001612i"],
+  ['IMSIN("1+i")', "1.29845758141598+0.634963914784736i"], ['IMCOS("1+i")', "0.833730025131149-0.988897705762865i"], ['IMLOG10("3+4i")', "0.698970004336019+0.402719196273373i"],
+  ['IMLOG2("3+4i")', "2.32192809488736+1.33780421245098i"], ['IMABS("x+y")', E("#NUM!")],
+  // ---------- t, chi-square, F, beta, gamma ----------
+  ["T.DIST(1,10,TRUE)", 0.8295534338489714], ["T.DIST(1,10,FALSE)", 0.2303619892291385], ["T.DIST(-1,10,TRUE)", 1 - 0.8295534338489714], ["T.DIST.2T(2,10)", 0.07338803477074629], ["T.DIST.RT(2,10)", 0.036694017385373146],
+  ["TDIST(2,10,2)", 0.07338803477074629], ["TDIST(2,10,1)", 0.036694017385373146], ["T.INV(0.975,10)", 2.2281388519861753], ["T.INV(0.025,10)", -2.2281388519861753], ["T.INV.2T(0.05,10)", 2.2281388519861753], ["TINV(0.05,10)", 2.2281388519861753], ["T.DIST(1,0,TRUE)", E("#NUM!")],
+  ["CHISQ.DIST(3,4,TRUE)", 0.4421745996289183], ["CHISQ.DIST(3,4,FALSE)", 0.16734762011132237], ["CHISQ.DIST.RT(3,4)", 0.5578254003710816], ["CHIDIST(3,4)", 0.5578254003710816], ["CHISQ.INV(0.95,4)", 9.48772903678167], ["CHISQ.INV.RT(0.05,4)", 9.48772903678167], ["CHIINV(0.05,4)", 9.48772903678167],
+  ["F.DIST(2,5,10,TRUE)", 0.8358050491003045], ["F.DIST(2,5,10,FALSE)", 0.1620057421801149], ["F.DIST.RT(2,5,10)", 0.1641949508996955], ["FDIST(2,5,10)", 0.1641949508996955], ["F.INV(0.95,5,10)", 3.3258345304089802], ["F.INV.RT(0.05,5,10)", 3.3258345304089802], ["FINV(0.05,5,10)", 3.3258345304089802],
+  ["BETA.DIST(0.3,2,3,TRUE)", 0.3483], ["BETA.DIST(0.3,2,3,FALSE)", 1.764], ["BETADIST(0.3,2,3)", 0.3483], ["BETA.INV(0.5,2,3)", 0.38572756813238274], ["BETA.DIST(3,2,3,TRUE,0,10)", 0.3483], ["BETA.DIST(2,2,3,TRUE)", E("#NUM!")],
+  ["GAMMA.DIST(2,3,2,TRUE)", 0.08030139707139329], ["GAMMA.DIST(2,3,2,FALSE)", 0.09196986029286058], ["GAMMADIST(2,3,2,TRUE)", 0.08030139707139329], ["GAMMA.INV(0.5,3,2)", 5.348120627447081], ["GAMMAINV(0.08030139707139329,3,2)", 2],
+  // ---------- loans ----------
+  ["IPMT(0.1/12,1,36,8000)", -66.66666666666667], ["PPMT(0.1/12,1,24,2000)", -75.62318600836664], ["IPMT(0.1/12,1,36,8000)+PPMT(0.1/12,1,36,8000)", -258.13749755070063], ["IPMT(0.1/12,40,36,8000)", E("#NUM!")],
+  ["SYD(30000,7500,10,1)", 4090.909090909091], ["SYD(30000,7500,10,10)", 409.0909090909091], ["DDB(2400,300,10*365,1)", 1.3150684931506849], ["DDB(2400,300,10,1)", 480], ["DDB(2400,300,10,2)", 384], ["DB(1000000,100000,6,1,7)", 186083.33333333334],
+  ["FVSCHEDULE(1,{0.09,0.11,0.1})", 1.33089], ["TBILLPRICE(DATE(2008,3,31),DATE(2008,6,1),0.09)", 98.45],
+  ["COUPDAYS(DATE(2011,1,25),DATE(2011,11,15),2,1)", 181], ["COUPDAYBS(DATE(2011,1,25),DATE(2011,11,15),2,1)", 71], ["COUPDAYSNC(DATE(2011,1,25),DATE(2011,11,15),2,1)", 110],
+  ["COUPNCD(DATE(2011,1,25),DATE(2011,11,15),2,1)", 40678], ["COUPPCD(DATE(2011,1,25),DATE(2011,11,15),2,1)", 40497], ["COUPNUM(DATE(2011,1,25),DATE(2011,11,15),2,1)", 2], ["COUPNUM(DATE(2011,11,25),DATE(2011,11,15),2,1)", E("#NUM!")],
+  // ---------- LAMBDA family ----------
+  ["MAP(A1:A3,LAMBDA(x,x*2))", [2, 4, 6]], ["MAP(A1:A3,G1:G3,LAMBDA(x,y,x+y))", [3, 6, 7]], ["REDUCE(0,A1:A5,LAMBDA(acc,x,acc+x))", 15], ["REDUCE(1,A1:A5,LAMBDA(p,x,p*x))", 120],
+  ["SCAN(0,A1:A3,LAMBDA(a,x,a+x))", [1, 3, 6]], ["BYROW(D2:F4,LAMBDA(r,COUNTA(r)))", [3, 3, 3]], ["BYROW(D2:F4,LAMBDA(r,SUM(r)))", [11, 52, 303]], ["BYCOL(D2:F4,LAMBDA(c,COUNT(c)))", [3, 0, 3]],
+  ["MAKEARRAY(2,2,LAMBDA(i,j,i*10+j))", [11, 12, 21, 22]], ["LET(f,LAMBDA(x,x+1),f(2))", 3], ["LET(sq,LAMBDA(x,x*x),sq(4)+sq(3))", 25], ["LAMBDA(x,x*x)(4)", 16], ["LAMBDA(a,b,a-b)(10,3)", 7],
+  ["LET(k,10,f,LAMBDA(x,x+k),f(5))", 15], ["MAP(A1:A2,1)", E("#VALUE!")], ["SUM(MAP(A1:A5,LAMBDA(x,IF(x>2,x,0))))", 12],
+];
+
+
+// Published worked examples for the bond and investment functions (to the decimals given there): [formula, value, decimals].
+const APPROX: [string, number, number][] = [
+  ["PRICE(DATE(2008,2,15),DATE(2017,11,15),0.0575,0.065,100,2,0)", 94.63436162, 6], ["YIELD(DATE(2008,2,15),DATE(2016,11,15),0.0575,95.04287,100,2,0)", 0.065, 6],
+  ["DURATION(DATE(2018,7,1),DATE(2048,1,1),0.08,0.09,2,1)", 10.9191453, 5], ["MDURATION(DATE(2008,1,1),DATE(2016,1,1),0.08,0.09,2,1)", 5.73567, 4],
+  ["ACCRINTM(DATE(2008,4,1),DATE(2008,6,15),0.1,1000,3)", 20.54794521, 6], ["DISC(DATE(2018,1,25),DATE(2018,6,15),97.975,100,1)", 0.052420213, 7],
+  ["INTRATE(DATE(2008,2,15),DATE(2008,5,15),1000000,1014420,2)", 0.05768, 5], ["RECEIVED(DATE(2008,2,15),DATE(2008,5,15),1000000,0.0575,2)", 1014584.654, 2],
+  ["PRICEDISC(DATE(2008,2,16),DATE(2008,3,1),0.0525,100,2)", 99.79583333, 6], ["YIELDDISC(DATE(2008,2,16),DATE(2008,3,1),99.795,100,2)", 0.052823, 6],
+  ["TBILLYIELD(DATE(2008,3,31),DATE(2008,6,1),98.45)", 0.091417, 5], ["TBILLEQ(DATE(2008,3,31),DATE(2008,6,1),0.0914)", 0.094151, 5],
+  ["CUMIPMT(0.09/12,360,125000,13,24,0)", -11135.23213, 4], ["CUMPRINC(0.09/12,360,125000,13,24,0)", -934.1071234, 5],
+  ["MIRR({-120000,39000,30000,21000,37000,46000},0.1,0.12)", 0.126094, 5], ["XNPV(0.09,{-10000,2750,4250,3250,2750},{39448,39508,39751,39859,39904})", 2086.647602, 4],
+  ["XIRR({-10000,2750,4250,3250,2750},{39448,39508,39751,39859,39904})", 0.373362535, 7],
 ];
 
 describe("Google Sheets functions in the CRM's sheet", () => {
@@ -208,7 +248,7 @@ describe("Google Sheets functions in the CRM's sheet", () => {
   });
   afterAll(() => vi.useRealTimers());
 
-  it("covers at least 700 cases", () => expect(CASES.length).toBeGreaterThanOrEqual(700));
+  it("covers at least 800 cases", () => expect(CASES.length + APPROX.length).toBeGreaterThanOrEqual(800));
 
   it.each(CASES)("=%s", (formula, want) => {
     const got = run(formula);
@@ -222,6 +262,11 @@ describe("Google Sheets functions in the CRM's sheet", () => {
       expect((got as unknown[]).length).toBe(want.length);
       want.forEach((w, i) => check((got as unknown[])[i], w));
     } else check(got, want);
+  });
+
+  it.each(APPROX)("=%s (published example)", (formula, want, digits) => {
+    const got = run(formula);
+    expect(typeof got === "number" ? got : NaN).toBeCloseTo(want, digits);
   });
 
   it("knows TODAY and NOW as the day it is", () => {
