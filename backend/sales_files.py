@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from core.server import safe_name
 
-from . import zoho_push
+from . import crm_bin, zoho_push
 from .storage import Attachments
 
 KINDS = ('receipt', 'site', 'closure', 'layout')  # payment receipt, where the sunroof goes, the order closure form, the site layout
@@ -150,7 +150,11 @@ def register(app, engine, access, settings):
             r = one(db, deal_id, file_id)
             if r.uploaded_by != user['id'] and (user.get('sm') or not can):
                 raise HTTPException(403, 'Only whoever added it, or the Sales Head, removes it.')
+            # To the bin, not gone: the row and its unsent Zoho attachment are kept, the stored bytes stay; Restore puts them back.
+            row = crm_bin.rows_of(db, 'sales_deal_files', 'id = :i', {'i': r.id})
+            where = "status = 'queued' and action = :a and payload->>'file' = :f"
+            outbox = crm_bin.rows_of(db, 'zoho_outbox', where, {'a': zoho_push.ATTACH, 'f': str(r.id)})
             db.execute(text('delete from sales_deal_files where id = :i'), {'i': r.id})
-            db.execute(text("delete from zoho_outbox where status = 'queued' and action = :a and payload->>'file' = :f"), {'a': zoho_push.ATTACH, 'f': str(r.id)})
-        store.delete(r.owner, r.stored)
+            db.execute(text('delete from zoho_outbox where ' + where), {'a': zoho_push.ATTACH, 'f': str(r.id)})
+            crm_bin.put(db, 'file', str(r.id), r.name, {'row': row[0], 'outbox': outbox, 'dealId': deal_id}, user['id'])
         return {'ok': True}

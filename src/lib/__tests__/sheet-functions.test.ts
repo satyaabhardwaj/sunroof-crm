@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Sheet } from "../sheet-engine";
+
+/**
+ * Google Sheets' functions in the CRM's sheet engine (owner, 8 Dec 2026: "each and every function defined and tested"):
+ * every case is a formula and the value Google Sheets gives for it, on this small sheet:
+ *
+ *   A: 1 2 3 4 5          B: apple Banana cherry date elder     C: 10 20 "x" TRUE (blank)
+ *   D/E/F (lookup table, rows 1–4): Key Name Price / 1 Pen 10 / 2 Book 50 / 3 Bag 300
+ *   G: 2 4 4 4 5 5 7 9    H: 46357 (1 Dec 2026, a Tuesday) 46387 (31 Dec 2026) 46023 (1 Jan 2026)
+ *   I: -1 0 1.5 "7" (text)  J: Delhi Mumbai Delhi Pune delhi
+ */
+type Workbook = { eval: (n: unknown, ctx: unknown) => unknown; ast: (s: string) => unknown; scalar: (v: unknown) => unknown; values: (v: unknown) => unknown[] };
+const cells: Record<string, { v: unknown; input: true }> = {};
+const put = (col: string, list: unknown[]) => list.forEach((v, i) => v !== undefined && (cells[col + (i + 1)] = { v, input: true }));
+put("A", [1, 2, 3, 4, 5]);
+put("B", ["apple", "Banana", "cherry", "date", "elder"]);
+put("C", [10, 20, "x", true, undefined]);
+put("D", ["Key", 1, 2, 3]);
+put("E", ["Name", "Pen", "Book", "Bag"]);
+put("F", ["Price", 10, 50, 300]);
+put("G", [2, 4, 4, 4, 5, 5, 7, 9]);
+put("H", [46357, 46387, 46023]);
+put("I", [-1, 0, 1.5, "7"]);
+put("J", ["Delhi", "Mumbai", "Delhi", "Pune", "delhi"]);
+const wb = new (Sheet.Workbook as unknown as new (tabs: unknown) => Workbook)([{ name: "T", cells, lastRow: 8 }]);
+const run = (f: string) => {
+  const v = wb.eval(wb.ast(f), { tab: "T", r: 10, c: 11, vars: {} });
+  const a = v && typeof v === "object" && "a" in v ? (v as { a: unknown[] }).a : null;
+  return a ? a : wb.scalar(v);
+};
+const E = (e: string) => ({ e });
+
+// [formula, Google's result]. Numbers compare to 9 places; arrays element by element; errors by name.
+const CASES: [string, unknown][] = [
+  // ---------- arithmetic and operators ----------
+  ["1+2*3", 7], ["(1+2)*3", 9], ["2^10", 1024], ["-2^2", 4], ["10/4", 2.5], ["1/0", E("#DIV/0!")], ["50%", 0.5], ['"a"&"b"&1', "ab1"],
+  ["3>2", true], ["3<2", false], ['"a"="A"', true], ['"b">"a"', true], ["1<>1", false], ["2>=2", true], ['"1"+1', 2], ["TRUE+1", 2], ['"x"+1', E("#VALUE!")],
+  // ---------- SUM family ----------
+  ["SUM(A1:A5)", 15], ["SUM(A1:A5,10)", 25], ["SUM(C1:C5)", 30], ['SUM("3",TRUE)', 4], ["SUM(1,2,3)", 6], ["SUM(A1:A5/0)", E("#DIV/0!")],
+  ['SUMIF(A1:A5,">2")', 12], ['SUMIF(J1:J5,"Delhi",A1:A5)', 9], ['SUMIF(B1:B5,"*e*",A1:A5)', 13], ['SUMIF(A1:A5,3)', 3], ['SUMIF(A1:A5,"<>3")', 12],
+  ['SUMIFS(A1:A5,J1:J5,"Delhi",A1:A5,">1")', 8], ['SUMIFS(A1:A5,B1:B5,"?a*")', 6], ["SUMPRODUCT(A1:A3,A1:A3)", 14], ["SUMPRODUCT((A1:A5>2)*A1:A5)", 12],
+  ["SUMSQ(1,2,3)", 14], ["SUMSQ(A1:A3)", 14], ["SUMX2MY2(A1:A3,A1:A3)", 0], ["SUMX2PY2(A1:A2,A1:A2)", 10], ["SUMXMY2(A1:A3,G1:G3)", 6],
+  ["PRODUCT(A1:A5)", 120], ["PRODUCT(2,3,4)", 24], ["PRODUCT(C1:C5)", 200],
+  // ---------- rounding ----------
+  ["ROUND(2.5)", 3], ["ROUND(-2.5)", -3], ["ROUND(1.005,2)", 1.01], ["ROUND(1234.567,-2)", 1200], ["ROUND(2.345,2)", 2.35], ["ROUND(0.5)", 1],
+  ["ROUNDUP(1.21,1)", 1.3], ["ROUNDUP(-1.21,1)", -1.3], ["ROUNDUP(3.0001)", 4], ["ROUNDUP(1234,-2)", 1300],
+  ["ROUNDDOWN(1.29,1)", 1.2], ["ROUNDDOWN(-1.29,1)", -1.2], ["ROUNDDOWN(9.99)", 9], ["TRUNC(8.9)", 8], ["TRUNC(-8.9)", -8], ["TRUNC(3.14159,2)", 3.14],
+  ["INT(8.9)", 8], ["INT(-8.9)", -9], ["CEILING(2.1)", 3], ["CEILING(2.1,0.5)", 2.5], ["CEILING(7,5)", 10], ["CEILING(-2.5,-1)", -3], ["CEILING(2.5,-1)", E("#NUM!")],
+  ["CEILING.MATH(-2.5)", -2], ["CEILING.MATH(-2.5,1,1)", -3], ["CEILING.MATH(6.3,5)", 10],
+  ["FLOOR(2.9)", 2], ["FLOOR(7,5)", 5], ["FLOOR(2.55,0.1)", 2.5], ["FLOOR(-2.5,-1)", -2], ["FLOOR(5,0)", E("#DIV/0!")],
+  ["FLOOR.MATH(-2.5)", -3], ["FLOOR.MATH(-2.5,1,1)", -2], ["FLOOR.MATH(6.7,5)", 5],
+  ["MROUND(10,3)", 9], ["MROUND(11,3)", 12], ["MROUND(-10,-3)", -9], ["MROUND(5,-2)", E("#NUM!")], ["MROUND(1.3,0.2)", 1.4],
+  ["EVEN(1.5)", 2], ["EVEN(3)", 4], ["EVEN(-1)", -2], ["EVEN(0)", 0], ["ODD(1.5)", 3], ["ODD(2)", 3], ["ODD(-1)", -1], ["ODD(0)", 1],
+  // ---------- other maths ----------
+  ["ABS(-4)", 4], ["ABS(4)", 4], ["SIGN(-3)", -1], ["SIGN(0)", 0], ["SIGN(2)", 1], ["SQRT(16)", 4], ["SQRT(-1)", E("#NUM!")], ["SQRTPI(1)", Math.sqrt(Math.PI)],
+  ["POWER(2,3)", 8], ["POWER(4,0.5)", 2], ["POWER(0,-1)", E("#DIV/0!")], ["EXP(0)", 1], ["EXP(1)", Math.E], ["LN(EXP(2))", 2], ["LN(0)", E("#NUM!")],
+  ["LOG(100)", 2], ["LOG(8,2)", 3], ["LOG(-1)", E("#NUM!")], ["LOG10(1000)", 3], ["PI()", Math.PI],
+  ["SIN(0)", 0], ["COS(0)", 1], ["TAN(0)", 0], ["SIN(PI()/2)", 1], ["ASIN(1)", Math.PI / 2], ["ACOS(1)", 0], ["ACOS(2)", E("#NUM!")], ["ATAN(1)", Math.PI / 4],
+  ["ATAN2(1,1)", Math.PI / 4], ["ATAN2(-1,0)", Math.PI], ["ATAN2(0,0)", E("#DIV/0!")], ["SINH(0)", 0], ["COSH(0)", 1], ["TANH(0)", 0],
+  ["ASINH(0)", 0], ["ACOSH(1)", 0], ["ACOSH(0.5)", E("#NUM!")], ["ATANH(0)", 0], ["ATANH(1)", E("#NUM!")],
+  ["DEGREES(PI())", 180], ["RADIANS(180)", Math.PI], ["MOD(10,3)", 1], ["MOD(-10,3)", 2], ["MOD(10,-3)", -2], ["MOD(5,0)", E("#DIV/0!")], ["MOD(5.5,2)", 1.5],
+  ["QUOTIENT(10,3)", 3], ["QUOTIENT(-10,3)", -3], ["QUOTIENT(1,0)", E("#DIV/0!")],
+  ["FACT(5)", 120], ["FACT(0)", 1], ["FACT(3.9)", 6], ["FACT(-1)", E("#NUM!")], ["FACTDOUBLE(6)", 48], ["FACTDOUBLE(7)", 105],
+  ["COMBIN(5,2)", 10], ["COMBIN(10,0)", 1], ["COMBIN(2,3)", E("#NUM!")], ["PERMUT(5,2)", 20], ["PERMUT(4,4)", 24], ["MULTINOMIAL(2,3,4)", 1260],
+  ["GCD(12,18)", 6], ["GCD(7,13)", 1], ["GCD(0,5)", 5], ["GCD(24,36,60)", 12], ["LCM(4,6)", 12], ["LCM(3,5,7)", 105], ["LCM(0,5)", 0],
+  ['BASE(255,16)', "FF"], ['BASE(5,2,8)', "00000101"], ['BASE(-1,2)', E("#NUM!")], ['DECIMAL("FF",16)', 255], ['DECIMAL("101",2)', 5], ['DECIMAL("Z",36)', 35],
+  ["ROMAN(1999)", "MCMXCIX"], ["ROMAN(4)", "IV"], ["ROMAN(0)", E("#VALUE!")],
+  // ---------- statistics ----------
+  ["AVERAGE(A1:A5)", 3], ["AVERAGE(C1:C5)", 15], ["AVERAGE(2,4)", 3], ["AVERAGE(D1)", E("#DIV/0!")], ["AVERAGEA(C1:C5)", 7.75],
+  ['AVERAGEIF(A1:A5,">2")', 4], ['AVERAGEIF(J1:J5,"Delhi",A1:A5)', 3], ['AVERAGEIF(A1:A5,">9")', E("#DIV/0!")], ['AVERAGEIFS(A1:A5,J1:J5,"Delhi",A1:A5,"<5")', 2],
+  ["COUNT(A1:A5)", 5], ["COUNT(C1:C5)", 2], ['COUNT(1,"2","x")', 2], ["COUNT(B1:B5)", 0], ["COUNTA(C1:C5)", 4], ["COUNTA(A1:B5)", 10],
+  ["COUNTBLANK(C1:C5)", 1], ["COUNTBLANK(A1:A5)", 0], ["COUNTUNIQUE(J1:J5)", 3], ["COUNTUNIQUE(G1:G8)", 5],
+  ['COUNTIF(J1:J5,"Delhi")', 3], ['COUNTIF(A1:A5,">=3")', 3], ['COUNTIF(B1:B5,"*a*")', 3], ['COUNTIF(C1:C5,"")', 1], ['COUNTIFS(J1:J5,"Delhi",A1:A5,">2")', 2],
+  ["MAX(A1:A5)", 5], ["MAX(C1:C5)", 20], ["MAX(I1:I4)", 1.5], ["MAX(D1)", 0], ["MIN(A1:A5)", 1], ["MIN(I1:I4)", -1], ["MAXA(C1:C5)", 20], ["MINA(C1:C5)", 0],
+  ['MAXIFS(A1:A5,J1:J5,"Delhi")', 5], ['MINIFS(A1:A5,J1:J5,"Delhi")', 1], ['MAXIFS(A1:A5,J1:J5,"Goa")', 0],
+  ["MEDIAN(A1:A5)", 3], ["MEDIAN(G1:G8)", 4.5], ["MEDIAN(1,2,3,4)", 2.5], ["MODE(G1:G8)", 4], ["MODE(1,2,3)", E("#N/A")],
+  ["LARGE(G1:G8,1)", 9], ["LARGE(G1:G8,3)", 5], ["LARGE(G1:G8,9)", E("#NUM!")], ["SMALL(G1:G8,1)", 2], ["SMALL(G1:G8,4)", 4],
+  ["RANK(4,G1:G8)", 5], ["RANK(9,G1:G8)", 1], ["RANK(2,G1:G8,1)", 1], ["RANK(6,G1:G8)", E("#N/A")], ["RANK.AVG(4,G1:G8)", 6], ["RANK.EQ(5,G1:G8)", 3],
+  ["STDEV(G1:G8)", 2.138089935299395], ["STDEVP(G1:G8)", 2], ["STDEV.S(A1:A5)", Math.sqrt(2.5)], ["STDEV.P(A1:A5)", Math.sqrt(2)], ["STDEV(1)", E("#DIV/0!")],
+  ["VAR(A1:A5)", 2.5], ["VARP(A1:A5)", 2], ["VAR.S(G1:G8)", 32 / 7], ["VAR.P(G1:G8)", 4],
+  ["PERCENTILE(A1:A5,0.5)", 3], ["PERCENTILE(A1:A5,0.25)", 2], ["PERCENTILE(G1:G8,0.9)", 7.6], ["PERCENTILE(A1:A5,2)", E("#NUM!")],
+  ["QUARTILE(A1:A5,1)", 2], ["QUARTILE(A1:A5,3)", 4], ["QUARTILE(A1:A5,0)", 1], ["QUARTILE(A1:A5,4)", 5], ["PERCENTRANK(A1:A5,3)", 0.5], ["PERCENTRANK(A1:A5,9)", E("#N/A")],
+  ["GEOMEAN(1,4)", 2], ["GEOMEAN(2,8)", 4], ["GEOMEAN(0,4)", E("#NUM!")], ["HARMEAN(1,4)", 1.6], ["HARMEAN(2,2)", 2],
+  ["AVEDEV(A1:A5)", 1.2], ["AVEDEV(G1:G8)", 1.5], ["DEVSQ(A1:A5)", 10], ["DEVSQ(G1:G8)", 32],
+  ["CORREL(A1:A5,A1:A5)", 1], ["CORREL(A1:A3,G1:G3)", Math.sqrt(3) / 2], ["COVAR(A1:A5,A1:A5)", 2], ["PEARSON(A1:A5,A1:A5)", 1],
+  ["SLOPE(A1:A5,A1:A5)", 1], ["SLOPE(G1:G5,A1:A5)", 0.6], ["INTERCEPT(G1:G5,A1:A5)", 2], ["FORECAST(6,G1:G5,A1:A5)", 5.6], ["RSQ(A1:A5,A1:A5)", 1],
+  ["STANDARDIZE(5,3,2)", 1], ["STANDARDIZE(1,3,0)", E("#NUM!")],
+  // ---------- logic ----------
+  ["IF(1>0,\"yes\",\"no\")", "yes"], ["IF(0,\"yes\",\"no\")", "no"], ["IF(FALSE,1)", false], ["IF(\"\",1,2)", 2], ["IF(1/0,1,2)", E("#DIV/0!")],
+  ["IFERROR(1/0,\"oops\")", "oops"], ["IFERROR(5,\"oops\")", 5], ["IFERROR(NA(),0)", 0], ["IFNA(NA(),\"none\")", "none"], ["IFNA(1/0,\"none\")", E("#DIV/0!")], ["IFNA(3,0)", 3],
+  ["IFS(A1>2,\"big\",A1>0,\"small\")", "small"], ["IFS(FALSE,1,TRUE,2)", 2], ["IFS(FALSE,1)", E("#N/A")],
+  ["SWITCH(2,1,\"one\",2,\"two\")", "two"], ["SWITCH(3,1,\"one\",\"other\")", "other"], ["SWITCH(9,1,\"one\")", E("#N/A")], ['SWITCH("b","a",1,"b",2)', 2],
+  ["AND(TRUE,TRUE)", true], ["AND(TRUE,FALSE)", false], ["AND(A1:A5)", true], ["OR(FALSE,FALSE)", false], ["OR(FALSE,1)", true], ["NOT(TRUE)", false], ["NOT(0)", true],
+  ["XOR(TRUE,FALSE)", true], ["XOR(TRUE,TRUE)", false], ["XOR(TRUE,TRUE,TRUE)", true], ["TRUE()", true], ["FALSE()", false],
+  // ---------- information ----------
+  ["ISBLANK(C5)", true], ["ISBLANK(C1)", false], ["ISNUMBER(A1)", true], ["ISNUMBER(I4)", false], ["ISTEXT(B1)", true], ["ISTEXT(A1)", false], ["ISNONTEXT(A1)", true],
+  ["ISLOGICAL(C4)", true], ["ISLOGICAL(1)", false], ["ISERROR(1/0)", true], ["ISERROR(1)", false], ["ISNA(NA())", true], ["ISNA(1/0)", false], ["ISERR(1/0)", true], ["ISERR(NA())", false],
+  ["ISEVEN(4)", true], ["ISEVEN(3)", false], ["ISODD(3)", true], ["ISODD(-3)", true], ["ISREF(A1)", true], ["ISREF(1)", false],
+  ["ERROR.TYPE(1/0)", 2], ["ERROR.TYPE(NA())", 7], ["ERROR.TYPE(1)", E("#N/A")], ["TYPE(1)", 1], ['TYPE("a")', 2], ["TYPE(TRUE)", 4], ["TYPE(1/0)", 16], ["TYPE(A1:A5)", 64],
+  ["N(5)", 5], ['N("x")', 0], ["N(TRUE)", 1], ["NA()", E("#N/A")],
+  // ---------- text ----------
+  ['LEN("hello")', 5], ['LEN("")', 0], ["LEN(A1)", 1], ['LOWER("ABC")', "abc"], ['UPPER("abc")', "ABC"], ['PROPER("hello world")', "Hello World"], ['PROPER("mARY-ann o\'neil")', "Mary-Ann O'neil"],
+  ['TRIM("  a   b  ")', "a b"], ['CLEAN("a"&CHAR(10)&"b")', "ab"], ['LEFT("Sunrooof",3)', "Sun"], ['LEFT("abc")', "a"], ['RIGHT("Sunrooof",4)', "ooof"],
+  ['RIGHT("abc")', "c"], ['RIGHT("abc",0)', ""], ['RIGHT("abc",-1)', E("#VALUE!")], ['MID("Sunrooof",4,2)', "ro"], ['MID("abc",5,2)', ""], ['MID("abc",0,1)', E("#VALUE!")],
+  ['REPT("ab",3)', "ababab"], ['REPT("x",0)', ""], ['SUBSTITUTE("a-b-c","-","+")', "a+b+c"], ['SUBSTITUTE("a-b-c","-","+",2)', "a-b+c"], ['SUBSTITUTE("abc","","x")', "abc"],
+  ['REPLACE("abcdef",2,3,"X")', "aXef"], ['REPLACE("abc",1,0,"Z")', "Zabc"], ['FIND("b","abcb")', 2], ['FIND("b","abcb",3)', 4], ['FIND("B","abc")', E("#VALUE!")],
+  ['SEARCH("B","abc")', 2], ['SEARCH("z","abc")', E("#VALUE!")], ['EXACT("a","a")', true], ['EXACT("a","A")', false],
+  ['CONCATENATE("a","b",1)', "ab1"], ["CONCATENATE(A1:A3)", "123"], ['CONCAT("a","b")', "ab"], ['TEXTJOIN(", ",TRUE,"a","","b")', "a, b"], ['TEXTJOIN("-",FALSE,"a","","b")', "a--b"],
+  ['TEXTJOIN("/",TRUE,A1:A3)', "1/2/3"], ['JOIN("-",A1:A3)', "1-2-3"], ['JOIN(",","a","b")', "a,b"],
+  ['VALUE("123")', 123], ['VALUE("1,000")', 1000], ['VALUE("50%")', 0.5], ['VALUE("abc")', E("#VALUE!")], ['VALUE("2026-12-01")', 46357], ['T("a")', "a"], ["T(1)", ""],
+  ["CHAR(65)", "A"], ['CODE("A")', 65], ['CODE("")', E("#VALUE!")], ["UNICHAR(8377)", "₹"], ['UNICODE("₹")', 8377],
+  ["FIXED(1234.567,1)", "1,234.6"], ["FIXED(1234.567,1,TRUE)", "1234.6"], ["FIXED(-5.5,0)", "-6"], ["DOLLAR(1234.5)", "$1,234.50"], ["DOLLAR(-2,0)", "($2)"],
+  ['REGEXMATCH("Q3 Week 7","Week \\d+")', true], ['REGEXMATCH("abc","^b")', false], ['REGEXEXTRACT("FY26/27 Q3 Week 7","Q(\\d)")', "3"], ['REGEXEXTRACT("abc","z")', E("#N/A")],
+  ['REGEXREPLACE("a1b2","\\d","")', "ab"], ['REGEXREPLACE("2026-12-01","(\\d+)-(\\d+)-(\\d+)","$3/$2/$1")', "01/12/2026"],
+  ['SPLIT("a,b,c",",")', ["a", "b", "c"]], ['SPLIT("1-2","-")', [1, 2]], ['SPLIT("a,,b",",")', ["a", "b"]], ['SPLIT("a,,b",",",TRUE,FALSE)', ["a", "", "b"]],
+  ['TEXT(1234.5,"#,##0.00")', "1,234.50"], ['TEXT(0.256,"0%")', "26%"], ['TEXT(46357,"mmmm")', "December"], ['TEXT(46357,"d mmm yyyy")', "1 Dec 2026"], ['TEXT(46357,"dd/mm/yy")', "01/12/26"],
+  // ---------- lookup ----------
+  ["VLOOKUP(2,D1:F4,2,FALSE)", "Book"], ["VLOOKUP(3,D1:F4,3,FALSE)", 300], ["VLOOKUP(9,D1:F4,2,FALSE)", E("#N/A")], ["VLOOKUP(2.5,D2:F4,2)", "Book"], ["VLOOKUP(2,D1:F4,4,FALSE)", E("#REF!")],
+  ['VLOOKUP("B*",E2:F4,2,FALSE)', 50], ['HLOOKUP("Price",D1:F4,2,FALSE)', 10], ['HLOOKUP("Name",D1:F4,4,FALSE)', "Bag"], ['HLOOKUP("Zzz",D1:F4,2,FALSE)', E("#N/A")],
+  ['XLOOKUP("Bag",E2:E4,F2:F4)', 300], ['XLOOKUP("Cup",E2:E4,F2:F4,"none")', "none"], ['XLOOKUP("Cup",E2:E4,F2:F4)', E("#N/A")], ['XLOOKUP(2,D2:D4,E2:E4)', "Book"],
+  ["LOOKUP(2.5,D2:D4,E2:E4)", "Book"], ["LOOKUP(3,D2:D4,F2:F4)", 300], ["LOOKUP(0,D2:D4,E2:E4)", E("#N/A")],
+  ["MATCH(3,A1:A5,0)", 3], ['MATCH("cherry",B1:B5,0)', 3], ['MATCH("CHERRY",B1:B5,0)', 3], ["MATCH(9,A1:A5,0)", E("#N/A")], ["MATCH(3.5,A1:A5,1)", 3], ["MATCH(3.5,A1:A5)", 3], ["MATCH(0,A1:A5,1)", E("#N/A")],
+  ["MATCH(3,{5,4,3,2,1},-1)", 3], ["XMATCH(4,A1:A5)", 4], ["XMATCH(9,A1:A5)", E("#N/A")],
+  ["INDEX(A1:A5,2)", 2], ["INDEX(D1:F4,3,2)", "Book"], ["INDEX(D1:F4,9,1)", E("#REF!")], ["INDEX({7,8,9},2)", 8],
+  ["CHOOSE(2,\"a\",\"b\",\"c\")", "b"], ["CHOOSE(4,\"a\",\"b\")", E("#VALUE!")], ["CHOOSE(1,A1:A5)", 1],
+  ["ROW(B7)", 7], ["COLUMN(C2)", 3], ["ROW()", 10], ["COLUMN()", 11], ["ROWS(A1:B5)", 5], ["COLUMNS(A1:C5)", 3], ["ROWS({1,2,3})", 3],
+  ["ADDRESS(2,3)", "$C$2"], ["ADDRESS(2,3,4)", "C2"], ["ADDRESS(2,3,2)", "C$2"], ["ADDRESS(2,3,3)", "$C2"], ['ADDRESS(1,28,1,TRUE,"Agha Faize")', "'Agha Faize'!$AB$1"],
+  ["SUM(OFFSET(A1,1,0,3,1))", 9], ["OFFSET(A1,2,1)", "cherry"], ['SUM(INDIRECT("A1:A3"))', 6], ['INDIRECT("B2")', "Banana"],
+  ['FILTER(A1:A5,A1:A5>3)', [4, 5]], ['FILTER(A1:A5,J1:J5="Delhi")', [1, 3, 5]], ['FILTER(A1:A5,A1:A5>9)', E("#N/A")],
+  ["UNIQUE(J1:J5)", ["Delhi", "Mumbai", "Pune"]], ["UNIQUE(G1:G8)", [2, 4, 5, 7, 9]], ["SORT(B1:B5)", ["apple", "Banana", "cherry", "date", "elder"]], ["SORT(A1:A5,1,FALSE)", [5, 4, 3, 2, 1]],
+  ["SEQUENCE(4)", [1, 2, 3, 4]], ["SEQUENCE(3,1,10,5)", [10, 15, 20]], ["FLATTEN(A1:A2,B1:B2)", [1, 2, "apple", "Banana"]], ["TRANSPOSE(A1:A3)", [1, 2, 3]],
+  ["COUNTA(UNIQUE(J1:J5))", 3], ["SUM(FILTER(A1:A5,A1:A5>2))", 12], ["ARRAYFORMULA(SUM(A1:A5*2))", 30], ["SUM(ARRAYFORMULA(A1:A5+1))", 20],
+  ['LET(x,2,y,3,x*y)', 6], ['LET(r,A1:A5,SUM(r)/COUNT(r))', 3],
+  // ---------- dates and times ----------
+  ["DATE(2026,12,1)", 46357], ["DATE(2026,13,1)", 46388], ["DATE(2026,12,0)", 46356], ["DATE(1900,1,1)", 2], ["YEAR(H1)", 2026], ["MONTH(H1)", 12], ["DAY(H1)", 1], ["DAY(H2)", 31],
+  ["WEEKDAY(H1)", 3], ["WEEKDAY(H1,2)", 2], ["WEEKDAY(H1,3)", 1], ["WEEKDAY(DATE(2026,12,6))", 1], ["WEEKDAY(DATE(2026,12,5),2)", 6],
+  ["WEEKNUM(H3)", 1], ["WEEKNUM(DATE(2026,1,4))", 2], ["WEEKNUM(H1)", 49], ["ISOWEEKNUM(H1)", 49], ["ISOWEEKNUM(DATE(2026,1,1))", 1], ["ISOWEEKNUM(DATE(2027,1,1))", 53],
+  ["EOMONTH(H1,0)", 46387], ["EOMONTH(H1,1)", 46418], ["EOMONTH(H1,-1)", 46356], ["EDATE(H1,1)", 46388], ["EDATE(DATE(2026,1,31),1)", 46081], ["EDATE(H1,-12)", 45992],
+  ["DAYS(H2,H1)", 30], ["DAYS(H1,H2)", -30], ["DAYS360(DATE(2026,1,1),DATE(2026,12,31))", 360], ['DATEDIF(H3,H1,"M")', 11], ['DATEDIF(H3,H1,"D")', 334], ['DATEDIF(H3,H2,"Y")', 0],
+  ['DATEDIF(DATE(2020,5,15),H1,"Y")', 6], ['DATEDIF(DATE(2020,5,15),H1,"YM")', 6], ['DATEDIF(DATE(2026,11,20),H1,"MD")', 11], ['DATEDIF(H1,H3,"D")', E("#NUM!")],
+  ["NETWORKDAYS(H1,H2)", 23], ["NETWORKDAYS(DATE(2026,12,7),DATE(2026,12,11))", 5], ["NETWORKDAYS(H1,H2,DATE(2026,12,25))", 22], ["WORKDAY(DATE(2026,12,4),1)", 46363], ["WORKDAY(H1,10)", 46371],
+  ['DATEVALUE("2026-12-01")', 46357], ['DATEVALUE("1 Dec 2026")', 46357], ['DATEVALUE("December 1, 2026")', 46357], ['DATEVALUE("12/1/2026")', 46357], ['DATEVALUE("nope")', E("#VALUE!")],
+  ["TIME(12,0,0)", 0.5], ["TIME(6,30,0)", 0.2708333333333333], ["TIME(25,0,0)", 1 / 24], ['TIMEVALUE("12:00")', 0.5], ['TIMEVALUE("6:00 PM")', 0.75],
+  ["HOUR(0.75)", 18], ["MINUTE(TIME(6,30,0))", 30], ["SECOND(TIME(1,2,3))", 3], ["HOUR(TIME(23,59,0))", 23],
+  ["YEARFRAC(DATE(2026,1,1),DATE(2026,7,1))", 0.5], ["YEARFRAC(DATE(2026,1,1),DATE(2026,7,1),3)", 181 / 365], ["YEARFRAC(DATE(2026,1,1),DATE(2026,12,31),2)", 364 / 360],
+  ['TEXT(DATE(2026,4,1),"mmmm")', "April"], ['TEXT(EOMONTH(H1,0),"d mmmm yyyy")', "31 December 2026"],
+  // ---------- finance ----------
+  ["PMT(0.01,12,1000)", -88.84878867834167], ["PMT(0,10,1000)", -100], ["PMT(0.05/12,60,500000)", -9435.616822005493], ["FV(0.01,12,-100)", 1268.250301319698],
+  ["FV(0,10,-100)", 1000], ["PV(0.01,12,-100)", 1125.5077473484703], ["PV(0,10,-100)", 1000], ["NPER(0.01,-100,1000)", 10.588644459423299],
+  ["NPV(0.1,100,100)", 173.55371900826447], ["NPV(0,1,2,3)", 6], ["IRR({-100,60,60})", 0.13066238629180732], ["RATE(12,-100,1000)", 0.029228540769133532],
+  ["EFFECT(0.12,12)", 0.12682503013196977], ["NOMINAL(0.12682503013196977,12)", 0.12], ["SLN(1000,100,9)", 100], ["SLN(1000,100,0)", E("#DIV/0!")],
+];
+
+describe("Google Sheets functions in the CRM's sheet", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-08T12:00:00+05:30"));
+  });
+  afterAll(() => vi.useRealTimers());
+
+  it("covers at least 500 cases", () => expect(CASES.length).toBeGreaterThanOrEqual(500));
+
+  it.each(CASES)("=%s", (formula, want) => {
+    const got = run(formula);
+    const check = (g: unknown, w: unknown) => {
+      if (w && typeof w === "object" && "e" in (w as object)) return expect(g).toEqual(w);
+      if (typeof w === "number") return expect(typeof g === "number" ? g : NaN).toBeCloseTo(w, 9);
+      return expect(g).toEqual(w);
+    };
+    if (Array.isArray(want)) {
+      expect(Array.isArray(got), `=${formula} gave ${JSON.stringify(got)}`).toBe(true);
+      expect((got as unknown[]).length).toBe(want.length);
+      want.forEach((w, i) => check((got as unknown[])[i], w));
+    } else check(got, want);
+  });
+
+  it("knows TODAY and NOW as the day it is", () => {
+    expect(run("TODAY()")).toBe(Sheet.toSerial(2026, 11, 8));
+    expect(Math.floor(run("NOW()") as number)).toBe(Sheet.toSerial(2026, 11, 8));
+  });
+  it("RAND and RANDBETWEEN stay in range", () => {
+    for (let i = 0; i < 50; i++) {
+      const r = run("RAND()") as number, k = run("RANDBETWEEN(3,6)") as number;
+      expect(r >= 0 && r < 1).toBe(true);
+      expect(k >= 3 && k <= 6 && Number.isInteger(k)).toBe(true);
+    }
+  });
+});

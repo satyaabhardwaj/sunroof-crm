@@ -5,7 +5,9 @@
 // A small spreadsheet calculator: runs the Google Sheet's own formulas (as exported to .xlsx) on cells the CRM
 // fills, so the Sheet page shows the same numbers the sheet would. Values: number, string, boolean, null (blank),
 // {e:'#N/A'} (error), {a:[...]} (a column of values, for ARRAYFORMULA / SUMPRODUCT), {rg:{t,r1,c1,r2,c2}} (a range).
-// Functions: the ones the Pipeline Grip Tracker uses (see FN). Formatting: Sheet.format(value, numberFormat).
+// Functions: the ones the Pipeline Grip Tracker uses (see FN), plus Google Sheets' others (sheet-functions.js).
+// Formatting: Sheet.format(value, numberFormat).
+import { install } from './sheet-functions.js';
   const ERR = function (e) { return { e: e }; }, isErr = function (v) { return v && typeof v === 'object' && 'e' in v; };
   const isArr = function (v) { return v && typeof v === 'object' && 'a' in v; }, isRg = function (v) { return v && typeof v === 'object' && 'rg' in v; };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -176,10 +178,10 @@
   };
   Workbook.prototype.scalar = function (v) { if (isRg(v)) return this.rangeFirst(v); if (isArr(v)) return v.a[0]; return v; };
   // A range written as text (INDIRECT): "'Agha Faize'!F31:F" — an open end runs to the tab's last row.
-  Workbook.prototype.textRange = function (s) {
+  Workbook.prototype.textRange = function (s, here) {
     const m = /^(?:'((?:[^']|'')+)'!|([^!]+)!)?\$?([A-Z]{1,3})\$?(\d+)?(?::\$?([A-Z]{1,3})\$?(\d+)?)?$/.exec(String(s).trim());
     if (!m) return ERR('#REF!');
-    const tab = m[1] ? m[1].replace(/''/g, "'") : m[2], last = this.lastRow(tab);
+    const tab = m[1] ? m[1].replace(/''/g, "'") : m[2] || here, last = this.lastRow(tab);
     const r1 = m[4] ? +m[4] : 1, c1 = col2n(m[3]), c2 = m[5] ? col2n(m[5]) : c1, r2 = m[5] ? (m[6] ? Math.min(+m[6], Math.max(last, r1)) : Math.max(last, r1)) : r1;
     if (!this.tabs[tab]) return ERR('#REF!');
     return { rg: { t: tab, r1: r1, c1: c1, r2: Math.max(r1, r2), c2: c2 } };
@@ -225,7 +227,8 @@
   }
 
   const FN = {
-    SUM: function () { const self = this; let s = 0; for (const a of arguments) for (const v of self.values(a)) { if (isErr(v)) return v; if (typeof v === 'number') s += v; } return s; },
+    // In ranges only numbers add up; a typed argument counts as given ("3" is 3, TRUE is 1), as in Google.
+    SUM: function () { const self = this; let s = 0; for (const a of arguments) { if (isRg(a) || isArr(a)) { for (const v of self.values(a)) { if (isErr(v)) return v; if (typeof v === 'number') s += v; } } else if (a != null) { const n = num(a); if (isErr(n)) return n; s += n; } } return s; },
     SUMPRODUCT: function () {
       const self = this, cols = Array.prototype.map.call(arguments, function (a) { return self.values(a); }), n = cols[0].length; let s = 0;
       for (let i = 0; i < n; i++) { let p = 1; for (const c of cols) { const v = c[i]; if (isErr(v)) return v; p *= typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : 0; } s += p; }
@@ -264,12 +267,27 @@
     LEFT: function (v, n) { return this.lift([v, n == null ? 1 : n], function (x, k) { return isErr(x) ? x : str(x).slice(0, num(k)); }); },
     SEARCH: function (find, within) { return this.lift([find, within], function (f, w) { const i = str(w).toLowerCase().indexOf(str(f).toLowerCase()); return i < 0 ? ERR('#VALUE!') : i + 1; }); },
     REGEXEXTRACT: function (v, re) { const rx = new RegExp(str(this.scalar(re))); return this.lift([v], function (x) { if (isErr(x)) return x; const m = rx.exec(str(x)); return m ? (m.length > 1 ? m[1] : m[0]) : ERR('#N/A'); }); },
+    // MATCH(key, range, type): 0 exact (wildcards in text), 1 the last value not above the key (the default; the list
+    // sorted up), -1 the last value not below it (the list sorted down), as Google does.
     MATCH: function (look, range, type) {
-      const list = this.values(range);
+      const list = this.values(range), t = type == null ? 1 : num(this.scalar(type));
       return this.lift([look], function (x) {
         if (isErr(x)) return x;
-        for (let i = 0; i < list.length; i++) if (compare(list[i], x) === 0 && !(list[i] == null && x !== '' && x != null)) return i + 1;
-        return ERR('#N/A');
+        if (t === 0) {
+          const wild = typeof x === 'string' && /[*?]/.test(x) ? criterion(x) : null;
+          for (let i = 0; i < list.length; i++) {
+            if (list[i] == null) continue;
+            if (wild ? typeof list[i] === 'string' && wild(list[i]) : compare(list[i], x) === 0 && (typeof list[i] === 'string') === (typeof x === 'string')) return i + 1;
+          }
+          return ERR('#N/A');
+        }
+        let at = -1;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i] == null || typeof list[i] !== typeof x) continue;
+          const k = compare(list[i], x);
+          if (t > 0 ? k <= 0 : k >= 0) at = i; else break;
+        }
+        return at < 0 ? ERR('#N/A') : at + 1;
       });
     },
     INDEX: function (range, r, c) {
@@ -287,15 +305,19 @@
       if (isErr(H)) return H; if (isErr(W)) return W; if (H < 1 || W < 1) return ERR('#REF!');
       return { rg: { t: g.t, r1: g.r1 + dr, c1: g.c1 + dc, r2: g.r1 + dr + H - 1, c2: g.c1 + dc + W - 1 } };
     },
-    INDIRECT: function (s) { return this.textRange(str(this.scalar(s))); },
+    INDIRECT: { lazy: true, run: function (args, ctx) { return this.textRange(str(this.scalar(this.eval(args[0], ctx))), ctx.tab); } },
     TODAY: function () { const d = new Date(); return toSerial(d.getFullYear(), d.getMonth(), d.getDate()); },
     DATE: function (y, m, d) { return this.lift([y, m, d], function (a, b, c) { a = num(a); b = num(b); c = num(c); return isErr(a) ? a : isErr(b) ? b : isErr(c) ? c : DATE(a, b, c); }); },
     YEAR: function (v) { return this.lift([v], function (x) { x = num(x); return isErr(x) ? x : fromSerial(x).y; }); },
     MONTH: function (v) { return this.lift([v], function (x) { x = num(x); return isErr(x) ? x : fromSerial(x).m + 1; }); },
     EOMONTH: function (v, k) { return this.lift([v, k], function (x, n) { x = num(x); n = num(n); if (isErr(x)) return x; const d = fromSerial(x); return DATE(d.y, d.m + 1 + n + 1, 0); }); },
-    EDATE: function (v, k) { return this.lift([v, k], function (x, n) { x = num(x); n = num(n); if (isErr(x)) return x; const d = fromSerial(x); return DATE(d.y, d.m + 1 + n, d.d); }); },
+    // EDATE keeps the day, or the month's last day when the new month is shorter (31 Jan + 1 month = 28 Feb).
+    EDATE: function (v, k) { return this.lift([v, k], function (x, n) { x = num(x); n = num(n); if (isErr(x)) return x; const d = fromSerial(x), end = fromSerial(DATE(d.y, d.m + 2 + Math.trunc(n), 0)).d; return DATE(d.y, d.m + 1 + Math.trunc(n), Math.min(d.d, end)); }); },
     TEXT: function (v, f) { return this.lift([v, f], function (x, y) { return isErr(x) ? x : textFmt(x, str(y)); }); }
   };
+  // The rest of Google Sheets' functions (maths, statistics, text, logic, lookup, dates, finance): sheet-functions.js.
+  install({ FN: FN, ERR: ERR, isErr: isErr, isArr: isArr, isRg: isRg, num: num, str: str, truthy: truthy, compare: compare, criterion: criterion, multi: multi,
+            DATE: DATE, toSerial: toSerial, fromSerial: fromSerial, textFmt: textFmt, format: function (v, f) { return format(v, f); }, MONTHS: MONTHS });
   // __xludf.DUMMYFUNCTION("…") wraps formulas Excel can't hold (ARRAYFORMULA, LET…): run the text inside.
   FN.DUMMYFUNCTION = function (src) { const ctx = this._ctx || { tab: '', r: 0, c: 0, vars: {} }; return this.eval(this.ast(str(src)), ctx); };
   const evalBase = Workbook.prototype.eval;

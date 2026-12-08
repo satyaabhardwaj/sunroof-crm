@@ -148,7 +148,10 @@ def main(path):
             tab["frozenRows"] = int(float(pane.get("ySplit") or 0))
             tab["frozenCols"] = int(float(pane.get("xSplit") or 0))
         sm = name != wb.find("m:sheets", N)[0].get("name")
-        keep_to = 31 if sm else 10 ** 9
+        # SHEET_LAYOUT_ALL_ROWS=1 keeps the sheet's own lead rows too, client names replaced by "Client <row>": the test
+        # fixture that checks every formula against Google's own values (src/lib/__tests__/sheet-google.test.ts).
+        all_rows = os.environ.get("SHEET_LAYOUT_ALL_ROWS") == "1"
+        keep_to = 10 ** 9 if all_rows or not sm else 31
         shared = {}
         for c in root.iter(M + "c"):
             f = c.find("m:f", N)
@@ -179,7 +182,9 @@ def main(path):
                 cell = {}
                 if c.get("s"):
                     cell["s"] = int(c.get("s"))
-                if sm and r == 31:
+                if sm and r >= 31 and all_rows and re.fullmatch(r"B\d+", ref) and isinstance(val, str) and val:
+                    val = "Client %d" % r  # no real client names in the fixture
+                if sm and r == 31 and not all_rows:
                     # Row 31 is the first lead row: only its look is kept, for the rows the CRM fills.
                     tab.setdefault("dataStyle", {})[re.match(r"[A-Z]+", ref).group()] = cell.get("s", 0)
                     continue

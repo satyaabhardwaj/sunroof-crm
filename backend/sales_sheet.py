@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import stage_form, zoho_push
+from . import crm_bin, stage_form, zoho_push
 from .sales_quote import config as quote_config
 from .places import places as load_places
 
@@ -194,6 +194,7 @@ def register(app, engine, who, settings=None):
     register_quote(app, engine, access, deal_row, page_stage)
     from .sales_calendar import register as register_calendar
     register_calendar(app, engine, access, team)
+    crm_bin.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
         register_files(app, engine, access, settings)
@@ -223,6 +224,7 @@ def register(app, engine, who, settings=None):
             marks = {r.deal_id: r for r in db.execute(text('select * from sales_marks'))}
             rows = {t: [] for t in (sm_tabs() if not me else [me])}
             for r in db.execute(text("""select id, """ + SLIM + """ as data from zoho_records where module = 'Deals' and data->'Owner'->>'id' = any(:ids)
+                                        and id not in """ + crm_bin.HIDDEN_LEADS + """
                                         and coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)) >= :since
                                         order by coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)), id"""),
                                    {'ids': list(owners), 'since': since, 'keys': deal_keys()}):

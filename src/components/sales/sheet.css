@@ -64,3 +64,14 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
 /* Phones and narrow windows: a shorter bar, the help and the long line hidden; the grid keeps the room. */
 @media (max-width: 900px) { .gs-about, .gs-help { display: none; } }
 @media (max-width: 640px) { .gs-bar b { display: none; } .gs-name { width: 64px; } .gs-tabs button { padding: 10px 12px; } .gs-smlink { height: 30px; padding: 0 10px; } }
+
+/* A selected or edited cell in a frozen row stays frozen (it used to drop to its "top" offset as a relative cell). */
+.gs-grid tr.gs-frozen > td.gs-sel, .gs-grid tr.gs-frozen > td.gs-editing { position: sticky; }
+/* Text that runs on into empty cells to its right (Google's overflow); numbers never do. */
+.gs-grid td.gs-spill { overflow: visible; }
+.gs-grid td.gs-spill > .gs-t { position: relative; z-index: 1; pointer-events: none; }
+/* View dropdowns (Select month…): the whole word shows, with a small arrow like Google's chip. */
+.gs-dd { appearance: none; -webkit-appearance: none; padding: 0 16px 0 4px; text-overflow: ellipsis;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%235f6368'/%3E%3C/svg%3E") no-repeat right 5px center; }
+.gs-grid td.gs-spill-c { position: relative; } .gs-grid tr.gs-frozen > td.gs-spill-c { position: sticky; }
+.gs-grid td.gs-spill-c > .gs-t { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }

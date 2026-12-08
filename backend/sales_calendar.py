@@ -16,6 +16,9 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
+from . import crm_bin
+from .crm_bin import HIDDEN_LEADS
+
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_DAYS = 62  # a month view with its leading and trailing weeks
 
@@ -56,7 +59,7 @@ def register(app, engine, access, team):
             follow, calls = [], []
             if owner:
                 for r in db.execute(text("""select id, data->>'Deal_Name' as name, data->>'Stage' as stage, data->>'Follow_Up_Date_Time' as at
-                                            from zoho_records where module = 'Deals' and data->'Owner'->>'id' = :o
+                                            from zoho_records where module = 'Deals' and data->'Owner'->>'id' = :o and id not in """ + HIDDEN_LEADS + """
                                             and data->>'Follow_Up_Date_Time' >= :a and data->>'Follow_Up_Date_Time' < :b
                                             order by data->>'Follow_Up_Date_Time'"""),
                                     {'o': owner, 'a': lo.isoformat()[:10], 'b': (b + timedelta(days=2)).isoformat()}):
@@ -64,7 +67,7 @@ def register(app, engine, access, team):
                     if lo <= at < hi:
                         follow.append({'dealId': r.id, 'client': r.name, 'stage': r.stage, 'at': at.astimezone(IST).isoformat()})
                 for r in db.execute(text("""select id, data->>'Deal_Name' as name, data->>'WS_Call_Date' as call_day, data->>'WS_Call_Time' as call_time
-                                            from zoho_records where module = 'Deals' and data->'Owner'->>'id' = :o
+                                            from zoho_records where module = 'Deals' and data->'Owner'->>'id' = :o and id not in """ + HIDDEN_LEADS + """
                                             and data->>'WS_Call_Date' between :a and :b"""),
                                     {'o': owner, 'a': a.isoformat(), 'b': b.isoformat()}):
                     calls.append({'dealId': r.id, 'client': r.name, 'day': r.call_day, 'time': r.call_time})
@@ -98,10 +101,13 @@ def register(app, engine, access, team):
     def remove_event(event_id: str, request: Request):
         user, can = access(request, own=True, change=True)
         with engine.begin() as db:
-            row = db.execute(text('select sm, created_by from sales_events where id = cast(:i as uuid)'), {'i': event_id}).first() if _uuid(event_id) else None
+            row = db.execute(text('select sm, title, created_by from sales_events where id = cast(:i as uuid)'), {'i': event_id}).first() if _uuid(event_id) else None
             if not row or (user.get('sm') and row.sm != user['sm']) or (not user.get('sm') and not can):
                 raise HTTPException(404, 'Unknown event.')
+            # To the bin, not gone: the Sales Head can restore it.
+            whole = crm_bin.rows_of(db, 'sales_events', 'id = cast(:i as uuid)', {'i': event_id})
             db.execute(text('delete from sales_events where id = cast(:i as uuid)'), {'i': event_id})
+            crm_bin.put(db, 'event', event_id, row.title, {'row': whole[0]}, user['id'])
         return {'ok': True}
 
 

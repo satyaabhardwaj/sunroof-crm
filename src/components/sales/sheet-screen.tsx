@@ -529,6 +529,15 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
           </select>
         );
       } else if (lead && leadChoices(r, c)) cls = "gs-has-dd";
+      else if (!isEdit && !g && typeof v === "string" && text && !st?.wrap) {
+        // Text runs on into empty neighbouring cells, as in Google Sheets ("YTD = April to November"): left-aligned text to
+        // the right, centred text both ways; never over a cell that holds something.
+        const free = (cc: number) => cc >= 1 && cc <= maxC && valueOf(r, cc) == null && !covered[r + "," + cc];
+        const h = st?.h ?? "general";
+        if ((h === "general" || h === "left") && free(c + 1)) cls = "gs-spill";
+        else if ((h === "center" || h === "centerContinuous") && free(c + 1) && free(c - 1)) cls = "gs-spill gs-spill-c";
+        if (cls) content = <span className="gs-t">{text}</span>;
+      }
       if (isEdit) {
         const opts = lead ? leadChoices(r, c) : null;
         content = opts ? (

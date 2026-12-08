@@ -18,6 +18,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import select, text
 
 from .models import state
+from .crm_bin import HIDDEN_LEADS
 from .sales_sheet import CFG, MONTHS, SLIM, deal_keys, first, sm_tabs
 
 INC = CFG['incentive']
@@ -56,7 +57,8 @@ def compute(db, sms, month, count):
     targets = {(t.sm_id, t.month): float(t.amount) for t in db.execute(text('select sm_id, month, amount from sales_targets where month = :m'), {'m': month})}
     closed_stages = [k for k, v in Z['stages'].items() if v == 'Closed']
     deals = {}
-    for r in db.execute(text("""select id, """ + SLIM + """ as data from zoho_records where module = 'Deals' and data->'Owner'->>'id' = any(:ids)"""),
+    for r in db.execute(text("""select id, """ + SLIM + """ as data from zoho_records where module = 'Deals' and data->'Owner'->>'id' = any(:ids)
+                                and id not in """ + HIDDEN_LEADS),
                         {'ids': list(owners), 'keys': deal_keys()}):
         d, m = r.data, marks.get(r.id)
         if count == 'sheet':
