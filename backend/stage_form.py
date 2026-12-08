@@ -5,7 +5,8 @@ the disposition, a dead reason and a note, Price Discussion for six things, and 
 stage the deal leaves, so they are kept by the stage it goes to in zoho_blueprints/deal_stage_fields.json, saved from
 Zoho itself (never typed by hand):
 
-    python -m backend.stage_form refresh      read Zoho's blueprint on one deal per stage (GET only) and save the file
+    python -m backend.stage_form refresh      read Zoho's blueprint on one deal per stage (GET only) and save the file,
+                                              with the colour Zoho shows each stage, region, source and disposition in
 
 On top of Zoho's questions sit the owner's own rules (sales_sheet.json → stageRules, 8 Dec 2026): what must be filled
 on each move (a note on every move; Price Discussion: discount, follow-up, note), what is dropped, and Tax Type set by
@@ -60,6 +61,8 @@ def form(stage, deal=None):
         else:
             fields = [dict(f, required=True) if f['api'] == tax['field'] else f for f in fields]
     fields.sort(key=lambda f: not f['required'])  # what must be filled comes first
+    tint = colours()
+    fields = [dict(f, colours=tint[f['api']]) if f.get('options') and f['api'] in tint else f for f in fields]  # Zoho's colour per choice
     return dict(base, fields=fields, auto=auto)
 
 
@@ -103,7 +106,28 @@ def refresh(engine):
     stages = shape(transitions)
     FILE.write_text(json.dumps({'saved': date.today().isoformat(), 'from': 'Zoho Deals blueprint "Deal Stage Wise"',
                                 'stages': dict(sorted(stages.items()))}, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    status, payload = z.get('settings/fields', {'module': 'Deals'})
+    if status == 200:
+        COLOURS_FILE.write_text(json.dumps({'saved': date.today().isoformat(), 'from': 'Zoho Deals picklist colours',
+                                            'fields': colours_of(payload.get('fields') or [])}, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     return stages
+
+
+COLOURS_FILE = FILE.with_name('deal_colours.json')
+COLOURED_FIELDS = ('Stage', 'Region', 'Lead_Source', 'Opportunity_Disposition', 'Dead_Reason')
+
+
+def colours_of(fields):
+    """The colour Zoho shows each choice in (its picklist colour codes), for the fields the sales pages colour-code."""
+    return {f['api_name']: {v['display_value']: v['colour_code'] for v in f.get('pick_list_values') or [] if v.get('colour_code')}
+            for f in fields if f['api_name'] in COLOURED_FIELDS}
+
+
+def colours():
+    try:
+        return json.loads(COLOURS_FILE.read_text(encoding='utf-8'))['fields']
+    except FileNotFoundError:
+        return {}
 
 
 def zoho_datetime(value, label):

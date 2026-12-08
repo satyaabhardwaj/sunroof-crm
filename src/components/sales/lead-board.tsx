@@ -4,7 +4,7 @@ import { Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Column } from "./lead-table";
 import { lakh, stageOf, type Row, type SalesSheet } from "./sales-data";
-import { tone } from "./tones";
+import { tone, zohoChip } from "./tones";
 
 /*
  * The board (8 Dec 2026, owner: "Kanban view", Zoho's board in the screen recording): one column per stage with its
@@ -45,7 +45,8 @@ export function LeadsBoard({ sheet, rows, saving, onOpen, onChange }: { sheet: S
               }}
               className={cn("flex w-[272px] shrink-0 flex-col rounded-2xl border bg-surface/60 transition-colors", over === stage ? "border-brand bg-brand/5" : "border-border")}
             >
-              <header className={cn("rounded-t-2xl border-b border-border px-3 py-2.5", t.row)}>
+              <span aria-hidden className={cn("h-1.5 rounded-t-2xl", t.dot)} />
+              <header className={cn("border-b border-border px-3 py-2.5", t.row)}>
                 <div className="flex items-center gap-2">
                   <span aria-hidden className={cn("size-2.5 rounded-full", t.dot)} />
                   <h3 className="text-callout font-semibold">{stage}</h3>
@@ -76,6 +77,7 @@ export function LeadsBoard({ sheet, rows, saving, onOpen, onChange }: { sheet: S
 
 function Card({ r, sheet, busy, onOpen, onChange }: { r: Row; sheet: SalesSheet; busy: boolean; onOpen: (r: Row) => void; onChange: (r: Row, column: Column, value: string) => void }) {
   const now = stageOf(r);
+  const colours = sheet.config.zohoColours ?? {};
   const follow = r.Follow_Up ? new Date(r.Follow_Up) : null;
   const late = follow && follow.getTime() < Date.now();
   return (
@@ -89,8 +91,8 @@ function Card({ r, sheet, busy, onOpen, onChange }: { r: Row; sheet: SalesSheet;
       </button>
       <p className="truncate text-footnote text-muted-foreground">{[r.Area, r.sm].filter(Boolean).join(" · ") || " "}</p>
       <div className="flex flex-wrap gap-1">
-        {r.Region && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", tone("amber").pill)}>{r.Region}</span>}
-        {r.Source && <span className={cn("max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-medium", tone("slate").pill)}>{r.Source}</span>}
+        {r.Region && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(colours.Region?.[r.Region])}>{r.Region}</span>}
+        {r.Source && <span className={cn("max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(colours.Lead_Source?.[r.Source])}>{r.Source}</span>}
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="tabular text-footnote font-semibold">{r.Value ? lakh(Number(r.Value)) : "—"}</span>

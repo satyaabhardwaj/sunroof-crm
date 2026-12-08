@@ -10,13 +10,14 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { zohoChip } from "./tones";
 
 type Field = { key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean; defaultToday?: boolean };
 /** A group behind a switch (backend/closure_form.json "reveal"): closed until needed; `key` is the Zoho field the switch writes. */
 type Reveal = { label: string; key?: string; on?: string; off?: string };
 type Group = { group: string; hint?: string; reveal?: Reveal; fields: Field[] };
 type ZohoFile = { kind: "field" | "attachment"; id: string; name: string; size: number | null; at: string | null; by: string | null; closure: boolean };
-type Form = { dealId: string; title: string; owner: string | null; groups: Group[]; values: Record<string, unknown>; closedAt: string | null; zohoOrderId: string | null };
+type Form = { dealId: string; title: string; owner: string | null; groups: Group[]; values: Record<string, unknown>; closedAt: string | null; zohoOrderId: string | null; colours: Record<string, Record<string, string>> };
 
 const api = createApiClient();
 const select = "h-11 w-full rounded-xl border border-input bg-surface px-3 text-callout focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
@@ -99,7 +100,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
       return (
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby={id + "-l"}>
           {f.options?.map((o) => (
-            <Chip key={o} on={v === o} onClick={() => set(f.key, v === o ? "" : o)} role="radio">
+            <Chip key={o} on={v === o} onClick={() => set(f.key, v === o ? "" : o)} role="radio" style={v === o ? undefined : zohoChip(form.data?.colours[f.key]?.[o])}>
               {o}
             </Chip>
           ))}
@@ -246,7 +247,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
   );
 }
 
-export function Chip({ on, onClick, children, role }: { on: boolean; onClick: () => void; children: React.ReactNode; role?: string }) {
+export function Chip({ on, onClick, children, role, style }: { on: boolean; onClick: () => void; children: React.ReactNode; role?: string; style?: React.CSSProperties }) {
   return (
     <button
       type="button"
@@ -254,9 +255,10 @@ export function Chip({ on, onClick, children, role }: { on: boolean; onClick: ()
       aria-pressed={role ? undefined : on}
       aria-checked={role ? on : undefined}
       onClick={onClick}
+      style={style}
       className={cn(
         "inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-callout transition-colors",
-        on ? "border-brand bg-brand text-white" : "border-border bg-surface hover:bg-surface-2",
+        on ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface hover:bg-surface-2",
       )}
     >
       {on && <Check aria-hidden className="size-4" />}

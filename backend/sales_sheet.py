@@ -258,7 +258,8 @@ def register(app, engine, who):
                 if me:
                     x['Pipeline_Disposition'] = None  # the Sales Head's own call: never sent to a sales manager
         config = {k: CFG[k] for k in ('masterTab', 'dataFirstRow', 'dataColumns', 'dateColumns', 'numberColumns', 'targets', 'fyStartMonth', 'dispositions', 'openStages', 'finalStages')}
-        config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']])
+        config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
+                      zohoColours=stage_form.colours())  # Zoho's own colour per region, lead source, disposition
         return {'config': config,
                 'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                 'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
@@ -470,7 +471,7 @@ def register_closure(app, engine, who, access):
                                              ('Management_Discount', plan.get('managementTotal'))) if v})
         return {'dealId': deal_id, 'title': deal.title, 'owner': (deal.data.get('Owner') or {}).get('name'), 'groups': CLOSURE['groups'],
                 'values': {k: v for k, v in values.items() if v not in (None, '')}, 'closedAt': saved.closed_at.isoformat() if saved else None,
-                'zohoOrderId': saved.zoho_order_id if saved else None}
+                'zohoOrderId': saved.zoho_order_id if saved else None, 'colours': stage_form.colours()}
 
     class Closure(BaseModel):
         model_config = ConfigDict(extra='forbid')

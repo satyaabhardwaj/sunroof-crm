@@ -19,6 +19,8 @@ export type SalesSheet = {
     stageTones: Record<string, string>; dispositionTones: Record<string, string>; openStages: string[]; sources: [string, string];
     /** Stages a lead is finished in (no reminders). */
     finalStages: string[];
+    /** Zoho's own colour per choice: zohoColours.Region["Delhi NCR"] = "#f5c72f" (backend/zoho_blueprints/deal_colours.json). */
+    zohoColours: Record<string, Record<string, string>>;
   } & Record<string, any>;
   /** The Master Sheet's stage dropdown, and the sales pages' (with Raw Quote). */
   zohoChoices: string[]; stageChoices: string[]; pushMode: string;

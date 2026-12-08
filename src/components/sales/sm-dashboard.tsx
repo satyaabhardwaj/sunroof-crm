@@ -11,7 +11,7 @@ import { BottomSearch } from "./bottom-search";
 import { LeadsBoard } from "./lead-board";
 import { applyFilters, FilterBar, NO_FILTERS, useView, ViewSwitch, type Filters } from "./lead-filters";
 import { FLAT, LeadsTable, StagePills, useLeadChange } from "./lead-table";
-import { Reminders, SalesCalendar } from "./sales-calendar";
+import { CalendarCard, Reminders, SalesCalendar } from "./sales-calendar";
 import { IncentiveCard } from "./incentive-card";
 import { LeadSheet } from "./lead-sheet";
 import { fyMonths, fyQuarters, lakh, monthLabel, rupees, stageOf, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
@@ -47,16 +47,21 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const all: Row[] = d.rows[name].map((l) => ({ ...l, sm: name })).sort((a, b) => (b.Date_Given ?? "").localeCompare(a.Date_Given ?? ""));
   const filtered = applyFilters(all, filters, query);
   const list = stage ? filtered.filter((r) => stageOf(r) === stage) : filtered;
+  const calendar = <CalendarCard sm={name} leads={all} onOpenLead={setOpen} />;
   const periods: Period[] = [
     { id: "YTD", label: "YTD", months: fyMonths(d.fyStart, month) },
-    ...fyQuarters(d.fyStart).map((x) => ({ id: x.id, label: x.id, months: x.months })),
+    ...fyQuarters(d.fyStart).map((x) => ({
+      id: x.id,
+      label: x.id,
+      months: x.months,
+    })),
     { id: "month", label: monthLabel(month).split(" ")[0], months: [month] },
   ];
 
   return (
     <div className="grid gap-6">
-      <header className="flex flex-wrap items-center gap-4 rounded-3xl bg-gradient-to-r from-brand/15 via-brand/5 to-transparent p-4">
-        <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-brand text-title font-semibold text-white shadow-1">
+      <header className="flex flex-wrap items-center gap-4">
+        <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-gold text-title font-semibold text-gold-ink shadow-1">
           {initials(name)}
         </span>
         <div className="min-w-0 flex-1">
@@ -79,7 +84,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       </header>
       {picker}
 
-      {head ? <Conversion d={d} sm={name} month={month} leads={all} periods={periods} /> : <Overview d={d} sm={name} month={month} leads={all} periods={periods} />}
+      {head ? <Conversion d={d} sm={name} month={month} leads={all} periods={periods} side={calendar} /> : <Overview d={d} sm={name} month={month} leads={all} periods={periods} side={calendar} />}
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -104,13 +109,17 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
 }
 
 /** The Sales Head's Conversion ratio: Target and achieved per period, then Total (PSM + SM), PSM QL and SM QL. */
-function Conversion({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[] }) {
+function Conversion({ d, sm, month, leads, periods, side }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[]; side: React.ReactNode }) {
   const { target, got } = money(d, sm);
   const [psm, own] = d.config.sources;
   const conv = (ms: string[], src?: string) => {
     const ql = leads.filter((r) => ms.includes((r.Date_Given ?? "").slice(0, 7)) && (!src || r.Lead_Source === src));
     const closed = ql.filter((r) => r.Pipeline_Disposition === "Closed");
-    return { ql: ql.length, closed: closed.length, value: closed.reduce((n, r) => n + (Number(r.Value) || 0), 0) };
+    return {
+      ql: ql.length,
+      closed: closed.length,
+      value: closed.reduce((n, r) => n + (Number(r.Value) || 0), 0),
+    };
   };
   const pc = (a: number, b: number, ok: number, mid: number) => (
     <td className={cn("tabular px-3 py-2 text-right font-semibold", !b ? "text-muted-foreground" : a / b >= ok ? "text-green-700" : a / b >= mid ? "text-amber-700" : "text-red-700")}>
@@ -118,7 +127,11 @@ function Conversion({ d, sm, month, leads, periods }: { d: SalesSheet; sm: strin
     </td>
   );
   const groups = [
-    { label: `Total (${psm.split(" ")[0]} + ${own.split(" ")[0]})`, src: undefined, edge: "border-t-sky-400" },
+    {
+      label: `Total (${psm.split(" ")[0]} + ${own.split(" ")[0]})`,
+      src: undefined,
+      edge: "border-t-sky-400",
+    },
     { label: psm, src: psm, edge: "border-t-amber-500" },
     { label: own, src: own, edge: "border-t-violet-500" },
   ];
@@ -127,31 +140,35 @@ function Conversion({ d, sm, month, leads, periods }: { d: SalesSheet; sm: strin
       <h2 id="sm-conv" className="flex flex-wrap items-baseline gap-2 text-title-lg font-semibold">
         Conversion ratio <span className="text-footnote font-normal text-muted-foreground">leads by month of qualification · closed = now marked Closed</span>
       </h2>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-      <Card title="Target and achieved">
-        <Table head={["Period", "Target", "Achieved", "%"]}>
-          {periods.map((p) => {
-            const t = target(p.months),
-              a = got(p.months);
-            return (
-              <tr key={p.id} className={cn("border-t border-border/50", PERIOD_ROW[p.id])}>
-                <th scope="row" className="px-3 py-2 text-left font-semibold">
-                  {p.label}
-                </th>
-                <td className="tabular px-3 py-2 text-right" title={t ? rupees(t) : undefined}>
-                  {t ? lakh(t) : "–"}
-                </td>
-                <td className="tabular px-3 py-2 text-right" title={rupees(a)}>
-                  {lakh(a)}
-                </td>
-                {pc(a, t, 1, 0.5)}
-              </tr>
-            );
-          })}
-        </Table>
-      </Card>
-      <IncentiveCard sm={sm} month={month} />
-      </div>
+      <IncentiveCard
+        sm={sm}
+        month={month}
+        side={side}
+        lead={
+          <Card title="Target and achieved">
+            <Table head={["Period", "Target", "Achieved", "%"]}>
+              {periods.map((p) => {
+                const t = target(p.months),
+                  a = got(p.months);
+                return (
+                  <tr key={p.id} className={cn("border-t border-border/50", PERIOD_ROW[p.id])}>
+                    <th scope="row" className="px-3 py-2 text-left font-semibold">
+                      {p.label}
+                    </th>
+                    <td className="tabular px-3 py-2 text-right" title={t ? rupees(t) : undefined}>
+                      {t ? lakh(t) : "–"}
+                    </td>
+                    <td className="tabular px-3 py-2 text-right" title={rupees(a)}>
+                      {lakh(a)}
+                    </td>
+                    {pc(a, t, 1, 0.5)}
+                  </tr>
+                );
+              })}
+            </Table>
+          </Card>
+        }
+      />
       <div className="grid gap-3 lg:grid-cols-3">
         {groups.map((g) => (
           <Card key={g.label} title={g.label} className={cn("border-t-4", g.edge)}>
@@ -180,7 +197,7 @@ function Conversion({ d, sm, month, leads, periods }: { d: SalesSheet; sm: strin
 }
 
 /** A sales manager's own Overview (they don't see Pipeline disposition): the month's target, the year, qualified leads, open pipeline. */
-function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[] }) {
+function Overview({ d, sm, month, leads, periods, side }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[]; side: React.ReactNode }) {
   const { target, got } = money(d, sm);
   const pct = (a: number, t: number) => (t ? Math.round((100 * a) / t) + "%" : "—");
   const T = target([month]),
@@ -196,7 +213,7 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
         Overview <span className="text-callout font-normal text-muted-foreground">{name}</span>
       </h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card title="Target" className="border-t-4 border-t-brand">
+        <Card title="Target">
           <div className="flex items-center gap-4">
             <Ring value={T ? A / T : 0} />
             <div>
@@ -205,7 +222,7 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
             </div>
           </div>
         </Card>
-        <Card title="Year to date" className="border-t-4 border-t-sky-400">
+        <Card title="Year to date">
           <p className="tabular text-title font-semibold">{pct(got(ytd.months), target(ytd.months))}</p>
           <p className="text-footnote text-muted-foreground">
             {lakh(got(ytd.months))} of {lakh(target(ytd.months))}
@@ -218,20 +235,18 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
             ))}
           </div>
         </Card>
-        <Card title="Qualified leads" className="border-t-4 border-t-amber-400">
+        <Card title="Qualified leads">
           <p className="tabular text-title font-semibold">{given.length}</p>
           <p className="text-footnote text-muted-foreground">
             {d.config.sources[0]} {fromPsm} · {d.config.sources[1]} {given.length - fromPsm} · given in {name}
           </p>
         </Card>
-        <Card title="Open pipeline" className="border-t-4 border-t-teal-500">
+        <Card title="Open pipeline">
           <p className="tabular text-title font-semibold">{lakh(open.reduce((n, r) => n + (Number(r.Value) || 0), 0))}</p>
           <p className="text-footnote text-muted-foreground">{open.length} leads still in play</p>
         </Card>
       </div>
-      <div className="max-w-2xl">
-        <IncentiveCard sm={sm} month={month} />
-      </div>
+      <IncentiveCard sm={sm} month={month} side={side} />
     </section>
   );
 }
@@ -244,7 +259,7 @@ const money = (d: SalesSheet, sm: string) => ({
 
 function Card({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("overflow-hidden rounded-2xl border border-border bg-surface/95 p-4 shadow-1 backdrop-blur", className)}>
+    <div className={cn("overflow-hidden rounded-3xl border border-border bg-surface/95 p-5 shadow-1 backdrop-blur", className)}>
       <h3 className="mb-2 text-headline font-semibold">{title}</h3>
       {children}
     </div>
@@ -275,7 +290,19 @@ function Ring({ value }: { value: number }) {
   return (
     <svg viewBox="0 0 64 64" className="size-16 shrink-0" role="img" aria-label={`${Math.round(value * 100)}% of the target`}>
       <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-surface-2" />
-      {v > 0 && <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray={`${v * c} ${c}`} transform="rotate(-90 32 32)" className={value >= 1 ? "stroke-green-600" : "stroke-[#1a56db]"} />}
+      {v > 0 && (
+        <circle
+          cx="32"
+          cy="32"
+          r={r}
+          fill="none"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={`${v * c} ${c}`}
+          transform="rotate(-90 32 32)"
+          className={value >= 1 ? "stroke-green-600" : "stroke-[#1a56db]"}
+        />
+      )}
       <text x="32" y="36" textAnchor="middle" className="fill-foreground text-[13px] font-semibold">
         {Math.round(value * 100)}%
       </text>
@@ -283,4 +310,10 @@ function Ring({ value }: { value: number }) {
   );
 }
 
-const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+const initials = (s: string) =>
+  s
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();

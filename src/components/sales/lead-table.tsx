@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { ClosureDialog } from "./closure-dialog";
 import { useStageMove } from "./stage-dialog";
 import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
-import { tone } from "./tones";
+import { tone, zohoChip } from "./tones";
 
 /*
  * The sales sheet's pieces in the prototype's look (8 Dec 2026), shared by a sales manager's page and Master data:
@@ -96,7 +96,7 @@ export function LeadsTable({
 }) {
   const [shown, setShown] = useState(150);
   if (!rows.length) return <EmptyState title="No lead here" description="Nothing matches. Clear a filter or the search." />;
-  const { stageTones, dispositionTones, dispositions, fyStartMonth, sources } = sheet.config;
+  const { stageTones, dispositionTones, dispositions, fyStartMonth, sources, zohoColours } = sheet.config;
   const cols = ["S.No", "Client Name", ...(showSm ? ["Sales manager"] : []), "Month of Qualification", ...(head ? ["Pipeline Disposition"] : []), "Stage", "Value (₹)", "Week of Closure", "Lead Source", ""];
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
@@ -124,7 +124,14 @@ export function LeadsTable({
                   <button type="button" onClick={(e) => { stop(e); onOpen(r); }} className="block max-w-full truncate text-left font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
                     {r.Client_Name ?? "—"}
                   </button>
-                  <span className="block truncate text-footnote text-muted-foreground">{[r.Area, r.Mobile].filter(Boolean).join(" · ") || " "}</span>
+                  <span className="flex items-center gap-1.5 truncate text-footnote text-muted-foreground">
+                    {r.Region && (
+                      <span className={cn("shrink-0 rounded-full px-1.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(zohoColours?.Region?.[r.Region])}>
+                        {r.Region}
+                      </span>
+                    )}
+                    <span className="truncate">{[r.Area, r.Mobile].filter(Boolean).join(" · ") || " "}</span>
+                  </span>
                 </td>
                 {showSm && <td className="whitespace-nowrap px-3 py-2.5">{r.sm}</td>}
                 <td className="px-3 py-2.5">
@@ -161,7 +168,11 @@ export function LeadsTable({
                 </td>
                 <td className="px-3 py-2.5">
                   <span className={cn("rounded-full px-2.5 py-0.5 text-footnote font-medium", tone(r.Lead_Source === sources[0] ? "violet" : "blue").pill)}>{r.Lead_Source ?? "—"}</span>
-                  {r.Source && <span className="mt-0.5 block max-w-[160px] truncate text-footnote text-muted-foreground">{r.Source}</span>}
+                  {r.Source && (
+                    <span className={cn("mt-1 block w-fit max-w-[170px] truncate rounded-full px-2 py-0.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(zohoColours?.Lead_Source?.[r.Source])}>
+                      {r.Source}
+                    </span>
+                  )}
                 </td>
                 <td className="px-2 py-2.5 text-muted-foreground">
                   <ChevronRight aria-hidden className="size-4" />

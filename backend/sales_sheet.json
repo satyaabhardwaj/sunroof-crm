@@ -165,15 +165,15 @@
   ]
  },
  "stageTones": {
-  "_about": "One colour per Zoho disposition, for its pill and its whole row on every sales page (the prototype's sheetTones). Names from src/components/sales/tones.ts.",
+  "_about": "One colour per stage, for its pill, board column and row on every sales page; names from src/components/sales/tones.ts. Zoho's own hues where they are distinct (deal_colours.json, 8 Dec 2026): Design Discussion rose, Payment Awaited green, Lost red, Closed Zoho's blue; New, Raw Quote and Price Discussion share one peach in Zoho, so here sky, orange and amber keep them apart.",
   "New": "sky",
-  "Design Discussion": "violet",
-  "Price Discussion": "yellow",
-  "Payment Awaited": "orange",
+  "Design Discussion": "rose",
+  "Price Discussion": "amber",
+  "Payment Awaited": "green",
   "Stalled": "slate",
   "Lost": "red",
-  "Closed": "green",
-  "Raw Quote": "teal"
+  "Closed": "cyan",
+  "Raw Quote": "orange"
  },
  "dispositionTones": {
   "_about": "Colours of Sameer's Pipeline disposition pills.",

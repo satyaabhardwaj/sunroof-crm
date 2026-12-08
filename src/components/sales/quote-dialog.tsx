@@ -138,31 +138,31 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
           </button>
         </section>
 
-        <aside aria-label="Quote total" className="grid content-start gap-1.5 rounded-2xl bg-brand p-4 text-white shadow-1 lg:sticky lg:top-0">
+        <aside aria-label="Quote total" className="grid content-start gap-1.5 rounded-2xl bg-brand p-4 text-brand-foreground shadow-1 lg:sticky lg:top-0">
           {[
             [`${t.consoles} consoles`, t.consoleCost],
             [`${t.remotes} remote${t.remotes === 1 ? "" : "s"}`, t.remoteCost],
             ["Transport", t.transport],
             ["Before tax", t.beforeTax],
           ].map(([k, v]) => (
-            <div key={k as string} className="flex justify-between text-footnote text-white/85">
+            <div key={k as string} className="flex justify-between text-footnote text-brand-foreground/85">
               <span>{k}</span>
               <span className="tabular">{rupees(v as number)}</span>
             </div>
           ))}
           <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Exceptional discount">
             {[0, ...c.pricing.discounts].map((d) => (
-              <button key={d} type="button" role="radio" aria-checked={discount === d} onClick={() => setDiscount(d)} className={"h-8 rounded-full px-3 text-footnote " + (discount === d ? "bg-white font-semibold text-brand" : "bg-white/15")}>
+              <button key={d} type="button" role="radio" aria-checked={discount === d} onClick={() => setDiscount(d)} className={"h-8 rounded-full px-3 text-footnote " + (discount === d ? "bg-brand-foreground font-semibold text-brand" : "bg-brand-foreground/15")}>
                 {d ? `−${d}%` : "No discount"}
               </button>
             ))}
           </div>
-          <div className="mt-1 flex justify-between text-footnote text-white/85">
+          <div className="mt-1 flex justify-between text-footnote text-brand-foreground/85">
             <span>{t.gstPct ? `GST ${t.gstPct}%` : "No tax (number outside India)"}</span>
             <span className="tabular">{rupees(t.total - t.afterDiscount)}</span>
           </div>
-          <div className="mt-2 border-t border-white/25 pt-2">
-            <span className="text-footnote text-white/80">Tentative total</span>
+          <div className="mt-2 border-t border-brand-foreground/25 pt-2">
+            <span className="text-footnote text-brand-foreground/80">Tentative total</span>
             <p className="tabular text-title-lg font-semibold">{rupees(Math.round(t.total))}</p>
           </div>
         </aside>

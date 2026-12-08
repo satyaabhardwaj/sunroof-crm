@@ -29,7 +29,7 @@ type Answer = {
 const api = createApiClient();
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const KIND = {
-  follow: { label: "Follow-up", cls: "bg-brand/10 text-brand-ink", dot: "bg-brand" },
+  follow: { label: "Follow-up", cls: "bg-rose-100 text-rose-900 dark:bg-rose-400/15 dark:text-rose-200", dot: "bg-rose-500" },
   call: { label: "Wellness specialist call", cls: "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-200", dot: "bg-teal-500" },
   event: { label: "Event", cls: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200", dot: "bg-amber-500" },
 } as const;
@@ -61,6 +61,22 @@ export function useCalendarItems(sm: string | null, start: string, end: string, 
   return { ...q, items };
 }
 
+/** A month's grid as days (YYYY-MM-DD): Monday of the first week to Sunday of the last. */
+function monthDays(month: string) {
+  const first = new Date(month + "-01T12:00:00");
+  const start = new Date(first);
+  start.setDate(1 - ((first.getDay() + 6) % 7));
+  const out: string[] = [];
+  for (let d = new Date(start); out.length < 42; d.setDate(d.getDate() + 1)) out.push(iso(d));
+  return out.slice(0, new Date(out[35] + "T12:00:00").getMonth() === first.getMonth() ? 42 : 35);
+}
+const shiftMonth = (month: string, n: number) => {
+  const d = new Date(month + "-15T12:00:00");
+  d.setMonth(d.getMonth() + n);
+  return iso(d).slice(0, 7);
+};
+const monthTitle = (month: string) => new Date(month + "-15T12:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
 const timeOf = (i: Item) => (i.at ? i.at.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : (i.time ?? ""));
 
 export function SalesCalendar({ sm, leads, onOpenLead }: { sm: string; leads: Row[]; onOpenLead: (r: Row) => void }) {
@@ -68,15 +84,7 @@ export function SalesCalendar({ sm, leads, onOpenLead }: { sm: string; leads: Ro
   const [adding, setAdding] = useState<string | null>(null);
   const [picked, setPicked] = useState<Item | null>(null);
   const qc = useQueryClient();
-  // The month's grid: Monday of the first week to Sunday of the last.
-  const days = useMemo(() => {
-    const first = new Date(month + "-01T12:00:00");
-    const start = new Date(first);
-    start.setDate(1 - ((first.getDay() + 6) % 7));
-    const out: string[] = [];
-    for (let d = new Date(start); out.length < 42; d.setDate(d.getDate() + 1)) out.push(iso(d));
-    return out.slice(0, new Date(out[35] + "T12:00:00").getMonth() === first.getMonth() ? 42 : 35);
-  }, [month]);
+  const days = useMemo(() => monthDays(month), [month]);
   const cal = useCalendarItems(sm, days[0], days[days.length - 1]);
   const byDay = useMemo(() => {
     const m: Record<string, Item[]> = {};
@@ -84,11 +92,7 @@ export function SalesCalendar({ sm, leads, onOpenLead }: { sm: string; leads: Ro
     return m;
   }, [cal.items]);
   const today = iso(new Date());
-  const step = (n: number) => {
-    const d = new Date(month + "-15T12:00:00");
-    d.setMonth(d.getMonth() + n);
-    setMonth(iso(d).slice(0, 7));
-  };
+  const step = (n: number) => setMonth(shiftMonth(month, n));
   const leadOf = (id: string | null) => leads.find((r) => r.dealId === id);
   const openItem = (i: Item) => {
     const r = i.kind !== "event" ? leadOf(i.dealId) : undefined;
@@ -103,7 +107,7 @@ export function SalesCalendar({ sm, leads, onOpenLead }: { sm: string; leads: Ro
           <button type="button" aria-label="Previous month" className="grid size-9 place-items-center rounded-full hover:bg-surface-2" onClick={() => step(-1)}>
             <ChevronLeft className="size-4" />
           </button>
-          <h3 className="min-w-36 text-center text-callout font-semibold">{new Date(month + "-15T12:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h3>
+          <h3 className="min-w-36 text-center text-callout font-semibold">{monthTitle(month)}</h3>
           <button type="button" aria-label="Next month" className="grid size-9 place-items-center rounded-full hover:bg-surface-2" onClick={() => step(1)}>
             <ChevronRight className="size-4" />
           </button>
@@ -135,7 +139,7 @@ export function SalesCalendar({ sm, leads, onOpenLead }: { sm: string; leads: Ro
             return (
               <div key={d} onDoubleClick={() => setAdding(d)} className={cn("group min-h-28 min-w-0 overflow-hidden border-b border-r border-border/60 p-1.5 [&:nth-child(7n)]:border-r-0", !inMonth && "bg-surface-2/40 text-muted-foreground")}>
                 <div className="flex items-center justify-between">
-                  <span className={cn("tabular grid size-6 place-items-center rounded-full text-footnote", d === today && "bg-brand font-semibold text-white")}>{+d.slice(8)}</span>
+                  <span className={cn("tabular grid size-6 place-items-center rounded-full text-footnote", d === today && "bg-brand font-semibold text-brand-foreground")}>{+d.slice(8)}</span>
                   <button type="button" aria-label={`Add an event on ${d}`} onDoubleClick={(e) => e.stopPropagation()} className="grid size-6 place-items-center rounded-full text-muted-foreground opacity-0 hover:bg-surface-2 focus-visible:opacity-100 group-hover:opacity-100" onClick={() => setAdding(d)}>
                     <Plus className="size-3.5" />
                   </button>
@@ -169,6 +173,131 @@ export function SalesCalendar({ sm, leads, onOpenLead }: { sm: string; leads: Ro
           onDeleted={() => {
             setPicked(null);
             void qc.invalidateQueries({ queryKey: ["sales-calendar"] });
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * The calendar as a card beside the incentive (owner, 8 Dec 2026: "calendar view instead of the slab table"): the month
+ * with a dot per follow-up, call and event, the chosen day's list below; double-click a day (or + Add) for a new event.
+ */
+export function CalendarCard({ sm, leads, onOpenLead }: { sm: string; leads: Row[]; onOpenLead: (r: Row) => void }) {
+  const today = iso(new Date());
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [day, setDay] = useState(today);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Item | null>(null);
+  const qc = useQueryClient();
+  const days = useMemo(() => monthDays(month), [month]);
+  const cal = useCalendarItems(sm, days[0], days[days.length - 1]);
+  const byDay = useMemo(() => {
+    const m: Record<string, Item[]> = {};
+    for (const i of cal.items) (m[i.day] ??= []).push(i);
+    return m;
+  }, [cal.items]);
+  const list = byDay[day] ?? [];
+  const leadOf = (id: string | null) => leads.find((r) => r.dealId === id);
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["sales-calendar"] });
+
+  return (
+    <section aria-label="Calendar" className="grid content-start gap-3 rounded-3xl border border-border bg-surface p-5 shadow-1">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-headline">Calendar</h3>
+        <div className="inline-flex items-center gap-1">
+          <button type="button" aria-label="Previous month" className="grid size-8 place-items-center rounded-full hover:bg-surface-2" onClick={() => setMonth(shiftMonth(month, -1))}>
+            <ChevronLeft className="size-4" />
+          </button>
+          <span className="min-w-32 text-center text-footnote font-medium">{monthTitle(month)}</span>
+          <button type="button" aria-label="Next month" className="grid size-8 place-items-center rounded-full hover:bg-surface-2" onClick={() => setMonth(shiftMonth(month, 1))}>
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthTitle(month)}>
+        {["M", "T", "W", "T", "F", "S", "S"].map((d, k) => (
+          <span key={k} className="text-[11px] font-medium text-muted-foreground">
+            {d}
+          </span>
+        ))}
+        {days.map((d) => {
+          const items = byDay[d] ?? [];
+          const kinds = [...new Set(items.map((i) => i.kind))];
+          return (
+            <button
+              key={d}
+              type="button"
+              role="gridcell"
+              aria-selected={d === day}
+              aria-label={`${d}, ${items.length} on the calendar`}
+              onClick={() => setDay(d)}
+              onDoubleClick={() => setAdding(d)}
+              className={cn(
+                "grid h-11 place-items-center rounded-xl text-footnote transition-colors",
+                !d.startsWith(month) && "text-muted-foreground/60",
+                d === day ? "bg-brand text-brand-foreground" : "hover:bg-surface-2",
+                d === today && d !== day && "font-semibold text-brand-ink ring-1 ring-brand/40",
+              )}
+            >
+              <span className="tabular">{+d.slice(8)}</span>
+              <span aria-hidden className="flex h-1.5 gap-0.5">
+                {kinds.map((k) => (
+                  <span key={k} className={cn("size-1.5 rounded-full", KIND[k].dot)} />
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+        <span className="text-callout font-semibold">{new Date(day + "T12:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}</span>
+        <button type="button" className="inline-flex h-8 items-center gap-1 rounded-full border border-border px-3 text-footnote font-medium hover:bg-surface-2" onClick={() => setAdding(day)}>
+          <Plus className="size-3.5" /> Add
+        </button>
+      </div>
+      {cal.isError && <p className="text-footnote text-danger">{apiError(cal.error)}</p>}
+      <ul className="grid max-h-56 gap-1.5 overflow-y-auto">
+        {list.map((i) => (
+          <li key={i.id}>
+            <button
+              type="button"
+              onClick={() => {
+                const r = i.kind !== "event" ? leadOf(i.dealId) : undefined;
+                if (r) onOpenLead(r);
+                else setPicked(i);
+              }}
+              className={cn("flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-footnote", KIND[i.kind].cls)}
+            >
+              <span className="tabular w-16 shrink-0 font-semibold">{timeOf(i) || "All day"}</span>
+              <span className="truncate">{i.title}</span>
+            </button>
+          </li>
+        ))}
+        {!list.length && <li className="py-3 text-center text-footnote text-muted-foreground">Nothing on this day. Double-click a day to add.</li>}
+      </ul>
+      <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+        {Object.values(KIND).map((k) => (
+          <span key={k.label} className="inline-flex items-center gap-1.5">
+            <span aria-hidden className={cn("size-2 rounded-full", k.dot)} />
+            {k.label}
+          </span>
+        ))}
+      </div>
+      {adding && <AddEvent sm={sm} day={adding} leads={leads} onClose={() => setAdding(null)} onSaved={refresh} />}
+      {picked && (
+        <EventCard
+          item={picked}
+          lead={leadOf(picked.dealId)}
+          onClose={() => setPicked(null)}
+          onOpenLead={(r) => {
+            setPicked(null);
+            onOpenLead(r);
+          }}
+          onDeleted={() => {
+            setPicked(null);
+            refresh();
           }}
         />
       )}
@@ -355,10 +484,10 @@ export function Reminders({ sm, leads, final, onOpenLead }: { sm: string | null;
     <div className="fixed bottom-24 right-4 z-40 w-[min(340px,calc(100vw-2rem))]">
       {open && (
         <section aria-label="Reminders" className="mb-2 max-h-[55vh] overflow-y-auto rounded-2xl border border-border bg-surface shadow-lg">
-          <header className="flex items-center gap-2 rounded-t-2xl bg-brand px-3 py-2 text-white">
+          <header className="flex items-center gap-2 rounded-t-2xl bg-brand px-3 py-2 text-brand-foreground">
             <Bell aria-hidden className="size-4" />
             <h3 className="text-callout font-semibold">Reminders · {sm}</h3>
-            <button type="button" aria-label="Close reminders" className="ml-auto grid size-7 place-items-center rounded-full hover:bg-white/15" onClick={() => setOpen(false)}>
+            <button type="button" aria-label="Close reminders" className="ml-auto grid size-7 place-items-center rounded-full hover:bg-brand-foreground/15" onClick={() => setOpen(false)}>
               <X className="size-4" />
             </button>
           </header>
@@ -391,10 +520,10 @@ export function Reminders({ sm, leads, final, onOpenLead }: { sm: string | null;
           </ul>
         </section>
       )}
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-auto flex h-11 items-center gap-2 rounded-full bg-brand px-4 text-callout font-semibold text-white shadow-lg">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-auto flex h-11 items-center gap-2 rounded-full bg-brand px-4 text-callout font-semibold text-brand-foreground shadow-lg">
         <Bell aria-hidden className="size-4" />
         Reminders
-        <span className="tabular grid min-w-6 place-items-center rounded-full bg-white px-1.5 text-footnote text-brand">{count}</span>
+        <span className="tabular grid min-w-6 place-items-center rounded-full bg-brand-foreground px-1.5 text-footnote text-brand">{count}</span>
       </button>
     </div>
   );

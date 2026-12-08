@@ -114,7 +114,7 @@ export function ViewSwitch({ view, onChange, allowed = ["sheet", "board", "calen
           role="tab"
           aria-selected={view === id}
           onClick={() => onChange(id)}
-          className={cn("inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-footnote font-medium transition-colors", view === id ? "bg-brand text-white shadow-1" : "text-muted-foreground hover:text-foreground")}
+          className={cn("inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-footnote font-medium transition-colors", view === id ? "bg-brand text-brand-foreground shadow-1" : "text-muted-foreground hover:text-foreground")}
         >
           <Icon aria-hidden className="size-4" />
           {label}

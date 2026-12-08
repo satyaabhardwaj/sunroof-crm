@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { Chip } from "./closure-dialog";
+import { zohoChip } from "./tones";
 import { PlanDialog } from "./plan-dialog";
 import { QuoteDialog } from "./quote-dialog";
 
 /** One question Zoho's "Deal Stage Wise" blueprint asks on a move (backend/stage_form.py, saved from Zoho). */
-type Question = { api: string; label: string; type: string; required: boolean; options?: string[] };
+type Question = { api: string; label: string; type: string; required: boolean; options?: string[]; colours?: Record<string, string> };
 type Spec = { stage: string; fields: Question[]; zohoScreen: boolean; values: Record<string, unknown>; auto: Record<string, string>; kind: "questions" | "quote" | "plan" | "closure" };
 export type Move = { dealId: string; name: string; value: string };
 
@@ -110,7 +111,7 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
       return (
         <div role="radiogroup" aria-labelledby={id + "-l"} className="flex flex-wrap gap-2">
           {f.options!.map((o) => (
-            <Chip key={o} on={v === o} onClick={() => set(f.api, v === o ? "" : o)} role="radio">
+            <Chip key={o} on={v === o} onClick={() => set(f.api, v === o ? "" : o)} role="radio" style={v === o ? undefined : zohoChip(f.colours?.[o])}>
               {o}
             </Chip>
           ))}

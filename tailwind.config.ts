@@ -17,7 +17,9 @@ export default {
         border: token("border"),
         input: token("input"),
         ring: token("ring"),
-        brand: { DEFAULT: token("brand"), ink: token("brand-ink") },
+        // Sales accent, from the test page the owner chose (8 Dec 2026): navy with white in light, gold with navy in dark.
+        brand: { DEFAULT: token("brand"), foreground: token("brand-foreground"), ink: token("brand-ink") },
+        gold: { DEFAULT: token("gold"), ink: token("gold-ink") },
         primary: { DEFAULT: token("primary"), foreground: token("primary-foreground") },
         accent: { DEFAULT: token("accent"), foreground: token("accent-foreground") },
         success: { DEFAULT: token("success"), soft: token("success-soft") },
