@@ -84,7 +84,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       </header>
       {picker}
 
-      {head ? <Conversion d={d} sm={name} month={month} leads={all} periods={periods} side={calendar} /> : <Overview d={d} sm={name} month={month} leads={all} periods={periods} side={calendar} />}
+      <Overview d={d} sm={name} month={month} leads={all} periods={periods} side={calendar} />
+      {head && <Conversion d={d} sm={name} leads={all} periods={periods} />}
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -109,7 +110,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
 }
 
 /** The Sales Head's Conversion ratio: Target and achieved per period, then Total (PSM + SM), PSM QL and SM QL. */
-function Conversion({ d, sm, month, leads, periods, side }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[]; side: React.ReactNode }) {
+function Conversion({ d, sm, leads, periods }: { d: SalesSheet; sm: string; leads: Row[]; periods: Period[] }) {
   const { target, got } = money(d, sm);
   const [psm, own] = d.config.sources;
   const conv = (ms: string[], src?: string) => {
@@ -140,36 +141,29 @@ function Conversion({ d, sm, month, leads, periods, side }: { d: SalesSheet; sm:
       <h2 id="sm-conv" className="flex flex-wrap items-baseline gap-2 text-title-lg font-semibold">
         Conversion ratio <span className="text-footnote font-normal text-muted-foreground">leads by month of qualification · closed = now marked Closed</span>
       </h2>
-      <IncentiveCard
-        sm={sm}
-        month={month}
-        side={side}
-        lead={
-          <Card title="Target and achieved">
-            <Table head={["Period", "Target", "Achieved", "%"]}>
-              {periods.map((p) => {
-                const t = target(p.months),
-                  a = got(p.months);
-                return (
-                  <tr key={p.id} className={cn("border-t border-border/50", PERIOD_ROW[p.id])}>
-                    <th scope="row" className="px-3 py-2 text-left font-semibold">
-                      {p.label}
-                    </th>
-                    <td className="tabular px-3 py-2 text-right" title={t ? rupees(t) : undefined}>
-                      {t ? lakh(t) : "–"}
-                    </td>
-                    <td className="tabular px-3 py-2 text-right" title={rupees(a)}>
-                      {lakh(a)}
-                    </td>
-                    {pc(a, t, 1, 0.5)}
-                  </tr>
-                );
-              })}
-            </Table>
-          </Card>
-        }
-      />
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <Card title="Target and achieved">
+        <Table head={["Period", "Target", "Achieved", "%"]}>
+          {periods.map((p) => {
+            const t = target(p.months),
+              a = got(p.months);
+            return (
+              <tr key={p.id} className={cn("border-t border-border/50", PERIOD_ROW[p.id])}>
+                <th scope="row" className="px-3 py-2 text-left font-semibold">
+                  {p.label}
+                </th>
+                <td className="tabular px-3 py-2 text-right" title={t ? rupees(t) : undefined}>
+                  {t ? lakh(t) : "–"}
+                </td>
+                <td className="tabular px-3 py-2 text-right" title={rupees(a)}>
+                  {lakh(a)}
+                </td>
+                {pc(a, t, 1, 0.5)}
+              </tr>
+            );
+          })}
+        </Table>
+      </Card>
         {groups.map((g) => (
           <Card key={g.label} title={g.label} className={cn("border-t-4", g.edge)}>
             <Table head={["Period", "QL", "Closed", "Closed %", "Value", "Average"]}>

@@ -54,11 +54,8 @@ function incentiveAt(rules: Rules, target: number, value: number) {
   };
 }
 
-/**
- * The incentive card with a side card beside it (the calendar). With `lead` (the Sales Head's Target and achieved), that
- * card and the side card stack on the left and the incentive sits on the right, so neither column leaves a gap.
- */
-export function IncentiveCard({ sm, month, side, lead }: { sm: string; month: string; side: React.ReactNode; lead?: React.ReactNode }) {
+/** The incentive card with a side card beside it (the calendar), the same height, as on the test page. */
+export function IncentiveCard({ sm, month, side }: { sm: string; month: string; side: React.ReactNode }) {
   const q = useQuery({
     queryKey: ["incentive", month, "sm", sm],
     queryFn: async () => (await api.get<Data>(`/api/sales/incentive?month=${month}&sm=${encodeURIComponent(sm)}`)).data,
@@ -76,21 +73,9 @@ export function IncentiveCard({ sm, month, side, lead }: { sm: string; month: st
     incentiveFor(q.data, sm, month, extra, setExtra)
   );
   return (
-    <section aria-label="Incentive and calendar" className="grid items-start gap-3 lg:grid-cols-2">
-      {lead ? (
-        <>
-          <div className="grid content-start gap-3">
-            {lead}
-            {side}
-          </div>
-          {incentive}
-        </>
-      ) : (
-        <>
-          {incentive}
-          {side}
-        </>
-      )}
+    <section aria-label="Incentive and calendar" className="grid gap-3 lg:grid-cols-2">
+      {incentive}
+      {side}
     </section>
   );
 }
@@ -98,7 +83,7 @@ export function IncentiveCard({ sm, month, side, lead }: { sm: string; month: st
 /** One card in the test page's look: a title with its month on the right. */
 function Panel({ title, aside, children, className }: { title: string; aside?: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("grid content-start gap-4 rounded-3xl border border-border bg-surface p-5 shadow-1", className)}>
+    <div className={cn("grid h-full content-start gap-4 rounded-3xl border border-border bg-surface p-5 shadow-1", className)}>
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-headline">{title}</h3>
         {aside && <span className="text-footnote text-muted-foreground">{aside}</span>}
