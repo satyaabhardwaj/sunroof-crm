@@ -12,7 +12,7 @@ const EXAMPLES = ["Mohan Chandigarh", '"price discussion"', "Delhi -lost"];
  * behind it so rows scrolling underneath never fight with it. Every word must match: "Mohan Chandigarh" = Mohans in
  * Chandigarh; quotes keep a phrase ("design discussion"); "-lost" leaves out. `/` or ⌘K focuses it, Esc clears.
  */
-export function BottomSearch({ count, total, noun = "leads", placeholder }: { count?: number; total?: number; noun?: string; placeholder?: string }) {
+export function BottomSearch({ count, total, noun = "leads", placeholder, docked }: { count?: number; total?: number; noun?: string; placeholder?: string; docked?: boolean }) {
   const q = useSalesSearch((s) => s.q);
   const setQ = useSalesSearch((s) => s.setQ);
   const box = useRef<HTMLInputElement>(null);
@@ -32,12 +32,13 @@ export function BottomSearch({ count, total, noun = "leads", placeholder }: { co
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 print:hidden">
+    // Docked: in a screen's own bar (the Master Sheet, which fills the screen); otherwise pinned to the bottom.
+    <div className={docked ? "relative min-w-0 flex-1 print:hidden" : "pointer-events-none fixed inset-x-0 bottom-0 z-40 print:hidden"}>
       {/* A soft fade of the page colour, so the bar sits on calm ground instead of on top of rows. */}
-      <div aria-hidden className="h-24 bg-gradient-to-t from-background via-background/80 to-transparent" />
-      <div className="absolute inset-x-0 bottom-5 flex flex-col items-center gap-2 px-4">
+      {!docked && <div aria-hidden className="h-24 bg-gradient-to-t from-background via-background/80 to-transparent" />}
+      <div className={docked ? "flex flex-col gap-2" : "absolute inset-x-0 bottom-5 flex flex-col items-center gap-2 px-4"}>
         {focused && !q && (
-          <div className="pointer-events-auto flex flex-wrap justify-center gap-1.5" aria-label="Examples">
+          <div className={cn("pointer-events-auto flex flex-wrap justify-center gap-1.5", docked && "absolute left-0 top-full z-50 mt-2 justify-start")} aria-label="Examples">
             {EXAMPLES.map((x) => (
               <button
                 key={x}
@@ -53,7 +54,8 @@ export function BottomSearch({ count, total, noun = "leads", placeholder }: { co
         )}
         <label
           className={cn(
-            "pointer-events-auto relative flex h-14 w-full max-w-[760px] items-center gap-3 rounded-full pl-2 pr-3 text-white",
+            "pointer-events-auto relative flex w-full items-center gap-3 rounded-full pl-2 pr-3 text-white",
+            docked ? "h-10 max-w-[560px] pl-1" : "h-14 max-w-[760px]",
             "border border-white/15 bg-[#0f1733]/80 backdrop-blur-2xl backdrop-saturate-150",
             "shadow-[0_18px_50px_-12px_rgba(15,23,51,0.55),inset_0_1px_0_rgba(255,255,255,0.14)]",
             "transition-[box-shadow,transform] duration-200",
@@ -62,7 +64,13 @@ export function BottomSearch({ count, total, noun = "leads", placeholder }: { co
         >
           {/* light catching the top edge of the glass */}
           <span aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f2c66d] to-[#d9a441] text-[#0f1733] shadow-[0_4px_14px_rgba(242,198,109,0.45)]">
+          <span
+            aria-hidden
+            className={cn(
+              "grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f2c66d] to-[#d9a441] text-[#0f1733] shadow-[0_4px_14px_rgba(242,198,109,0.45)]",
+              docked ? "size-8" : "size-10",
+            )}
+          >
             <Search className="size-[18px]" strokeWidth={2.5} />
           </span>
           <span className="sr-only">Search</span>

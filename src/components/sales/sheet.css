@@ -44,9 +44,23 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
 .gs-hits button { display: flex; width: 100%; gap: 10px; align-items: baseline; text-align: left; padding: 7px 10px; border-radius: 10px; font-size: 13px; }
 .gs-hits button:hover { background: rgb(var(--foreground, 0 0 0) / 0.06); }
 .gs-hits button span { color: rgb(var(--muted-foreground, 0 0 0) / 0.9); font-size: 12px; }
-.gs { padding-bottom: 120px; }
 .gs-rownum.gs-open button { width: 100%; height: 100%; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
 .gs-rownum.gs-open button:hover { color: #1a56db; }
 .gs-smlink { margin-left: auto; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; background: #0f1733; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .gs-smlink:hover { background: #1b2550; }
 .gs-bar .gs-smlink ~ .gs-help { margin-left: 0; }
+
+/* The whole screen below the top bar, edge to edge (owner, 8 Dec 2026: "no gap at the sides or the bottom"), on any
+   phone, tablet or computer: bar, formula bar, grid (takes the rest, scrolls both ways), sheet tabs. --app-top is the
+   top bar's height (sameer-shell). Safe areas keep the tabs clear of a phone's home bar and a notch in landscape. */
+.gs { position: fixed; top: var(--app-top, 56px); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 0; background: #fff; z-index: 1; }
+.gs-bar { flex: none; align-items: center; gap: 10px 14px; padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); background: rgb(var(--background)); border-bottom: 1px solid #c7c7c7; }
+.gs-bar b { font-size: 18px; }
+.gs-about { white-space: nowrap; }
+.gs-fxbar { flex: none; margin: 0; border: 0; border-bottom: 1px solid #c7c7c7; border-radius: 0; }
+.gs-scroll { flex: 1 1 auto; min-height: 0; max-height: none; border: 0; border-radius: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.gs-tabs { flex: none; margin: 0; border: 0; border-top: 1px solid #c7c7c7; border-radius: 0; padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left)); }
+.gs-tabs button.gs-dim { opacity: .35; }
+/* Phones and narrow windows: a shorter bar, the help and the long line hidden; the grid keeps the room. */
+@media (max-width: 900px) { .gs-about, .gs-help { display: none; } }
+@media (max-width: 640px) { .gs-bar b { display: none; } .gs-name { width: 64px; } .gs-tabs button { padding: 10px 12px; } .gs-smlink { height: 30px; padding: 0 10px; } }

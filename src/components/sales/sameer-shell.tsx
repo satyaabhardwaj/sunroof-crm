@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { createApiClient } from "@/lib/api-client";
@@ -69,9 +69,22 @@ export function SameerShell({
   }, [sm, path, router]);
   useRealtime();
   useIdleSession();
+  // The Master Sheet is the whole screen below the top bar (owner, 8 Dec 2026: "no gap at the sides or the bottom, like
+  // the whole sheet"): the bar's height is kept in --app-top for it, on any screen and at any text size.
+  const fullBleed = path === "/sales-head";
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = header.current;
+    if (!el) return;
+    const put = () => document.documentElement.style.setProperty("--app-top", el.offsetHeight + "px");
+    put();
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div className="sales-ui min-h-dvh bg-background">
-      <header className="sticky top-0 z-30 print:hidden">
+      <header ref={header} className="sticky top-0 z-30 print:hidden">
         {/* A translucent material the page scrolls under (Apple's floating chrome); solid when less transparency is asked for. */}
         <div className="glass-bar relative text-white">
           <div className="relative mx-auto flex h-14 max-w-[1800px] items-center gap-4 px-4 lg:px-6">
@@ -148,7 +161,7 @@ export function SameerShell({
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-[1800px] px-3 pb-36 pt-4 lg:px-6">
+      <main className={fullBleed ? undefined : "mx-auto max-w-[1800px] px-3 pb-36 pt-4 lg:px-6"}>
         {children}
       </main>
       <NewOrderDialog open={newOrder} onClose={() => setNewOrder(false)} />

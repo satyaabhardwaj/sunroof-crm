@@ -198,12 +198,15 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
         cells[ref] = raw[0] === "=" ? { s: base.s, f: raw.slice(1), edited: raw } : { s: base.s, v: literal(raw), input: true, edited: raw };
         out.lastRow = Math.max(out.lastRow, cellRef(ref).r);
       });
+      // Each person's own dropdown picks (the month…), only where this layout has a dropdown and no formula: a pick saved
+      // on an older layout of the Google Sheet never lands on a header or a formula.
+      const dropdowns = (t.validations || []).map((x: any) => rangeOf(x.sqref));
       Object.entries(picks).forEach(([k, v]) => {
         const i = k.indexOf("!");
-        if (k.slice(0, i) === t.name) {
-          const ref = k.slice(i + 1);
-          cells[ref] = { ...cells[ref], v, input: true };
-        }
+        if (k.slice(0, i) !== t.name) return;
+        const ref = k.slice(i + 1), at = cellRef(ref);
+        if (cells[ref]?.f || !dropdowns.some((rg: Rg[]) => inRange(rg, at.r, at.c))) return;
+        cells[ref] = { ...cells[ref], v, input: true };
       });
       return out;
     });
@@ -212,17 +215,30 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
 
   const T = wb.tabs[cur.name];
   const rows = leadRows[cur.name] || {};
-  // The bottom search: lead rows that don't match are hidden (the formulas still count every row).
+  // The search filters the sheet itself (owner, 8 Dec 2026: "search Faize: only Faize opens, everything else is blank").
+  // A word that names a sales manager ("faize") opens their tab and blanks everyone else's figures on the Master tab;
+  // the other words filter the lead rows (the formulas still count every row).
   const search = useSalesSearch((s) => s.q);
-  const query = useMemo(() => parseQuery(search), [search]);
+  const smTabs = useMemo<string[]>(() => layout.tabs.map((t: { name: string }) => t.name).filter((n: string) => n !== sc.masterTab), [layout.tabs, sc.masterTab]);
+  const { focusSm, query } = useMemo(() => {
+    const q = parseQuery(search);
+    const word = q.all.find((w) => w.length >= 3 && smTabs.some((n) => n.toLowerCase().split(/\s+/).some((part) => part.startsWith(w))));
+    const sm = word ? smTabs.find((n) => n.toLowerCase().split(/\s+/).some((part) => part.startsWith(word))) ?? null : null;
+    return { focusSm: sm, query: { all: q.all.filter((w) => w !== word), none: q.none } };
+  }, [search, smTabs]);
   const searching = query.all.length + query.none.length > 0;
   const hits = useMemo(() => {
-    if (!searching) return null;
+    if (!searching && !focusSm) return null;
     const out: { tab: string; lead: Lead }[] = [];
-    Object.entries(data.rows).forEach(([tab, leads]) => leads.forEach((lead) => matches(textOf(lead) + " " + tab, query) && out.push({ tab, lead })));
+    Object.entries(data.rows).forEach(([tab, leads]) => (!focusSm || tab === focusSm) && leads.forEach((lead) => matches(textOf(lead), query) && out.push({ tab, lead })));
     return out;
-  }, [data.rows, query, searching]);
-  const hidden = (r: number) => searching && !!rows[r] && !matches(textOf(rows[r]) + " " + cur.name, query);
+  }, [data.rows, query, focusSm, searching]);
+  const hidden = (r: number) => searching && !!rows[r] && !matches(textOf(rows[r]), query);
+  // Open the sheet the search is about: the sales manager named, else (from the Master tab) the tab with the most matches.
+  const goTo = focusSm ?? (searching && cur.name === sc.masterTab && hits?.length ? [...smTabs].sort((a, b) => hits.filter((h) => h.tab === b).length - hits.filter((h) => h.tab === a).length)[0] : null);
+  useEffect(() => {
+    if (goTo && goTo !== cur.name && (focusSm || cur.name === sc.masterTab)) setTabName(goTo);
+  }, [goTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Size of the grid: used cells, merges, lead rows, plus a little room.
   const { maxR, maxC, merges, covered } = useMemo(() => {
@@ -249,6 +265,31 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
     const cell: Cell = T.cells[Sheet.n2col(c) + r] || {};
     return cell.f != null && !cell.input ? wb.cell(cur.name, r, c) : cell.v === undefined ? null : cell.v;
   };
+  // On the Master tab with one sales manager searched: which cells belong to which sales manager. A column under a
+  // header holding an SM's name is theirs until the next text label; a row that starts with an SM's name is theirs.
+  const owners = useMemo(() => {
+    if (!focusSm || cur.name !== sc.masterTab) return null;
+    const names = new Set(smTabs), own: Record<string, string> = {};
+    const text = (r: number, c: number) => {
+      const v = valueOf(r, c);
+      return typeof v === "string" && /[a-z]/i.test(v) ? v.trim() : null;
+    };
+    for (let c = 1; c <= maxC; c++) {
+      let o: string | null = null;
+      for (let r = 1; r <= maxR; r++) {
+        const t = text(r, c);
+        if (t) o = names.has(t) ? t : null;
+        if (o) own[r + "," + c] = o;
+      }
+    }
+    for (let r = 1; r <= maxR; r++) {
+      let first: string | null = null;
+      for (let c = 1; c <= maxC && !first; c++) first = text(r, c);
+      if (first && names.has(first)) for (let c = 1; c <= maxC; c++) own[r + "," + c] = first;
+    }
+    return own;
+  }, [focusSm, cur.name, wb, maxR, maxC]); // eslint-disable-line react-hooks/exhaustive-deps
+  const blank = (r: number, c: number) => !!owners && !!owners[r + "," + c] && owners[r + "," + c] !== focusSm;
   const cfStyle = (r: number, c: number, v: unknown) => {
     for (const x of cfs) {
       const g = inRange(x.rg, r, c);
@@ -469,7 +510,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       const ref = Sheet.n2col(c) + r, cell: Cell = T.cells[ref] || {}, st = layout.styles[cell.s as number] || null;
       const v = valueOf(r, c);
       const g = merges.find((m) => m.r1 === r && m.c1 === c);
-      const text = Sheet.format(v, st ? st.fmt : "General");
+      const text = blank(r, c) ? "" : Sheet.format(v, st ? st.fmt : "General");
       const dv = vals.find((x: any) => inRange(x.rg, r, c));
       const isSel = sel.r === r && sel.c === c, isEdit = editing?.r === r && editing?.c === c;
       let content: React.ReactNode = text;
@@ -552,7 +593,13 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
     <div className="gs">
       <div className="gs-bar">
         <b>Master Sheet</b>
-        <small>The Google Sheet&rsquo;s own formulas, live on the CRM&rsquo;s leads. A change here shows on every sales manager&rsquo;s page.</small>
+        <small className="gs-about">The Google Sheet&rsquo;s own formulas, live on the CRM&rsquo;s leads.</small>
+        <BottomSearch
+          docked
+          placeholder="Search a sales manager, a client, a city…"
+          count={hits?.filter((h) => h.tab === cur.name || cur.name === sc.masterTab).length}
+          total={cur.name === sc.masterTab ? undefined : Object.keys(rows).length}
+        />
         {cur.name !== data.config.masterTab && (
           <a className="gs-smlink" href={"/sales-head/sm?sm=" + encodeURIComponent(cur.name)}>
             Open {cur.name}&rsquo;s page →
@@ -639,25 +686,9 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload }: { dat
       </div>
       {stage.dialog}
       <LeadSheet lead={openLead} onClose={() => setOpenLead(null)} onSaved={() => reload()} />
-      {hits && cur.name === sc.masterTab && (
-        <div className="gs-hits" role="region" aria-label="Leads that match the search">
-          <p className="text-footnote text-muted-foreground">{hits.length} leads match. The Master tab has no lead rows; open one to see it on its SM tab.</p>
-          <ul>
-            {hits.slice(0, 60).map(({ tab, lead }) => (
-              <li key={tab + lead.dealId}>
-                <button onClick={() => setTabName(tab)}>
-                  <b>{lead.Client_Name ?? "—"}</b>
-                  <span>{[lead.Area, lead.Zoho_Disposition, tab].filter(Boolean).join(" · ")}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <BottomSearch count={hits?.filter((h) => h.tab === cur.name || cur.name === sc.masterTab).length} total={cur.name === sc.masterTab ? undefined : Object.keys(rows).length} />
       <nav className="gs-tabs" aria-label="Sheets">
         {tabs.map((t: any) => (
-          <button key={t.name} aria-pressed={t.name === cur.name} onClick={() => setTabName(t.name)}>
+          <button key={t.name} aria-pressed={t.name === cur.name} onClick={() => setTabName(t.name)} className={focusSm && t.name !== focusSm && t.name !== sc.masterTab ? "gs-dim" : undefined}>
             {t.name}
             {data.rows[t.name] ? (
               <span className="ml-1.5 text-[11px] opacity-60">{hits ? hits.filter((h) => h.tab === t.name).length : data.rows[t.name].length}</span>
