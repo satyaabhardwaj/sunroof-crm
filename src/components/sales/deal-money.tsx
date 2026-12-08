@@ -35,11 +35,12 @@ export function DealMoney({ dealId, onClosure }: { dealId: string; onClosure?: (
   );
   if (!f.value)
     return <EmptyState icon={FileSignature} title="No order value yet" description="The breakdown appears once the deal has a value or a payment plan; the order opens when the closure form is saved." action={button} />;
-  const stat = (label: string, v: number, note?: string) => (
-    <div className="rounded-2xl border border-border bg-surface p-4 shadow-1">
+  // The same colours as the breakdown below: the total navy, the bank part sky, cash / PDC violet.
+  const stat = (label: string, v: number, note: string, tone: string) => (
+    <div className={`rounded-2xl border-l-4 border border-border bg-surface p-4 shadow-1 ${tone}`}>
       <p className="text-footnote text-muted-foreground">{label}</p>
       <p className="tabular text-title font-semibold">{money(v)}</p>
-      {note && <p className="text-caption text-muted-foreground">{note}</p>}
+      <p className="text-caption text-muted-foreground">{note}</p>
     </div>
   );
   return (
@@ -54,9 +55,9 @@ export function DealMoney({ dealId, onClosure }: { dealId: string; onClosure?: (
         {button}
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        {stat("Client pays in all", f.inflow)}
-        {stat("Bank", f.bank, f.gstPct ? `incl. ${f.gstPct}% GST` : "no GST")}
-        {stat("Cash / PDC", f.cash, f.accessories ? `incl. ${money(f.accessories)} accessories` : "management discount")}
+        {stat("The client pays in all", f.inflow, "bank and cash together", "border-l-[#0f1733]")}
+        {stat("Into the bank", f.bank, f.gstPct ? `includes ${money(f.gst)} GST (${f.gstPct}%)` : "no GST", "border-l-sky-500")}
+        {stat("In cash / PDC", f.cash, f.cash ? `management discount${f.accessories ? ` + ${money(f.accessories)} accessories` : ""}` : "none on this order", "border-l-violet-500")}
       </div>
       {f.milestones.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-1">

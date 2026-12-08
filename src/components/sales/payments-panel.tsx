@@ -119,12 +119,12 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
       {/* The order's money at a glance: what the client pays, in the bank (with GST) and in cash / PDC, and what stays after GST and fees. */}
       <div className="grid gap-3 sm:grid-cols-4">
         {[
-          ["Client pays in all", p.total, ""],
-          ["Bank", p.bank, p.gst ? `incl. ${formatMoney(p.gst)} GST` : "no GST"],
-          ["Cash / PDC", p.management, p.freeAccessories ? `incl. ${formatMoney(p.freeAccessories)} accessories` : "management discount"],
-          ["Stays after GST and fees", p.net ?? p.total - p.gst - (p.successFees ?? 0), p.successFees ? `fees ${formatMoney(p.successFees)}` : ""],
-        ].map(([label, v, note]) => (
-          <div key={label as string} className="rounded-2xl border border-border bg-surface p-3.5 shadow-1">
+          ["The client pays in all", p.total, "bank and cash together", "border-l-[#0f1733]"],
+          ["Into the bank", p.bank, p.gst ? `includes ${formatMoney(p.gst)} GST` : "no GST", "border-l-sky-500"],
+          ["In cash / PDC", p.management, p.freeAccessories ? `management discount + ${formatMoney(p.freeAccessories)} accessories` : "management discount", "border-l-violet-500"],
+          ["Sunrooof keeps", p.net ?? p.total - p.gst - (p.successFees ?? 0), p.successFees ? `after GST and ${formatMoney(p.successFees)} fees` : "after GST", "border-l-emerald-500"],
+        ].map(([label, v, note, tone]) => (
+          <div key={label as string} className={cn("rounded-2xl border border-l-4 border-border bg-surface p-3.5 shadow-1", tone as string)}>
             <p className="text-footnote text-muted-foreground">{label}</p>
             <p className="tabular text-headline">{formatMoney(v as number)}</p>
             {note && <p className="text-caption text-muted-foreground">{note}</p>}
