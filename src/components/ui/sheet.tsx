@@ -16,14 +16,14 @@ export const SheetContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { header?: React.ReactNode; width?: string; side?: "right" | "bottom" }
 >(({ className, children, header, width = "sm:max-w-2xl", side = "right", ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-overlay bg-foreground/25 data-[state=open]:animate-fade-in dark:bg-black/55" />
+    <DialogPrimitive.Overlay className="fixed inset-0 z-overlay bg-foreground/25 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out dark:bg-black/55" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
         "fixed z-modal flex w-full flex-col bg-background shadow-3 focus:outline-none",
         side === "bottom"
-          ? "inset-x-0 bottom-0 max-h-[85dvh] overflow-hidden rounded-t-xl data-[state=open]:animate-sheet-up"
-          : cn("inset-y-0 right-0 data-[state=open]:animate-sheet-in sm:border-l sm:border-border", width),
+          ? "inset-x-0 bottom-0 max-h-[85dvh] overflow-hidden rounded-t-xl data-[state=open]:animate-sheet-up data-[state=closed]:animate-sheet-down"
+          : cn("inset-y-0 right-0 data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out sm:border-l sm:border-border", width),
         className,
       )}
       {...props}

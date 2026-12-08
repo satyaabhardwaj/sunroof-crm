@@ -14,7 +14,7 @@ export const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn("fixed inset-0 z-overlay bg-foreground/30 data-[state=open]:animate-fade-in dark:bg-black/60", className)}
+    className={cn("fixed inset-0 z-overlay bg-foreground/30 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out dark:bg-black/60", className)}
     {...props}
   />
 ));
@@ -31,8 +31,8 @@ export const DialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         "fixed z-modal grid max-h-[92dvh] w-full gap-4 overflow-y-auto border border-border bg-surface p-5 shadow-3 focus:outline-none",
-        "inset-x-0 bottom-0 rounded-t-xl pb-[max(1.25rem,env(safe-area-inset-bottom))] data-[state=open]:animate-sheet-up",
-        "sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:data-[state=open]:animate-rise-in",
+        "inset-x-0 bottom-0 rounded-t-xl pb-[max(1.25rem,env(safe-area-inset-bottom))] data-[state=open]:animate-sheet-up data-[state=closed]:animate-sheet-down",
+        "sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:data-[state=open]:animate-pop-in sm:data-[state=closed]:animate-pop-out",
         className,
       )}
       {...props}

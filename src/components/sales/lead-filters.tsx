@@ -104,17 +104,25 @@ export function useView(key: string, allowed: View[] = ["sheet", "board", "calen
   return [allowed.includes(view) ? view : "sheet", choose];
 }
 
+/** An Apple-style segmented control: equal segments and one thumb that slides to the chosen view. */
 export function ViewSwitch({ view, onChange, allowed = ["sheet", "board", "calendar"] }: { view: View; onChange: (v: View) => void; allowed?: View[] }) {
+  const views = VIEWS.filter((v) => allowed.includes(v.id));
+  const at = Math.max(0, views.findIndex((v) => v.id === view));
   return (
-    <div role="tablist" aria-label="View" className="inline-flex rounded-full border border-border bg-surface p-1 shadow-1">
-      {VIEWS.filter((v) => allowed.includes(v.id)).map(({ id, label, Icon }) => (
+    <div role="tablist" aria-label="View" className="relative grid rounded-full border border-border bg-surface-2/70 p-1 shadow-1" style={{ gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))` }}>
+      <span
+        aria-hidden
+        className="absolute inset-y-1 left-1 rounded-full bg-brand shadow-1 transition-transform duration-300 ease-[var(--ease-sheet)] motion-reduce:transition-none"
+        style={{ width: `calc((100% - 0.5rem) / ${views.length})`, transform: `translateX(${at * 100}%)` }}
+      />
+      {views.map(({ id, label, Icon }) => (
         <button
           key={id}
           type="button"
           role="tab"
           aria-selected={view === id}
           onClick={() => onChange(id)}
-          className={cn("inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-footnote font-medium transition-colors", view === id ? "bg-brand text-brand-foreground shadow-1" : "text-muted-foreground hover:text-foreground")}
+          className={cn("relative z-10 inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-footnote font-medium", view === id ? "text-brand-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           <Icon aria-hidden className="size-4" />
           {label}

@@ -71,19 +71,11 @@ export function SameerShell({
   useRealtime();
   useIdleSession();
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="sales-ui min-h-dvh bg-background">
       <ThemeSync />
       <header className="sticky top-0 z-30 print:hidden">
-        <div className="relative overflow-hidden bg-[#0f1733] text-white">
-          {/* The sunroom photo, faded behind the bar like the sidebar. */}
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-[url('/brand/sunroom.webp')] bg-cover bg-center opacity-[0.16]"
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-gradient-to-r from-[#0f1733] via-[#0f1733]/85 to-[#0f1733]/60"
-          />
+        {/* A translucent material the page scrolls under (Apple's floating chrome); solid when less transparency is asked for. */}
+        <div className="glass-bar relative text-white">
           <div className="relative mx-auto flex h-14 max-w-[1800px] items-center gap-4 px-4 lg:px-6">
             <Link
               href={home}
