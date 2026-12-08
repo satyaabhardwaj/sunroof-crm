@@ -30,7 +30,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const q = useSalesSheet();
   const search = useSalesSearch((s) => s.q);
   const query = useMemo(() => parseQuery(search), [search]);
-  const [month, setMonth] = useState(thisMonth);
+  const [chosen, setMonth] = useState<string | null>(null); // the month picked; until then the latest with a target
   const [stage, setStage] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [view, setView] = useView("sm-page");
@@ -43,6 +43,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const name = sm ?? d.me ?? Object.keys(d.rows)[0];
   if (!name || !d.rows[name]) return <EmptyState title="No sales manager here" description="This login is not linked to a sales manager's tab yet. Ask the admin." />;
   const head = !d.me; // the Sales Head and admins see Pipeline disposition and the Conversion ratio
+  // Opens on the latest month that has a target (this month's is often not set yet), as the test page did.
+  const month = chosen ?? (fyMonths(d.fyStart, thisMonth()).filter((m) => d.targets[name]?.[m]).at(-1) || thisMonth());
 
   const all: Row[] = d.rows[name].map((l) => ({ ...l, sm: name })).sort((a, b) => (b.Date_Given ?? "").localeCompare(a.Date_Given ?? ""));
   const filtered = applyFilters(all, filters, query);
