@@ -1,0 +1,296 @@
+{
+ "_about": "Made by python -m backend.sales_quote refresh on 2026-12-08 from Zoho: console rate per design style (the most used rate in Zoho's Qualification_Rooms), room types and floors (most used first), the questions' choices (Zoho Deal fields). pricing: from Zoho's Lead Qualification Form (₹11,000 remote per area; transport ₹50,000 up to 14 consoles + ₹1,800 per extra console; 18% GST) and the owner (no tax on foreign clients; accessories usually 6% of the management discount). Kept when refreshing.",
+ "stage": "Raw Quote",
+ "planStage": "Payment Awaited",
+ "roomModule": "Qualification_Rooms",
+ "followUpField": "Follow_Up_Date_Time",
+ "styles": {
+  "Classical White": 49000,
+  "Fluted Minimalist Wooden - Teak": 43000,
+  "Classical Wood - Teak": 45700,
+  "Modern Wooden - Teak": 43000,
+  "French Window White": 60500,
+  "Fluted Minimalist Grey": 49500,
+  "Modern Wooden - Raw": 43000,
+  "Fluted Minimalist Bronze": 49500,
+  "Fluted Minimalist Wooden - Raw": 43000,
+  "Fluted Minimalist Atrium Wooden - Teak": 45700,
+  "Other": 43000,
+  "Classical Wood - Raw": 45700,
+  "Fluted Minimalist White": 45700,
+  "Modern Grey": 49500
+ },
+ "rooms": [
+  "Living Room",
+  "Kitchen",
+  "Dining Area",
+  "Others",
+  "Cabin",
+  "Bedroom",
+  "Passageway",
+  "Lobby",
+  "Foyer Area",
+  "Sitting Area",
+  "Walk-in Wardrobe",
+  "Conference Room",
+  "Basement",
+  "Bathroom",
+  "Staircase",
+  "Storage Room",
+  "Prayer Area",
+  "Multi-purpose Area",
+  "Bar Counter",
+  "Banquet Hall",
+  "Common Area",
+  "Master Bedroom",
+  "Shop Floor",
+  "Factory Floor",
+  "Restaurant",
+  "Bedroom 1",
+  "Kids Room",
+  "Meeting Room"
+ ],
+ "floors": [
+  "Basement Level 2",
+  "Basement Level 1",
+  "Basement",
+  "Ground Floor",
+  "First Floor",
+  "Second Floor",
+  "Third Floor",
+  "Fourth Floor",
+  "Fifth Floor",
+  "Sixth Floor",
+  "Seventh Floor",
+  "Eighth Floor",
+  "Tenth Floor",
+  "Others"
+ ],
+ "questions": [
+  {
+   "group": "The project",
+   "fields": [
+    {
+     "api": "Project_Nature",
+     "label": "Project Nature",
+     "type": "pick",
+     "options": [
+      "New",
+      "Renovation"
+     ]
+    },
+    {
+     "api": "Qualification_False_Ceiling",
+     "label": "Existing false ceiling",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Project_Type",
+     "label": "Project Type",
+     "type": "pick",
+     "options": [
+      "Residential",
+      "Commercial"
+     ]
+    },
+    {
+     "api": "Qualification_Customer_Type",
+     "label": "Client is",
+     "type": "pick",
+     "options": [
+      "End User",
+      "Architect",
+      "Contractor",
+      "Designer",
+      "PMC",
+      "Third Party",
+      "Others"
+     ]
+    },
+    {
+     "api": "Layout_available",
+     "label": "Layout available?",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Layout_Link",
+     "label": "Layout Link",
+     "type": "url"
+    },
+    {
+     "api": "Paste_Site_Images_Link",
+     "label": "Paste Site Images Link",
+     "type": "url"
+    }
+   ]
+  },
+  {
+   "group": "The pricing talk",
+   "fields": [
+    {
+     "api": "Starting_price_of_SUNROOOF_for_each_area_informed",
+     "label": "Starting price per area told to the client",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Customer_okay_with_each_area_starting_price_of_2_7",
+     "label": "Client okay with ₹2.7 L per area onwards",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Each_area_tentative_pricing_given_to_the_customer",
+     "label": "Each area’s tentative price given",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Qualification_Total_Pricing_Agreed",
+     "label": "Client agreed to the total",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Pricing_video_shared",
+     "label": "Pricing video shared?",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "Installation_video_shared",
+     "label": "Installation video shared?",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Wellness specialist call",
+   "fields": [
+    {
+     "api": "Qualification_WS_Call_Primed",
+     "label": "Client ready for a wellness specialist call",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "api": "WS_Call_Date",
+     "label": "WS Call Date",
+     "type": "date"
+    },
+    {
+     "api": "WS_Call_Time",
+     "label": "WS Call Time",
+     "type": "pick",
+     "options": [
+      "12:00 AM",
+      "09:00 AM",
+      "10:00 AM",
+      "11:00 AM",
+      "12:00 PM",
+      "01:00 PM",
+      "02:00 PM",
+      "03:00 PM",
+      "04:00 PM",
+      "05:00 PM",
+      "06:00 PM",
+      "07:00 PM",
+      "08:00 PM"
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Concern",
+   "fields": [
+    {
+     "api": "Area_of_Concern",
+     "label": "Area of Concern",
+     "type": "pick",
+     "options": [
+      "Pricing High",
+      "Technical Limitations",
+      "Height Issues",
+      "Timeline Issue",
+      "Customization Concern",
+      "Site Limitations (Beams and Columns)",
+      "None",
+      "Others"
+     ]
+    }
+   ]
+  }
+ ],
+ "plans": [
+  "25 · 25 · 25 · 25",
+  "25 · 25 · 50",
+  "50 · 50",
+  "50 · 25 · 25"
+ ],
+ "milestones": [
+  "Order Booking Amount",
+  "Before Production",
+  "Before Rafters Dispatch",
+  "Before Console Dispatch"
+ ],
+ "pricing": {
+  "remoteRate": 11000,
+  "remotesPerRoom": 1,
+  "transportBase": 50000,
+  "transportBaseConsoles": 14,
+  "transportPerExtraConsole": 1800,
+  "gstPct": 18,
+  "foreignTax": "No Tax",
+  "accessoriesPct": 6,
+  "discounts": [
+   5,
+   10,
+   15,
+   20
+  ]
+ },
+ "zohoFields": {
+  "consoles": "Qualification_Console_Count",
+  "consoleCost": "Qualification_Console_Cost",
+  "remotes": "Qualification_Remote_Count",
+  "remoteCost": "Qualification_Remote_Cost",
+  "transport": "Qualification_Transport_Cost",
+  "beforeTax": "Qualification_Before_Tax",
+  "total": "Qualification_Tentative_Total",
+  "totalConsoles": "Total_Consoles",
+  "totalRemotes": "Total_Remotes",
+  "exceptional": "Qualification_Exceptional_Pricing",
+  "discountPct": "Qualification_Discount_Percent",
+  "discounted": "Qualification_Discounted_Total"
+ }
+}

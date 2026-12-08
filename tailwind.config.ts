@@ -4,7 +4,8 @@ import type { Config } from "tailwindcss";
 const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 
 export default {
-  darkMode: ["selector", '[data-theme="dark"]'],
+  // dark: applies when the theme is dark, or "system" on a computer set to dark (the same two cases globals.css colours).
+  darkMode: ["variant", ['&:is([data-theme="dark"] *)', '@media (prefers-color-scheme: dark) { &:is([data-theme="system"] *) }']],
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -16,6 +17,7 @@ export default {
         border: token("border"),
         input: token("input"),
         ring: token("ring"),
+        brand: { DEFAULT: token("brand"), ink: token("brand-ink") },
         primary: { DEFAULT: token("primary"), foreground: token("primary-foreground") },
         accent: { DEFAULT: token("accent"), foreground: token("accent-foreground") },
         success: { DEFAULT: token("success"), soft: token("success-soft") },

@@ -45,7 +45,7 @@ type Pi = {
 };
 
 const api = createApiClient();
-const MODES = ["Bank transfer", "UPI", "Cheque", "Cash", "Card", "Other"];
+const MODES = ["Bank transfer", "UPI", "Cheque", "PDC", "Cash", "Card", "Other"];
 const SHARES: [string, string][] = [["booking", "Booking"], ["production", "Production"], ["rafter", "Rafter dispatch"], ["dispatch", "Console dispatch"]];
 const TONE = { Requested: "warning", Approved: "info", Confirmed: "success", Rejected: "danger" } as const;
 /** Today on the user's own calendar (toISOString is UTC: after midnight in India it still says yesterday). */

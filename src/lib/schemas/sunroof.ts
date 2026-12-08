@@ -130,7 +130,7 @@ export const factoryDateSchema = z.object({ requiredDispatch: isoDate });
 
 // ---------------------------------------------------------------- money (Design submits, Accounts decides)
 
-export const MODES = ["Bank transfer", "UPI", "Cheque", "Cash", "Card", "Other"] as const;
+export const MODES = ["Bank transfer", "UPI", "Cheque", "PDC", "Cash", "Card", "Other"] as const;
 export const MILESTONE_LABEL: Record<string, string> = { booking: "Booking", production: "Production", rafter: "Rafter dispatch", dispatch: "Console dispatch" };
 
 export const receiptSchema = z.object({

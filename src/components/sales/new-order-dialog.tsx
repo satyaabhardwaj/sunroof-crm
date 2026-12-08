@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { matches, textOf } from "@/lib/query-match";
 import { ClosureDialog } from "./closure-dialog";
-import { allRows, useSalesSheet } from "./sales-data";
+import { allRows, stageOf, useSalesSheet } from "./sales-data";
 
 const api = createApiClient();
 const select = "h-10 w-full rounded-md border border-input bg-surface px-3 text-callout";
@@ -87,7 +87,7 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
                   <li key={lead.dealId}>
                     <button onClick={() => pick(lead.dealId)} className="flex w-full items-baseline gap-2 p-2.5 text-left text-callout hover:bg-surface-2">
                       <b className="font-medium">{lead.Client_Name ?? "—"}</b>
-                      <span className="truncate text-footnote text-muted-foreground">{[lead.Area, lead.Zoho_Disposition, lead.sm].filter(Boolean).join(" · ")}</span>
+                      <span className="truncate text-footnote text-muted-foreground">{[lead.Area, stageOf(lead), lead.sm].filter(Boolean).join(" · ")}</span>
                     </button>
                   </li>
                 ))}
@@ -102,9 +102,9 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
                   <option value="">Choose…</option>
                   {sms.map((s) => <option key={s}>{s}</option>)}
                 </select></label>
-              <label className="grid gap-1"><span className="text-footnote text-muted-foreground">Mobile</span>
+              <label className="grid gap-1"><span className="text-footnote text-muted-foreground">Mobile *</span>
                 <Input type="tel" value={client.mobile} onChange={(e) => setClient({ ...client, mobile: e.target.value })} /></label>
-              <label className="grid gap-1"><span className="text-footnote text-muted-foreground">City</span>
+              <label className="grid gap-1"><span className="text-footnote text-muted-foreground">City *</span>
                 <Input value={client.city} onChange={(e) => setClient({ ...client, city: e.target.value })} /></label>
               <label className="grid gap-1"><span className="text-footnote text-muted-foreground">Order value (₹)</span>
                 <Input inputMode="decimal" value={client.value} onChange={(e) => setClient({ ...client, value: e.target.value })} /></label>
@@ -114,7 +114,7 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
           <DialogFooter>
             <Button variant="ghost" onClick={close}>Cancel</Button>
             {mode === "new" && (
-              <Button onClick={addClient} disabled={saving || client.name.trim().length < 2 || !client.sm}>
+              <Button onClick={addClient} disabled={saving || client.name.trim().length < 2 || !client.sm || client.mobile.replace(/\D/g, "").length < 7 || !client.city.trim()}>
                 <UserPlus aria-hidden /> {saving ? "Adding…" : "Add and fill the closure form"}
               </Button>
             )}

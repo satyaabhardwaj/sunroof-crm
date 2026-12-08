@@ -61,6 +61,22 @@ def public(d):
     return {k: v for k, v in d.items() if not k.startswith('_')}
 
 
+# A move to these stages opens that stage's own form instead of the questions: the quote (sales_quote.py), the payment
+# plan (sales_quote.py) and the order closure form.
+OWN_FORMS = {'Raw Quote': 'quote', 'Payment Awaited': 'plan', 'Closed': 'closure'}
+
+
+def page_stage(zoho_stage):
+    """The stage the sales pages show: the Master Sheet's grouping, with Raw Quote on its own (pageStages)."""
+    return public(CFG['pageStages']).get(zoho_stage) or CFG['zoho']['stages'].get(zoho_stage, zoho_stage)
+
+
+def sheet_choices():
+    """The Master Sheet's own stage dropdown: the stages its formulas count (Raw Quote counts under Design Discussion)."""
+    sheet = set(CFG['zoho']['stages'].values())
+    return [k for k in public(CFG['toZoho']) if k in sheet]
+
+
 def deal_keys():
     """The Deal fields the sheet and incentives read: every candidate in zoho.fields, plus Owner, Stage and the PSM field."""
     z = CFG['zoho']
@@ -125,8 +141,8 @@ def register(app, engine, who):
         user['sm'] carries the sales manager's tab (None for everyone else)."""
         user, can, sm = viewer(request)
         user = dict(user, sm=sm)
-        if sm and own and not change:
-            return user, False
+        if sm and own:
+            return user, bool(change)  # the route itself keeps a sales manager to their own (user['sm'])
         if sm:
             if deal is None or (change and not sm_may):
                 raise HTTPException(403, 'This belongs to the Sales Head.')
@@ -161,6 +177,18 @@ def register(app, engine, who):
     register_payments(app, engine, who, access)
     from .zoho_journey import register as register_journey
     register_journey(app, engine, who, access)
+
+    def deal_row(db, deal_id):
+        """One lead's Zoho record from the mirror, or 404."""
+        d = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar()
+        if d is None:
+            raise HTTPException(404, 'That lead is not in the Zoho mirror.')
+        return d
+
+    from .sales_quote import register as register_quote
+    register_quote(app, engine, access, deal_row, page_stage)
+    from .sales_calendar import register as register_calendar
+    register_calendar(app, engine, access, team)
 
     @app.get('/api/sales/me')
     def sales_me(request: Request):
@@ -206,6 +234,10 @@ def register(app, engine, who):
                     'Closure_Week': (m.closure_week if m and m.closure_week else (fy_week(str(closed_on)[:10]) if closed_on else None)),
                     'Lead_Source': Z['sourceElse'] if creator in owners else Z['sourceIfPsm'],
                     'Mobile': first(d, Z['fields']['Mobile']), 'Area': first(d, Z['fields']['Area']),
+                    # The sales pages' finer stage (Raw Quote on its own), Zoho's own lead source, region and next follow-up.
+                    'Stage': page_stage(d.get('Stage')),
+                    'Source': first(d, Z['fields']['Source']), 'Region': first(d, Z['fields']['Region']),
+                    'Follow_Up': first(d, Z['fields']['Follow_Up']), 'WS_Call': first(d, Z['fields']['WS_Call']),
                 })
             targets = {}
             for t in db.execute(text('select sm_id, month, amount from sales_targets')):
@@ -225,11 +257,12 @@ def register(app, engine, who):
                     achieved.setdefault(tab, {})[month] = achieved.get(tab, {}).get(month, 0) + float(x['Value'] or 0)
                 if me:
                     x['Pipeline_Disposition'] = None  # the Sales Head's own call: never sent to a sales manager
-        config = {k: CFG[k] for k in ('masterTab', 'dataFirstRow', 'dataColumns', 'dateColumns', 'numberColumns', 'targets', 'fyStartMonth', 'dispositions', 'openStages')}
+        config = {k: CFG[k] for k in ('masterTab', 'dataFirstRow', 'dataColumns', 'dateColumns', 'numberColumns', 'targets', 'fyStartMonth', 'dispositions', 'openStages', 'finalStages')}
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']])
         return {'config': config,
                 'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
-                'zohoChoices': list(public(CFG['toZoho'])), 'pendingZoho': pending, 'pushMode': 'live' if zoho_push.live() else 'dry_run'}
+                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
+                'pendingZoho': pending, 'pushMode': 'live' if zoho_push.live() else 'dry_run'}
 
     class Lead(BaseModel):
         model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
@@ -240,17 +273,18 @@ def register(app, engine, who):
 
     @app.get('/api/sales/stage-form')
     def stage_question(to: str, dealId: str, request: Request):
-        """What Zoho asks when this lead moves to this disposition, filled with what the deal already holds (as Zoho's
-        own form does); a note always starts empty."""
+        """What a move of this lead to this stage asks, filled with what the deal already holds (as Zoho's own form does);
+        a note always starts empty. kind: 'questions' (this form), or the stage's own form: 'quote' (Raw Quote),
+        'plan' (Payment Awaited), 'closure' (Closed)."""
         access(request, deal=dealId)
         stage = CFG['toZoho'].get(to) if to in public(CFG['toZoho']) else None
         if not stage:
             raise HTTPException(422, 'Choose one of: ' + ', '.join(public(CFG['toZoho'])))
         with engine.connect() as db:
             deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': dealId}).scalar() or {}
-        spec = stage_form.form(stage)
-        values = {f['api']: deal.get(f['api']) for f in spec['fields'] if f['type'] != 'notes' and deal.get(f['api']) not in (None, '')}
-        return dict(spec, stage=stage, values=values)
+        spec = stage_form.form(stage, deal)
+        values = {f['api']: deal.get(f['api']) for f in spec['fields'] if stage_form.worth_prefilling(f, deal.get(f['api']))}
+        return dict(spec, stage=stage, values=values, kind=OWN_FORMS.get(to, 'questions'))
 
     @app.post('/api/sales/sheet/lead')
     def lead(body: Lead, request: Request):
@@ -265,13 +299,13 @@ def register(app, engine, who):
             if not deal:
                 raise HTTPException(404, 'That lead is not in the Zoho mirror.')
             if body.column == 'Zoho_Disposition':
-                if v == 'Closed':
-                    raise HTTPException(422, 'Closed needs the order closure form.')
+                if v in OWN_FORMS:
+                    raise HTTPException(422, '%s has its own form.' % v)  # quote, payment plan, closure
                 choices = list(public(CFG['toZoho']))  # the config's own notes (_about) are never a choice
                 stage = CFG['toZoho'].get(v) if v in choices else None
                 if not stage:
                     raise HTTPException(422, 'Choose one of: ' + ', '.join(choices))
-                answers, note = stage_form.check(stage, body.fields)  # what Zoho's blueprint asks on this move
+                answers, note = stage_form.check(stage, body.fields, deal.data)  # Zoho's questions, the owner's rules
                 change = dict(answers, Stage=stage)
                 # The mirror shows the new stage and answers at once; Zoho gets them in the next batch (dry run until approved).
                 db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"),
@@ -301,8 +335,8 @@ def register(app, engine, who):
         model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
         name: str = Field(min_length=2, max_length=160)
         sm: str = Field(min_length=1, max_length=80)
-        mobile: str = Field(default='', max_length=40)
-        city: str = Field(default='', max_length=120)
+        mobile: str = Field(pattern=r'^[+\d][\d\s-]{6,19}$')  # owner, 8 Dec 2026: a new client needs name, mobile and city
+        city: str = Field(min_length=2, max_length=120)
         value: float | None = Field(default=None, ge=0, le=1e11)
 
     @app.post('/api/sales/leads')
@@ -429,7 +463,11 @@ def register_closure(app, engine, who, access):
             if not deal:
                 raise HTTPException(404, 'That lead is not in the Zoho mirror.')
             saved = db.execute(text('select fields, closed_by, closed_at, zoho_order_id from sales_closures where deal_id = :i'), {'i': deal_id}).first()
+            plan = db.execute(text("select data from sales_deal_forms where deal_id = :i and form = 'plan'"), {'i': deal_id}).scalar()
         values = dict(saved.fields) if saved else {k: fit(closure_fields()[k], first(deal.data, src)) for k, src in CLOSURE['prefill'].items()}
+        if plan and not saved:  # the lead's Payment Awaited plan: what was agreed starts the closure form
+            values.update({k: v for k, v in (('Selected_Milestone', plan.get('plan')), ('Order_Amount', plan.get('value')),
+                                             ('Management_Discount', plan.get('managementTotal'))) if v})
         return {'dealId': deal_id, 'title': deal.title, 'owner': (deal.data.get('Owner') or {}).get('name'), 'groups': CLOSURE['groups'],
                 'values': {k: v for k, v in values.items() if v not in (None, '')}, 'closedAt': saved.closed_at.isoformat() if saved else None,
                 'zohoOrderId': saved.zoho_order_id if saved else None}
@@ -485,6 +523,20 @@ def register_closure(app, engine, who, access):
         fields, problems = clean_closure(body.fields)
         if problems:
             raise HTTPException(422, '; '.join(problems[:4]) + ('…' if len(problems) > 4 else ''))
+        if fields.get('Same_as_Billing_Address') != 'No':  # the site is the billing address unless switched (one click)
+            fields.update({ship: fields[bill] for ship, bill in CLOSURE['sameAsBilling'].items() if fields.get(bill) not in (None, '')})
+            fields['Same_as_Billing_Address'] = 'Yes'
+        else:  # another address: Zoho's closure needs all of it
+            gaps = [closure_fields()[k]['label'] for k in CLOSURE['sameAsBilling'] if fields.get(k) in (None, '')]
+            if gaps:
+                raise HTTPException(422, 'Site address: ' + ', '.join(gaps) + ' needed')
+        b = CLOSURE['booking']
+        if fields.get(b['amount']) and not all(fields.get(b[k]) for k in ('date', 'mode', 'reference')):
+            raise HTTPException(422, 'Booking money received: the payment date, mode and reference number are needed.')
+        # Where each answer goes in Zoho: the Deal keeps the client's billing and delivery answers, the Orders V2 record the rest;
+        # the booking money stays in the CRM (it becomes the order's first payment).
+        deal_part = {k: (v == 'Yes') if k == 'Same_as_Billing_Address' else v for k, v in fields.items() if k in CLOSURE['dealFields']}
+        order_part = {k: v for k, v in fields.items() if k not in CLOSURE['dealFields'] and k not in CLOSURE['crmOnly']}
         with engine.begin() as db:
             deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': body.dealId}).first()
             if not deal:
@@ -504,11 +556,12 @@ def register_closure(app, engine, who, access):
             db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) where module = 'Deals' and id = :i"""),
                        {'s': CLOSURE['dealStage'], 'i': body.dealId})
             owner = (deal.data.get('Owner') or {}).get('id')
-            order = dict(fields, **{CLOSURE['dealLookup']: {'id': body.dealId}}, **({'Owner': {'id': owner}} if owner else {}))
+            order = dict(order_part, **{CLOSURE['dealLookup']: {'id': body.dealId}}, **({'Owner': {'id': owner}} if owner else {}))
             if again:
                 # A corrected form: the order queued before (if still unsent) is replaced, never sent twice.
                 db.execute(text("delete from zoho_outbox where status = 'queued' and module = 'Orders_V2' and action = 'create' and crm_ref = :r"), {'r': body.dealId})
-            zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', {'Stage': CLOSURE['dealStage']}, 'Closed on the sheet with the closure form by ' + user['id'])
+            db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"), {'p': json.dumps(deal_part), 'i': body.dealId})
+            zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', dict(deal_part, Stage=CLOSURE['dealStage']), 'Closed on the sheet with the closure form by ' + user['id'])
             if in_zoho:
                 # Zoho already has this order (a live batch created it): the corrected form updates that record, never a second one.
                 zoho_push.enqueue(db, 'Orders_V2', in_zoho, body.dealId, 'update', zoho_push.closure_payload(order), 'Closure form corrected by ' + user['id'])
@@ -561,6 +614,20 @@ def plan_dues(plan, value):
     return {g: round(value * shares[i + 1] / 100) for i, g in enumerate(gates) if i + 1 < len(shares)}
 
 
+def booking_receipt(fields, by, at):
+    """The closure form's booking money as the order's first payment, waiting for the Sales Head then Accounts like any
+    payment Sales adds. PDC and cash are management money; the rest goes to the bank."""
+    from uuid import uuid4
+    b = CLOSURE['booking']
+    amount = fields.get(b['amount'])
+    if not amount:
+        return None
+    mode = fields[b['mode']]
+    return {'id': str(uuid4()), 'amount': round(float(amount) * 100), 'milestone': b['share'], 'reference': fields[b['reference']],
+            'date': fields[b['date']], 'destination': 'management' if mode in b['cashModes'] else 'bank', 'mode': mode, 'note': 'From the closure form',
+            'status': 'requested', 'submittedAt': at, 'submittedBy': by, 'source': 'closure'}
+
+
 def open_order(db, deal_id, deal, fields, by):
     """A closed deal becomes the CRM's own Sunrooof order (Design Head → measurement → design → Accounts → factory).
     Once per deal; a corrected closure form updates the order while nobody has started on it yet."""
@@ -585,16 +652,21 @@ def open_order(db, deal_id, deal, fields, by):
             'architect': fields.get('Architect') or '', 'value': value, 'dues': plan_dues(fields.get('Selected_Milestone'), value),
             'site': {k: v for k, v in (('floor', fields.get('Shipping_Floor')), ('map', fields.get('Google_Map_Location')), ('inChargePhone', fields.get('Site_in_charge_Phone'))) if v},
             'dates': {k: v for k, v in (('requiredDispatch', fields.get('Expected_Dispatch_Date')),) if v}}
+    booking = booking_receipt(fields, by, at)
     if o:
         if o.get('stage') != 'assignment':
             return o.get('reference')
         o.update(base)
+        # A corrected form replaces its own booking payment while nobody has approved it yet.
+        o['receipts'] = [r for r in o.get('receipts', []) if not (r.get('source') == 'closure' and r.get('status') == 'requested' and r.get('smApproved') is None)]
+        if booking and not any(r.get('source') == 'closure' for r in o['receipts']):
+            o['receipts'].append(booking)
         o.setdefault('history', []).append({'at': at, 'by': by, 'text': 'Closure form corrected on the sales sheet'})
     else:
         n = 1 + sum(1 for x in orders if str(x.get('id', '')).startswith('crm-deal-'))
         o = dict(base, id=oid, source='crm-closure', dealId=deal_id, zohoId=None, reference='SR-%04d' % n, stage='assignment', designerId='',
                  models=[{'code': p, 'quantity': 1} for p in (fields.get('Product_Names') or [])] or [{'code': 'Sunrooof', 'quantity': 1}],
-                 plan='SM', receipts=[], receivedBeforeDesign=0, clientType='normal', projectType='residential', createdAt=at,
+                 plan='SM', receipts=[booking] if booking else [], receivedBeforeDesign=0, clientType='normal', projectType='residential', createdAt=at,
                  history=[{'at': at, 'by': by, 'text': 'Order closed on the sales sheet (closure form); waiting for the Design Head to assign a designer'}])
         orders.append(o)
         notes.append({'id': str(uuid4()), 'to': 'dept:design-head', 'orderId': oid, 'reference': o['reference'],

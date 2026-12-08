@@ -17,13 +17,13 @@
      "required": true
     },
     {
-     "key": "Order_Type",
-     "label": "Order type",
+     "key": "Order_Type_Customer_Type",
+     "label": "Client type",
      "type": "pick",
      "required": true,
      "options": [
-      "Full",
-      "Split"
+      "B2B",
+      "B2C"
      ]
     },
     {
@@ -48,7 +48,8 @@
      "key": "Date_OF_Booking_By_Admin",
      "label": "Booking date",
      "type": "date",
-     "required": true
+     "required": true,
+     "defaultToday": true
     },
     {
      "key": "Selected_Milestone",
@@ -66,14 +67,98 @@
    "hint": "Filled in from the lead where Zoho has it. Check and add what is missing."
   },
   {
-   "group": "Where",
+   "group": "Billing address",
+   "hint": "As on the invoice. The site address is the same unless you switch it below.",
    "fields": [
     {
-     "key": "Shipping_Address_City",
+     "key": "Billing_Name",
+     "label": "Billing name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Billing_Address_Flat_House_No_Building_Apartment_N",
+     "label": "Flat / house / building",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Billing_Address_Street_Address",
+     "label": "Street",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Billing_Address_City",
      "label": "City",
      "type": "text",
      "required": true
     },
+    {
+     "key": "Billing_Address_State_Province",
+     "label": "State",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "Andaman and Nicobar Islands",
+      "Andhra Pradesh",
+      "Arunachal Pradesh",
+      "Assam",
+      "Bihar",
+      "Chandigarh",
+      "Chhattisgarh",
+      "Dadra and Nagar Haveli and Daman and Diu",
+      "Delhi",
+      "Goa",
+      "Gujarat",
+      "Haryana",
+      "Himachal Pradesh",
+      "Jammu and Kashmir",
+      "Jharkhand",
+      "Karnataka",
+      "Kerala",
+      "Ladakh",
+      "Lakshadweep",
+      "Madhya Pradesh",
+      "Maharashtra",
+      "Manipur",
+      "Meghalaya",
+      "Mizoram",
+      "Nagaland",
+      "Odisha",
+      "Puducherry",
+      "Rajasthan",
+      "Sikkim",
+      "Tamil Nadu",
+      "Telangana",
+      "Tripura",
+      "Uttar Pradesh",
+      "Uttarakhand",
+      "West Bengal"
+     ]
+    },
+    {
+     "key": "Billing_Address_Zip_Postal_Code",
+     "label": "PIN code",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "Billing_Floor",
+     "label": "Floor",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "GST_Number",
+     "label": "GST number",
+     "type": "text"
+    }
+   ]
+  },
+  {
+   "group": "Region",
+   "fields": [
     {
      "key": "Region",
      "label": "Region",
@@ -86,6 +171,51 @@
       "East India",
       "West India",
       "South India"
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Delivery",
+   "fields": [
+    {
+     "key": "Expected_Rafter_Installation_Date",
+     "label": "Rafter installation (expected)",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "Express_delivery_needed",
+     "label": "Express delivery",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "key": "Did_the_customer_see_our_product_in_our_EC_before",
+     "label": "Saw our product at an EC",
+     "type": "pick",
+     "required": true,
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    {
+     "key": "EC_Visited",
+     "label": "Which EC",
+     "type": "pick",
+     "options": [
+      "Sultanpur",
+      "Bangalore",
+      "Hyderabad",
+      "Kirti Nagar",
+      "Surat",
+      "Mumbai",
+      "Mohali"
      ]
     }
    ]
@@ -153,8 +283,23 @@
    }
   },
   {
-   "group": "Full site address",
+   "group": "Site address",
    "fields": [
+    {
+     "key": "Same_as_Billing_Address",
+     "label": "Same as billing",
+     "type": "pick",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "hidden": true
+    },
+    {
+     "key": "Shipping_Address_City",
+     "label": "City",
+     "type": "text"
+    },
     {
      "key": "Shipping_Address_Flat_House_No_Building_Apartment",
      "label": "Flat / house / building",
@@ -224,8 +369,64 @@
     }
    ],
    "reveal": {
-    "label": "Add the full site address"
+    "label": "The site is at another address",
+    "key": "Same_as_Billing_Address",
+    "on": "No",
+    "off": "Yes"
    }
+  },
+  {
+   "group": "Money received",
+   "reveal": {
+    "label": "Money already received"
+   },
+   "hint": "Becomes the order's first payment: the Sales Head approves it, then Accounts.",
+   "fields": [
+    {
+     "key": "Details_Advance_Paid",
+     "label": "Booking amount paid",
+     "type": "money"
+    },
+    {
+     "key": "Booking_Payment_Date",
+     "label": "Payment date",
+     "type": "date"
+    },
+    {
+     "key": "Booking_Payment_Mode",
+     "label": "Mode",
+     "type": "pick",
+     "options": [
+      "Bank transfer",
+      "UPI",
+      "Cheque",
+      "PDC",
+      "Cash",
+      "Card",
+      "Other"
+     ]
+    },
+    {
+     "key": "Booking_Payment_Reference",
+     "label": "Payment reference number",
+     "type": "text"
+    },
+    {
+     "key": "TDS",
+     "label": "TDS %",
+     "type": "percent"
+    },
+    {
+     "key": "Details_Prod_Payment",
+     "label": "Production payment",
+     "type": "money"
+    },
+    {
+     "key": "Details_Reqd_Dispatch",
+     "label": "Due before dispatch",
+     "type": "money"
+    }
+   ]
   },
   {
    "group": "Price breakdown",
@@ -273,29 +474,6 @@
    ],
    "reveal": {
     "label": "Add the price breakdown"
-   }
-  },
-  {
-   "group": "Money already received",
-   "fields": [
-    {
-     "key": "Details_Advance_Paid",
-     "label": "Advance paid",
-     "type": "money"
-    },
-    {
-     "key": "Details_Prod_Payment",
-     "label": "Production payment",
-     "type": "money"
-    },
-    {
-     "key": "Details_Reqd_Dispatch",
-     "label": "Due before dispatch",
-     "type": "money"
-    }
-   ],
-   "reveal": {
-    "label": "Money already received"
    }
   },
   {
@@ -392,9 +570,91 @@
   ],
   "Quotation_Link": [
    "Layout_Link"
+  ],
+  "Order_Type_Customer_Type": [
+   "Order_Type_Customer_Type"
+  ],
+  "Billing_Name": [
+   "Billing_Name"
+  ],
+  "Billing_Address_Flat_House_No_Building_Apartment_N": [
+   "Billing_Address_Flat_House_No_Building_Apartment_N"
+  ],
+  "Billing_Address_Street_Address": [
+   "Billing_Address_Street_Address"
+  ],
+  "Billing_Address_City": [
+   "Billing_Address_City",
+   "Shipping_Address_City",
+   "Mailing_City"
+  ],
+  "Billing_Address_State_Province": [
+   "Billing_Address_State_Province"
+  ],
+  "Billing_Address_Zip_Postal_Code": [
+   "Billing_Address_Zip_Postal_Code"
+  ],
+  "Billing_Floor": [
+   "Billing_Floor"
+  ],
+  "GST_Number": [
+   "GST_Number"
+  ],
+  "Expected_Rafter_Installation_Date": [
+   "Expected_Rafter_Installation_Date"
+  ],
+  "Express_delivery_needed": [
+   "Express_delivery_needed"
+  ],
+  "Did_the_customer_see_our_product_in_our_EC_before": [
+   "Did_the_customer_see_our_product_in_our_EC_before"
+  ],
+  "EC_Visited": [
+   "EC_Visited"
   ]
  },
  "dealStage": "Closed",
  "dealLookup": "Deal_Name",
- "_simple": "8 Dec 2026, from the owner: ask little. Two groups are always shown (the order, where); every other group sits behind a switch (\"reveal\") and opens only when needed, or by itself when one of its fields already has a value. A switch with \"key\" writes that Zoho field (on/off), e.g. Architect_Involved Yes/No. Turning a switch off clears its fields. Fields with \"hidden\" are set by the form, never typed."
+ "_simple": "8 Dec 2026, from the owner: ask little. Two groups are always shown (the order, where); every other group sits behind a switch (\"reveal\") and opens only when needed, or by itself when one of its fields already has a value. A switch with \"key\" writes that Zoho field (on/off), e.g. Architect_Involved Yes/No. Turning a switch off clears its fields. Fields with \"hidden\" are set by the form, never typed.",
+ "dealFields": [
+  "Order_Type_Customer_Type",
+  "Billing_Name",
+  "Billing_Address_Flat_House_No_Building_Apartment_N",
+  "Billing_Address_Street_Address",
+  "Billing_Address_City",
+  "Billing_Address_State_Province",
+  "Billing_Address_Zip_Postal_Code",
+  "Billing_Floor",
+  "GST_Number",
+  "Same_as_Billing_Address",
+  "Expected_Rafter_Installation_Date",
+  "Express_delivery_needed",
+  "Did_the_customer_see_our_product_in_our_EC_before",
+  "EC_Visited"
+ ],
+ "crmOnly": [
+  "Booking_Payment_Date",
+  "Booking_Payment_Mode",
+  "Booking_Payment_Reference"
+ ],
+ "sameAsBilling": {
+  "Shipping_Address_Flat_House_No_Building_Apartment": "Billing_Address_Flat_House_No_Building_Apartment_N",
+  "Shipping_Address_Street_Address": "Billing_Address_Street_Address",
+  "Shipping_Address_City": "Billing_Address_City",
+  "Shipping_Address_State_Province": "Billing_Address_State_Province",
+  "Shipping_Address_Zip_Postal_Code": "Billing_Address_Zip_Postal_Code",
+  "Shipping_Floor": "Billing_Floor"
+ },
+ "booking": {
+  "amount": "Details_Advance_Paid",
+  "date": "Booking_Payment_Date",
+  "mode": "Booking_Payment_Mode",
+  "reference": "Booking_Payment_Reference",
+  "cashModes": [
+   "PDC",
+   "Cash"
+  ],
+  "share": "booking"
+ },
+ "_closure2": "8 Dec 2026, owner's meeting: Full/Split removed (never used); client type B2B/B2C, the billing address, the delivery questions and the booking money, as Zoho's closure needs them so the post-sales team gets everything in one go. 'dealFields' go to the Deal (where Zoho keeps them), the rest to the Orders V2 record; 'crmOnly' never leaves the CRM (the booking money (Zoho's Advance paid, with its date, mode and reference) also becomes the CRM order's first payment: PDC and cash are management money). The site address is the billing one unless switched (sameAsBilling copies it). Payment plan and management discount start from the lead's Payment Awaited plan."
 }

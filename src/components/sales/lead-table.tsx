@@ -7,7 +7,7 @@ import { apiError, createApiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { ClosureDialog } from "./closure-dialog";
 import { useStageMove } from "./stage-dialog";
-import { monthLabel, rupees, shortWeek, weekMonth, type Row, type SalesSheet } from "./sales-data";
+import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
 import { tone } from "./tones";
 
 /*
@@ -30,7 +30,7 @@ export function useLeadChange(reload: () => Promise<unknown> | void) {
   const [saving, setSaving] = useState<string | null>(null);
   const stage = useStageMove(reload);
   async function change(r: Row, column: Column, value: string) {
-    if (column === "Zoho_Disposition" && value === "Closed") return setClosing(r.dealId);
+    if (column === "Zoho_Disposition" && value === "Closed") return setClosing(r.dealId); // the order closure form
     if (saving) return; // one change at a time: a second pick waits for the first to land
     setSaving(r.dealId);
     try {
@@ -61,8 +61,8 @@ export function StagePills({ sheet, rows, stage, onStage }: { sheet: SalesSheet;
   return (
     <div role="tablist" aria-label="Stage" className="flex flex-wrap gap-1.5 rounded-2xl bg-surface/70 p-1.5 shadow-1">
       <Pill on={!stage} onClick={() => onStage(null)} label="All" n={rows.length} />
-      {sheet.zohoChoices.map((s) => (
-        <Pill key={s} on={stage === s} onClick={() => onStage(stage === s ? null : s)} label={s} n={rows.filter((r) => r.Zoho_Disposition === s).length} dot={tone(sheet.config.stageTones[s]).dot} />
+      {sheet.stageChoices.map((s) => (
+        <Pill key={s} on={stage === s} onClick={() => onStage(stage === s ? null : s)} label={s} n={rows.filter((r) => stageOf(r) === s).length} dot={tone(sheet.config.stageTones[s]).dot} />
       ))}
     </div>
   );
@@ -73,7 +73,7 @@ export function FilterPill({ label, value, onChange, options }: { label: string;
   return (
     <label className="relative inline-flex h-9 items-center gap-1 rounded-full border border-border bg-surface pl-3.5 pr-8 text-footnote shadow-1">
       <span className="text-muted-foreground">{label}:</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(FLAT, "font-semibold")} aria-label={label}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(FLAT, "max-w-[11rem] truncate font-semibold")} aria-label={label}>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -97,7 +97,7 @@ export function LeadsTable({
   const [shown, setShown] = useState(150);
   if (!rows.length) return <EmptyState title="No lead here" description="Nothing matches. Clear a filter or the search." />;
   const { stageTones, dispositionTones, dispositions, fyStartMonth, sources } = sheet.config;
-  const cols = ["S.No", "Client Name", ...(showSm ? ["Sales manager"] : []), "Month of Qualification", ...(head ? ["Pipeline Disposition"] : []), "Zoho Disposition", "Value (₹)", "Week of Closure", "Lead Source", ""];
+  const cols = ["S.No", "Client Name", ...(showSm ? ["Sales manager"] : []), "Month of Qualification", ...(head ? ["Pipeline Disposition"] : []), "Stage", "Value (₹)", "Week of Closure", "Lead Source", ""];
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-1">
@@ -113,7 +113,8 @@ export function LeadsTable({
         </thead>
         <tbody>
           {rows.slice(0, shown).map((r, i) => {
-            const st = tone(stageTones[r.Zoho_Disposition ?? ""]);
+            const now = stageOf(r);
+            const st = tone(stageTones[now]);
             const counts = weekMonth(r.Closure_Week, fyStartMonth);
             const who = r.Client_Name ?? "the lead";
             return (
@@ -135,14 +136,14 @@ export function LeadsTable({
                   </td>
                 )}
                 <td className="px-3 py-2.5" onClick={stop}>
-                  {r.Zoho_Disposition === "Closed" ? (
+                  {now === "Closed" ? (
                     <span className={cn("inline-flex rounded-full px-2.5 py-1 text-footnote font-medium", st.pill)}>Closed</span>
                   ) : (
                     <InlineSelect
                       disabled={saving === r.dealId}
                       label={`Stage of ${who}`}
-                      value={r.Zoho_Disposition ?? ""}
-                      options={sheet.zohoChoices.includes(r.Zoho_Disposition ?? "") ? sheet.zohoChoices : [r.Zoho_Disposition ?? "", ...sheet.zohoChoices]}
+                      value={now}
+                      options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]}
                       tone={st.pill}
                       onChange={(v) => v && onChange(r, "Zoho_Disposition", v)}
                     />
@@ -160,6 +161,7 @@ export function LeadsTable({
                 </td>
                 <td className="px-3 py-2.5">
                   <span className={cn("rounded-full px-2.5 py-0.5 text-footnote font-medium", tone(r.Lead_Source === sources[0] ? "violet" : "blue").pill)}>{r.Lead_Source ?? "—"}</span>
+                  {r.Source && <span className="mt-0.5 block max-w-[160px] truncate text-footnote text-muted-foreground">{r.Source}</span>}
                 </td>
                 <td className="px-2 py-2.5 text-muted-foreground">
                   <ChevronRight aria-hidden className="size-4" />
@@ -207,7 +209,7 @@ function Pill({ on, onClick, label, n, dot }: { on: boolean; onClick: () => void
       role="tab"
       aria-selected={on}
       onClick={onClick}
-      className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-footnote transition-colors", on ? "border-[#0f1733] bg-surface font-semibold shadow-1" : "border-transparent text-muted-foreground hover:text-foreground")}
+      className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-footnote transition-colors", on ? "border-brand bg-surface font-semibold text-brand-ink shadow-1" : "border-transparent text-muted-foreground hover:text-foreground")}
     >
       {dot && <span aria-hidden className={cn("size-2 rounded-full", dot)} />}
       {label}

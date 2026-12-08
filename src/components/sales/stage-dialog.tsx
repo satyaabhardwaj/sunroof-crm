@@ -7,15 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { Chip } from "./closure-dialog";
+import { PlanDialog } from "./plan-dialog";
+import { QuoteDialog } from "./quote-dialog";
 
 /** One question Zoho's "Deal Stage Wise" blueprint asks on a move (backend/stage_form.py, saved from Zoho). */
 type Question = { api: string; label: string; type: string; required: boolean; options?: string[] };
-type Spec = { stage: string; fields: Question[]; zohoScreen: boolean; values: Record<string, unknown> };
-type Move = { dealId: string; name: string; value: string };
+type Spec = { stage: string; fields: Question[]; zohoScreen: boolean; values: Record<string, unknown>; auto: Record<string, string>; kind: "questions" | "quote" | "plan" | "closure" };
+export type Move = { dealId: string; name: string; value: string };
 
 const api = createApiClient();
 const filled = (v: unknown) => !(v == null || String(v).trim() === "");
-const day = (plus: number) => {
+export const day = (plus: number) => {
   const d = new Date();
   d.setDate(d.getDate() + plus);
   return d.toLocaleDateString("en-CA"); // the person's own day, never UTC
@@ -28,11 +30,13 @@ const CHIPS_UP_TO = 12;
 
 /**
  * Moving a lead's stage asks what Zoho's own flow asks on that move (8 Dec 2026, the owner: "like it used to ask me,
- * crisp and accurate from the Zoho flows"): Stalled a follow-up, Lost a dead reason and a note, and so on. A move Zoho
- * asks nothing on is saved at once. `move` resolves true once saved.
+ * crisp and accurate from the Zoho flows"), with the owner's own rules from the server: a note on every move, the
+ * follow-up where it matters, tax set by itself for Indian numbers. Raw Quote opens the quote maker, Payment Awaited the
+ * payment plan. `move` resolves true once saved, false when cancelled.
  */
 export function useStageMove(onSaved: () => Promise<unknown> | void) {
   const [open, setOpen] = useState<{ move: Move; spec: Spec } | null>(null);
+  const [own, setOwn] = useState<{ move: Move; kind: "quote" | "plan" } | null>(null);
   const [done, setDone] = useState<((ok: boolean) => void) | null>(null);
 
   async function save(m: Move, fields?: Record<string, unknown>) {
@@ -45,13 +49,16 @@ export function useStageMove(onSaved: () => Promise<unknown> | void) {
   async function move(m: Move): Promise<boolean> {
     const q = new URLSearchParams({ to: m.value, dealId: m.dealId });
     const spec = (await api.get<Spec>("/api/sales/stage-form?" + q.toString())).data;
-    if (!spec.fields.length) {
+    const kind = spec.kind;
+    if (kind === "closure") throw new Error("Closed opens the order closure form.");
+    if (spec.kind === "questions" && !spec.fields.length) {
       await save(m);
       return true;
     }
     return new Promise((resolve) => {
       setDone(() => resolve);
-      setOpen({ move: m, spec });
+      if (kind === "questions") setOpen({ move: m, spec });
+      else setOwn({ move: m, kind });
     });
   }
 
@@ -59,8 +66,20 @@ export function useStageMove(onSaved: () => Promise<unknown> | void) {
     done?.(ok);
     setDone(null);
     setOpen(null);
+    setOwn(null);
   };
-  const dialog = open ? <StageDialog key={open.move.dealId + open.move.value} {...open} onCancel={() => close(false)} onSave={async (f) => { await save(open.move, f); close(true); }} /> : null;
+  const saved = async (m: Move) => {
+    await onSaved();
+    toast.success(`${m.name}: ${m.value}`);
+    close(true);
+  };
+  const dialog = (
+    <>
+      {open && <StageDialog key={open.move.dealId + open.move.value} {...open} onCancel={() => close(false)} onSave={async (f) => { await save(open.move, f); close(true); }} />}
+      {own?.kind === "quote" && <QuoteDialog move={own.move} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
+      {own?.kind === "plan" && <PlanDialog move={own.move} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
+    </>
+  );
   return { move, dialog };
 }
 
@@ -84,6 +103,7 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
   }
 
   const input = (f: Question) => {
+    if (f.type === "datetime" || f.type === "date") return <WhenInput id={"sm-" + f.api} label={f.label} withTime={f.type === "datetime"} value={values[f.api] ?? ""} onChange={(v) => set(f.api, v)} />;
     const v = values[f.api] ?? "";
     const id = "sm-" + f.api;
     if (f.type === "picklist" && (f.options?.length ?? 0) <= CHIPS_UP_TO)
@@ -107,25 +127,6 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
       );
     if (f.type === "notes" || f.type === "textarea")
       return <Textarea id={id} rows={3} value={v} onChange={(e) => set(f.api, e.target.value)} placeholder="What happened, what is next" />;
-    if (f.type === "datetime" || f.type === "date") {
-      const [d, t] = v ? v.split("T") : ["", ""];
-      const put = (date: string, time = t || DEFAULT_TIME) => set(f.api, date ? (f.type === "date" ? date : `${date}T${time}`) : "");
-      return (
-        <div className="grid gap-2">
-          <div className="flex flex-wrap gap-2">
-            {SOON.map(([label, plus]) => (
-              <Chip key={label} on={d === day(plus)} onClick={() => put(d === day(plus) ? "" : day(plus))} role="radio">
-                {label}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input id={id} type="date" min={day(0)} className="h-11 rounded-xl" value={d} onChange={(e) => put(e.target.value)} />
-            {f.type === "datetime" && <Input aria-label={f.label + " time"} type="time" className="h-11 w-32 rounded-xl" value={t || ""} onChange={(e) => d && put(d, e.target.value)} />}
-          </div>
-        </div>
-      );
-    }
     return (
       <Input id={id} className="h-11 rounded-xl" inputMode={["double", "integer"].includes(f.type) ? "decimal" : undefined} value={v} onChange={(e) => set(f.api, e.target.value)} />
     );
@@ -138,8 +139,13 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
           <DialogTitle>{move.value}</DialogTitle>
           <DialogDescription>{move.name} · what Zoho asks on this move</DialogDescription>
         </DialogHeader>
+        {Object.entries(spec.auto).map(([k, v]) => (
+          <p key={k} className="rounded-xl bg-brand/5 px-3 py-2 text-footnote text-brand-ink">
+            {k.replace(/_/g, " ")}: <b>{v}</b>, set by itself (Indian number)
+          </p>
+        ))}
         <form
-          className="grid gap-4"
+          className="grid min-w-0 gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -166,5 +172,26 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A follow-up day (and time): one tap for the usual ones, any other day one field away. Value "YYYY-MM-DD[THH:MM]". */
+export function WhenInput({ id, label, withTime, value, onChange }: { id: string; label: string; withTime: boolean; value: string; onChange: (v: string) => void }) {
+  const [d, t] = value ? value.split("T") : ["", ""];
+  const put = (date: string, time = t || DEFAULT_TIME) => onChange(date ? (withTime ? `${date}T${time}` : date) : "");
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap gap-2">
+        {SOON.map(([text, plus]) => (
+          <Chip key={text} on={d === day(plus)} onClick={() => put(d === day(plus) ? "" : day(plus))} role="radio">
+            {text}
+          </Chip>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Input id={id} type="date" min={day(0)} className="h-11 rounded-xl" value={d} onChange={(e) => put(e.target.value)} />
+        {withTime && <Input aria-label={label + " time"} type="time" className="h-11 w-32 rounded-xl" value={t || ""} onChange={(e) => d && put(d, e.target.value)} />}
+      </div>
+    </div>
   );
 }

@@ -14,6 +14,7 @@ const PALETTE: Record<string, Tone> = {
   red: { row: "bg-red-50/80 dark:bg-red-400/5", pill: "bg-red-100 text-red-800 dark:bg-red-400/15 dark:text-red-200", dot: "bg-red-500" },
   green: { row: "bg-green-50/80 dark:bg-green-400/5", pill: "bg-green-100 text-green-800 dark:bg-green-400/15 dark:text-green-200", dot: "bg-green-600" },
   blue: { row: "bg-blue-50/80 dark:bg-blue-400/5", pill: "bg-blue-100 text-blue-800 dark:bg-blue-400/15 dark:text-blue-200", dot: "bg-blue-500" },
+  teal: { row: "bg-teal-50/80 dark:bg-teal-400/5", pill: "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-200", dot: "bg-teal-500" },
   amber: { row: "bg-amber-50/80 dark:bg-amber-400/5", pill: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200", dot: "bg-amber-500" },
 };
 const NONE: Tone = { row: "", pill: "bg-surface-2 text-muted-foreground", dot: "bg-border" };

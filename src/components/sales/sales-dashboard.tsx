@@ -8,7 +8,7 @@ import { useSalesSearch } from "@/hooks/use-sales-search";
 import { cn } from "@/lib/utils";
 import { BottomSearch } from "./bottom-search";
 import { tone } from "./tones";
-import { allRows, lakh, monthLabel, rupees, thisMonth, useSalesSheet, weekMonth, type Row } from "./sales-data";
+import { allRows, lakh, monthLabel, rupees, stageOf, thisMonth, useSalesSheet, weekMonth, type Row } from "./sales-data";
 
 type Line = { label: string; values: (number | null)[]; total: number | null; kind?: "money" | "pct" | "count"; dot?: string; strong?: boolean };
 
@@ -64,9 +64,9 @@ export function SalesDashboard() {
   const confident = { ...line("Confident (achieved + confirmed)", (sm) => sum(ofSm(sm).filter((r) => ["Closed", "Confirmed"].includes(r.Pipeline_Disposition ?? "") && inMonth(r)))), strong: true };
   const short = line("Short of target", (sm) => (target(sm, month) == null ? null : Math.max(0, target(sm, month)! - sum(ofSm(sm).filter((r) => r.Pipeline_Disposition === "Closed" && inMonth(r))))));
   const dot = (s: string) => tone(d.config.stageTones[s]).dot;
-  const stages = d.config.openStages.map((s) => line(s, (sm) => sum(ofSm(sm).filter((r) => r.Zoho_Disposition === s && inMonth(r))), "money", { dot: dot(s) }));
-  const first = d.zohoChoices[0]; // the stage a lead starts in (New)
-  const fresh = line(`${first} (waiting)`, (sm) => ofSm(sm).filter((r) => r.Zoho_Disposition === first).length, "count", { dot: dot(first) });
+  const stages = d.config.openStages.map((s) => line(s, (sm) => sum(ofSm(sm).filter((r) => stageOf(r) === s && inMonth(r))), "money", { dot: dot(s) }));
+  const first = d.stageChoices[0]; // the stage a lead starts in (New)
+  const fresh = line(`${first} (waiting)`, (sm) => ofSm(sm).filter((r) => stageOf(r) === first).length, "count", { dot: dot(first) });
   const ytdT = line("Target", (sm) => months.reduce((n, m) => n + (target(sm, m) ?? 0), 0));
   const ytdA = line("Achieved", (sm) => sum(ofSm(sm).filter((r) => r.Pipeline_Disposition === "Closed" && months.includes(weekMonth(r.Closure_Week, d.config.fyStartMonth) ?? ""))), "money", { strong: true });
 

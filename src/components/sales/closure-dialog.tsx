@@ -11,7 +11,7 @@ import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
-type Field = { key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean };
+type Field = { key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean; defaultToday?: boolean };
 /** A group behind a switch (backend/closure_form.json "reveal"): closed until needed; `key` is the Zoho field the switch writes. */
 type Reveal = { label: string; key?: string; on?: string; off?: string };
 type Group = { group: string; hint?: string; reveal?: Reveal; fields: Field[] };
@@ -45,7 +45,7 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
     const d = form.data;
     if (!d) return;
     const v: Record<string, unknown> = { ...d.values };
-    for (const g of d.groups) for (const f of g.fields) if (f.type === "date" && f.required && !filled(v[f.key])) v[f.key] = today();
+    for (const g of d.groups) for (const f of g.fields) if (f.defaultToday && !filled(v[f.key])) v[f.key] = today(); // the booking date
     setValues(v);
     // A switch starts on when its group already holds something (prefilled from the lead, or saved before).
     const o: Record<string, boolean> = {};
@@ -256,7 +256,7 @@ export function Chip({ on, onClick, children, role }: { on: boolean; onClick: ()
       onClick={onClick}
       className={cn(
         "inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-callout transition-colors",
-        on ? "border-[#0f1733] bg-[#0f1733] text-white" : "border-border bg-surface hover:bg-surface-2",
+        on ? "border-brand bg-brand text-white" : "border-border bg-surface hover:bg-surface-2",
       )}
     >
       {on && <Check aria-hidden className="size-4" />}
@@ -269,7 +269,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex min-h-14 w-full items-center justify-between gap-4 px-4 text-left hover:bg-surface-2/60">
       <span className={cn("text-callout", on && "font-semibold")}>{label}</span>
-      <span aria-hidden className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", on ? "bg-[#0f1733]" : "bg-border")}>
+      <span aria-hidden className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", on ? "bg-brand" : "bg-border")}>
         <span className={cn("absolute top-0.5 size-6 rounded-full bg-white shadow-1 transition-transform", on ? "translate-x-[22px]" : "translate-x-0.5")} />
       </span>
     </button>

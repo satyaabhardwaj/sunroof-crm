@@ -7,6 +7,8 @@ import { createApiClient } from "@/lib/api-client";
 export type Lead = {
   dealId: string; Client_Name?: string; Date_Given?: string | null; Pipeline_Disposition?: string | null; Zoho_Disposition?: string;
   Zoho_Stage?: string; Value?: number | null; Closure_Week?: string | null; Lead_Source?: string; Mobile?: string; Area?: string;
+  /** The sales pages' stage (Raw Quote on its own); Zoho's own lead source, region, next follow-up and wellness specialist call day. */
+  Stage?: string; Source?: string | null; Region?: string | null; Follow_Up?: string | null; WS_Call?: string | null;
 };
 export type SalesSheet = {
   rows: Record<string, Lead[]>; smIds: Record<string, string>; targets: Record<string, Record<string, number>>;
@@ -15,8 +17,11 @@ export type SalesSheet = {
     masterTab: string; dispositions: string[]; fyStartMonth: number;
     /** Colour names per Zoho disposition / Pipeline disposition (tones.ts); the stages still in play; the two lead sources (PSM first). */
     stageTones: Record<string, string>; dispositionTones: Record<string, string>; openStages: string[]; sources: [string, string];
+    /** Stages a lead is finished in (no reminders). */
+    finalStages: string[];
   } & Record<string, any>;
-  zohoChoices: string[]; pushMode: string;
+  /** The Master Sheet's stage dropdown, and the sales pages' (with Raw Quote). */
+  zohoChoices: string[]; stageChoices: string[]; pushMode: string;
   /** Value the Sales Head marked Closed, per sales manager and month of the week of closure (worked out on the server). */
   achieved: Record<string, Record<string, number>>;
   /** Set when a sales manager is signed in: their tab. Only that tab is sent, without Pipeline disposition. */
@@ -75,3 +80,6 @@ export function fyQuarters(fyStart: string): { id: string; months: string[] }[] 
   const all = fyMonths(fyStart, "9999-12");
   return [0, 1, 2, 3].map((i) => ({ id: "Q" + (i + 1), months: all.slice(i * 3, i * 3 + 3) }));
 }
+
+/** A lead's stage on the sales pages (Raw Quote on its own), falling back to the Master Sheet's. */
+export const stageOf = (r: Lead) => r.Stage ?? r.Zoho_Disposition ?? "";

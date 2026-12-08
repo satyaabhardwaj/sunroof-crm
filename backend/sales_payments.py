@@ -27,7 +27,7 @@ from .models import state
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-MODES = ('Bank transfer', 'UPI', 'Cheque', 'Cash', 'Card', 'Other')
+MODES = ('Bank transfer', 'UPI', 'Cheque', 'PDC', 'Cash', 'Card', 'Other')  # PDC: what Sales calls a cash payment (owner, 8 Dec 2026)
 SHARES = ('booking', 'production', 'rafter', 'dispatch')
 GST = 0.18
 

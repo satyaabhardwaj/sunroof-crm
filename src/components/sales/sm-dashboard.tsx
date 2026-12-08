@@ -4,14 +4,17 @@ import { ChevronDown } from "lucide-react";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { apiError } from "@/lib/api-client";
-import { matches, parseQuery, textOf } from "@/lib/query-match";
+import { parseQuery } from "@/lib/query-match";
 import { useSalesSearch } from "@/hooks/use-sales-search";
 import { cn } from "@/lib/utils";
 import { BottomSearch } from "./bottom-search";
-import { FLAT, FilterPill, LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { LeadsBoard } from "./lead-board";
+import { applyFilters, FilterBar, NO_FILTERS, useView, ViewSwitch, type Filters } from "./lead-filters";
+import { FLAT, LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { Reminders, SalesCalendar } from "./sales-calendar";
 import { IncentiveCard } from "./incentive-card";
 import { LeadSheet } from "./lead-sheet";
-import { fyMonths, fyQuarters, lakh, monthLabel, rupees, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
+import { fyMonths, fyQuarters, lakh, monthLabel, rupees, stageOf, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
 import { PERIOD_ROW } from "./tones";
 
 /*
@@ -29,9 +32,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const query = useMemo(() => parseQuery(search), [search]);
   const [month, setMonth] = useState(thisMonth);
   const [stage, setStage] = useState<string | null>(null);
-  const [date, setDate] = useState<"any" | "month" | "last">("any");
-  const [disp, setDisp] = useState("");
-  const [source, setSource] = useState("");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [view, setView] = useView("sm-page");
   const [open, setOpen] = useState<Row | null>(null);
   const edit = useLeadChange(q.reload);
 
@@ -43,25 +45,18 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const head = !d.me; // the Sales Head and admins see Pipeline disposition and the Conversion ratio
 
   const all: Row[] = d.rows[name].map((l) => ({ ...l, sm: name })).sort((a, b) => (b.Date_Given ?? "").localeCompare(a.Date_Given ?? ""));
-  const filtered = all.filter(
-    (r) =>
-      matches(textOf(r), query) &&
-      (date === "any" || (r.Date_Given ?? "").slice(0, 7) === (date === "month" ? thisMonth() : previousMonth())) &&
-      (!disp || (r.Pipeline_Disposition ?? "—") === disp) &&
-      (!source || r.Lead_Source === source),
-  );
-  const list = stage ? filtered.filter((r) => r.Zoho_Disposition === stage) : filtered;
+  const filtered = applyFilters(all, filters, query);
+  const list = stage ? filtered.filter((r) => stageOf(r) === stage) : filtered;
   const periods: Period[] = [
     { id: "YTD", label: "YTD", months: fyMonths(d.fyStart, month) },
     ...fyQuarters(d.fyStart).map((x) => ({ id: x.id, label: x.id, months: x.months })),
     { id: "month", label: monthLabel(month).split(" ")[0], months: [month] },
   ];
-  const count = (f: (r: Row) => boolean) => all.filter(f).length;
 
   return (
     <div className="grid gap-6">
-      <header className="flex flex-wrap items-center gap-4">
-        <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-[#f2dca7] text-title font-semibold text-[#6b4e0e] shadow-1">
+      <header className="flex flex-wrap items-center gap-4 rounded-3xl bg-gradient-to-r from-brand/15 via-brand/5 to-transparent p-4">
+        <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-brand text-title font-semibold text-white shadow-1">
           {initials(name)}
         </span>
         <div className="min-w-0 flex-1">
@@ -87,38 +82,19 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       {head ? <Conversion d={d} sm={name} month={month} leads={all} periods={periods} /> : <Overview d={d} sm={name} month={month} leads={all} periods={periods} />}
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
-        <h2 id="sm-leads" className="flex items-baseline gap-2 text-title-lg font-semibold">
-          Leads <span className="text-callout font-normal text-muted-foreground">{list.length}</span>
-        </h2>
-        <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />
-        <div className="flex flex-wrap gap-2">
-          <FilterPill label="Date" value={date} onChange={(v) => setDate(v as typeof date)} options={[["any", "Any"], ["month", "This month"], ["last", "Last month"]]} />
-          {head && (
-            <FilterPill
-              label="Disposition"
-              value={disp}
-              onChange={setDisp}
-              options={[["", `All · ${all.length}`], ...[...d.config.dispositions, "—"].map((x): [string, string] => [x, `${x === "—" ? "Not set" : x} · ${count((r) => (r.Pipeline_Disposition ?? "—") === x)}`])]}
-            />
-          )}
-          <FilterPill label="Source" value={source} onChange={setSource} options={[["", `All · ${all.length}`], ...d.config.sources.map((x): [string, string] => [x, `${x} · ${count((r) => r.Lead_Source === x)}`])]} />
-          {(date !== "any" || disp || source || stage) && (
-            <button
-              type="button"
-              className="h-9 rounded-full px-3 text-footnote font-medium text-primary hover:underline"
-              onClick={() => {
-                setDate("any");
-                setDisp("");
-                setSource("");
-                setStage(null);
-              }}
-            >
-              Clear all ×
-            </button>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="sm-leads" className="flex items-baseline gap-2 text-title-lg font-semibold">
+            Leads <span className="text-callout font-normal text-muted-foreground">{list.length}</span>
+          </h2>
+          <ViewSwitch view={view} onChange={setView} />
         </div>
-        <LeadsTable sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />
+        {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
+        {view !== "calendar" && <FilterBar sheet={d} rows={all} f={filters} set={setFilters} head={head} />}
+        {view === "sheet" && <LeadsTable sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
+        {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
+        {view === "calendar" && <SalesCalendar sm={name} leads={all} onOpenLead={setOpen} />}
       </section>
+      <Reminders sm={name} leads={all} final={d.config.finalStages} onOpenLead={setOpen} />
 
       <BottomSearch count={filtered.length} total={all.length} />
       <LeadSheet lead={open} onClose={() => setOpen(null)} onSaved={() => q.reload()} />
@@ -212,7 +188,7 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
   const ytd = periods[0];
   const given = leads.filter((r) => (r.Date_Given ?? "").slice(0, 7) === month);
   const fromPsm = given.filter((r) => r.Lead_Source === d.config.sources[0]).length;
-  const open = leads.filter((r) => d.config.openStages.includes(r.Zoho_Disposition ?? ""));
+  const open = leads.filter((r) => d.config.openStages.includes(stageOf(r)));
   const name = monthLabel(month).split(" ")[0];
   return (
     <section aria-labelledby="sm-over" className="grid gap-3">
@@ -220,7 +196,7 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
         Overview <span className="text-callout font-normal text-muted-foreground">{name}</span>
       </h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card title="Target">
+        <Card title="Target" className="border-t-4 border-t-brand">
           <div className="flex items-center gap-4">
             <Ring value={T ? A / T : 0} />
             <div>
@@ -229,7 +205,7 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
             </div>
           </div>
         </Card>
-        <Card title="Year to date">
+        <Card title="Year to date" className="border-t-4 border-t-sky-400">
           <p className="tabular text-title font-semibold">{pct(got(ytd.months), target(ytd.months))}</p>
           <p className="text-footnote text-muted-foreground">
             {lakh(got(ytd.months))} of {lakh(target(ytd.months))}
@@ -242,13 +218,13 @@ function Overview({ d, sm, month, leads, periods }: { d: SalesSheet; sm: string;
             ))}
           </div>
         </Card>
-        <Card title="Qualified leads">
+        <Card title="Qualified leads" className="border-t-4 border-t-amber-400">
           <p className="tabular text-title font-semibold">{given.length}</p>
           <p className="text-footnote text-muted-foreground">
             {d.config.sources[0]} {fromPsm} · {d.config.sources[1]} {given.length - fromPsm} · given in {name}
           </p>
         </Card>
-        <Card title="Open pipeline">
+        <Card title="Open pipeline" className="border-t-4 border-t-teal-500">
           <p className="tabular text-title font-semibold">{lakh(open.reduce((n, r) => n + (Number(r.Value) || 0), 0))}</p>
           <p className="text-footnote text-muted-foreground">{open.length} leads still in play</p>
         </Card>
@@ -265,11 +241,6 @@ const money = (d: SalesSheet, sm: string) => ({
   target: (ms: string[]) => ms.reduce((n, m) => n + (d.targets[sm]?.[m] ?? 0), 0),
   got: (ms: string[]) => ms.reduce((n, m) => n + (d.achieved?.[sm]?.[m] ?? 0), 0),
 });
-
-function previousMonth() {
-  const [y, m] = thisMonth().split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-}
 
 function Card({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
   return (

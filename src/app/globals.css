@@ -25,6 +25,8 @@
   --accent: 226 236 251;
   --accent-foreground: 36 62 112;
   --ring: 59 88 145;
+  --brand: 140 29 64;
+  --brand-ink: 140 29 64;
   --success: 30 122 76;
   --success-soft: 228 243 234;
   --warning: 138 90 0;
@@ -76,6 +78,8 @@
   --accent: 46 62 92;
   --accent-foreground: 208 226 252;
   --ring: 167 200 245;
+  --brand: 140 29 64;
+  --brand-ink: 240 163 186;
   --success: 98 207 150;
   --success-soft: 23 50 38;
   --warning: 240 180 76;
@@ -117,6 +121,8 @@
     --accent: 46 62 92;
     --accent-foreground: 208 226 252;
     --ring: 167 200 245;
+    --brand: 140 29 64;
+    --brand-ink: 240 163 186;
     --success: 98 207 150;
     --success-soft: 23 50 38;
     --warning: 240 180 76;

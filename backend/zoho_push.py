@@ -213,12 +213,13 @@ def link_order(db, crm_ref, zoho_id):
 
 
 CRM_DEAL = 'crm-'  # a client added in the CRM (POST /api/sales/leads) is kept under this id until Zoho has made its Deal
+DEAL_LOOKUPS = ('Deal_Name', 'Parent_Id', 'Opportunity')  # how a queued order, note or quote room names its deal
 
 
 def waits_for_deal(q):
     """A request that names a CRM-made deal Zoho has not created yet (an update to it, or an order whose Deal_Name is it)
     stays queued until that deal is linked: sent now, Zoho would refuse the id."""
-    named = [q['payload'].get(k) for k in ('Deal_Name', 'Parent_Id')]
+    named = [q['payload'].get(k) for k in DEAL_LOOKUPS]
     return str(q.get('zoho_id') or '').startswith(CRM_DEAL) or any(isinstance(d, dict) and str(d.get('id') or '').startswith(CRM_DEAL) for d in named)
 
 
@@ -232,14 +233,13 @@ def link_deal(db, crm_id, zoho_id):
     else:
         db.execute(text("""update zoho_records set id = :z, data = jsonb_set(data, '{id}', to_jsonb(cast(:z as text)))
                            where module = 'Deals' and id = :c"""), p)
-    for table in ('sales_marks', 'sales_closures'):
+    for table in ('sales_marks', 'sales_closures', 'sales_deal_forms', 'sales_events'):
         db.execute(text('update %s set deal_id = :z where deal_id = :c' % table), p)
     db.execute(text("update zoho_outbox set zoho_id = :z where zoho_id = :c"), p)
     db.execute(text("update zoho_outbox set crm_ref = :z where crm_ref = :c"), p)
-    db.execute(text("""update zoho_outbox set payload = jsonb_set(payload, '{Deal_Name}', jsonb_build_object('id', cast(:z as text)))
-                       where status = 'queued' and payload->'Deal_Name'->>'id' = :c"""), p)
-    db.execute(text("""update zoho_outbox set payload = jsonb_set(payload, '{Parent_Id,id}', to_jsonb(cast(:z as text)))
-                       where status = 'queued' and payload->'Parent_Id'->>'id' = :c"""), p)
+    for key in DEAL_LOOKUPS:  # what still waits names the deal by Zoho's id now
+        db.execute(text("update zoho_outbox set payload = jsonb_set(payload, cast(:path as text[]), to_jsonb(cast(:z as text))) "
+                        "where status = 'queued' and payload->:k->>'id' = :c"), dict(p, k=key, path='{%s,id}' % key))
     from .models import state
     from sqlalchemy import select
     row = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1).with_for_update()).first()

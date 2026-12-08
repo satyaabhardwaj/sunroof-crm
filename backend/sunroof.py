@@ -93,7 +93,7 @@ class Receipt(Input):
     reference: str = Field(min_length=1, max_length=160)
     date: Date | None = None
     destination: Literal['bank', 'management'] | None = None
-    mode: Literal['Bank transfer', 'UPI', 'Cheque', 'Cash', 'Card', 'Other'] | None = None
+    mode: Literal['Bank transfer', 'UPI', 'Cheque', 'PDC', 'Cash', 'Card', 'Other'] | None = None
 class Contact(Input):
     email: str | None = Field(default=None, max_length=200, pattern=r'^$|^[^@\s]+@[^@\s]+\.[^@\s]+$')
     phone: str | None = Field(default=None, max_length=40)

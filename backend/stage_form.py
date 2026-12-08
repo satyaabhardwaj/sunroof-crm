@@ -7,7 +7,9 @@ Zoho itself (never typed by hand):
 
     python -m backend.stage_form refresh      read Zoho's blueprint on one deal per stage (GET only) and save the file
 
-A move whose Zoho step is one of Zoho's own screens (a widget: Payment Awaited, Raw Quote, …) asks nothing here.
+On top of Zoho's questions sit the owner's own rules (sales_sheet.json → stageRules, 8 Dec 2026): what must be filled
+on each move (a note on every move; Price Discussion: discount, follow-up, note), what is dropped, and Tax Type set by
+itself from the client's number (an Indian number is TAX@18; only other countries are asked).
 """
 import json
 import re
@@ -29,9 +31,36 @@ def catalogue():
         return {}
 
 
-def form(stage):
-    """{'fields': [...], 'zohoScreen': bool} for a move to this Zoho stage; nothing asked when Zoho asks nothing."""
-    return catalogue().get(stage) or {'fields': [], 'zohoScreen': False}
+RULES = json.loads((Path(__file__).resolve().parent / 'sales_sheet.json').read_text(encoding='utf-8'))['stageRules']
+NOTE_FIELD = {'api': NOTES, 'label': 'Notes', 'type': 'notes', 'required': True}
+
+
+def indian(phone):
+    """An Indian number: +91 / 91 followed by 10 digits, or a bare 10-digit mobile starting 6–9."""
+    digits = re.sub(r'\D', '', str(phone or ''))
+    code = RULES['tax']['indianCode']
+    return (digits.startswith(code) and len(digits) == len(code) + 10) or (len(digits) == 10 and digits[0] in '6789')
+
+
+def form(stage, deal=None):
+    """What a move to this Zoho stage asks: Zoho's questions with the owner's rules applied.
+    {'fields': [...], 'zohoScreen': bool, 'auto': {field: value set by itself}}."""
+    base = catalogue().get(stage) or {'fields': [], 'zohoScreen': False}
+    rule, every = RULES.get(stage) or {}, RULES['every']
+    required = set(rule.get('required') or [f['api'] for f in base['fields'] if f['required']]) | set(every['required'])
+    fields = [dict(f, required=f['api'] in required) for f in base['fields'] if f['api'] not in rule.get('hide', [])]
+    if NOTES in required and not any(f['api'] == NOTES for f in fields):
+        fields.append(dict(NOTE_FIELD))
+    auto, tax = {}, RULES['tax']
+    if any(f['api'] == tax['field'] for f in fields):
+        phones = [(deal or {}).get(k) for k in tax['phoneFields']]
+        if any(indian(x) for x in phones if x):
+            auto[tax['field']] = tax['indianValue']
+            fields = [f for f in fields if f['api'] != tax['field']]
+        else:
+            fields = [dict(f, required=True) if f['api'] == tax['field'] else f for f in fields]
+    fields.sort(key=lambda f: not f['required'])  # what must be filled comes first
+    return dict(base, fields=fields, auto=auto)
 
 
 def _field(f):
@@ -77,9 +106,33 @@ def refresh(engine):
     return stages
 
 
-def check(stage, answers):
-    """The answers to a move's questions, checked against what Zoho accepts. Returns (zoho fields, note text)."""
-    spec = form(stage)
+def zoho_datetime(value, label):
+    """'2026-12-10T11:00' (the person's own time, India) as Zoho takes it, with the offset."""
+    v = str(value).strip()
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', v[:16]):
+        raise HTTPException(422, label + ': a date and time')
+    return datetime.fromisoformat(v[:16]).strftime('%Y-%m-%dT%H:%M:00+05:30')
+
+
+def worth_prefilling(field, value):
+    """Zoho's form starts from what the deal holds, but not a note (new each time), a zero (a discount must be given),
+    or a date already past (a follow-up is a new promise)."""
+    if field['type'] == 'notes' or value in (None, '', 0, 0.0):
+        return False
+    if field['type'] in ('date', 'datetime'):
+        try:
+            when = datetime.fromisoformat(str(value))
+        except ValueError:
+            return False
+        now = datetime.now(when.tzinfo) if when.tzinfo else datetime.now()
+        return when >= now if field['type'] == 'datetime' else when.date() >= now.date()
+    return True
+
+
+def check(stage, answers, deal=None):
+    """The answers to a move's questions, checked against what Zoho accepts. Returns (zoho fields, note text); fields
+    the form sets by itself (Tax Type for an Indian number) are included."""
+    spec = form(stage, deal)
     answers = {k: v for k, v in (answers or {}).items() if v not in (None, '')}
     known = {f['api']: f for f in spec['fields']}
     unknown = sorted(set(answers) - set(known))
@@ -87,8 +140,8 @@ def check(stage, answers):
         raise HTTPException(422, 'Zoho does not ask for %s on a move to %s.' % (', '.join(unknown), stage))
     missing = [f['label'] for f in spec['fields'] if f['required'] and f['api'] not in answers]
     if missing:
-        raise HTTPException(422, 'Zoho needs: ' + ', '.join(missing))
-    fields, note = {}, None
+        raise HTTPException(422, 'Still needed: ' + ', '.join(missing))
+    fields, note = dict(spec['auto']), None
     for api, v in answers.items():
         f, v = known[api], str(v).strip()[:2000]
         if f['type'] == 'notes':
@@ -103,10 +156,7 @@ def check(stage, answers):
             except ValueError:
                 raise HTTPException(422, f['label'] + ': a date, like 2026-12-31') from None
         elif f['type'] == 'datetime':
-            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', v[:16]):
-                raise HTTPException(422, f['label'] + ': a date and time')
-            # The person's own time on this Mac's India clock: Zoho wants the offset with it.
-            fields[api] = datetime.fromisoformat(v[:16]).strftime('%Y-%m-%dT%H:%M:00+05:30')
+            fields[api] = zoho_datetime(v, f['label'])
         elif f['type'] in ('double', 'integer'):
             try:
                 n = float(v)
