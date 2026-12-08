@@ -8,14 +8,19 @@ import { cn } from "@/lib/utils";
 import { ClosureDialog } from "./closure-dialog";
 import { ZohoJourney } from "./journey";
 import { SalesPayments } from "./payments-panel";
-import { lakh, type Row } from "./sales-data";
+import { lakh, stageOf, useSalesSheet, type Row } from "./sales-data";
+import { StageToolButton } from "./stage-tool";
+import { DealFiles } from "./deal-files";
+
+const TAB_LABEL = { journey: "Zoho journey", payments: "Payments and accounts", files: "Files" } as const;
 
 /** One lead, everything about it in one place: its Zoho journey, its payments (once closed) and the order closure form. */
 /** canClose: may fill the order closure form (the Sales Head); a sales manager only looks at it. */
 export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: Row | null; onClose: () => void; onSaved: () => void; canClose?: boolean }) {
-  const [tab, setTab] = useState<"journey" | "payments">("journey");
+  const [tab, setTab] = useState<"journey" | "payments" | "files">("journey");
   const [closing, setClosing] = useState<string | null>(null);
   const qc = useQueryClient();
+  const tools = useSalesSheet().data?.config.stageTools ?? {};
   return (
     <>
       <Sheet open={!!lead} onOpenChange={(o) => !o && onClose()}>
@@ -31,6 +36,7 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
                     {[lead.sm, lead.Area, lead.Mobile, lead.Value ? lakh(lead.Value) : null].filter(Boolean).join(" · ")}
                   </SheetDescription>
                 </div>
+                <StageToolButton tool={tools[stageOf(lead)]} compact />
                 {canClose && (
                   <Button size="sm" variant="outline" onClick={() => setClosing(lead.dealId)}>
                     <FileSignature aria-hidden /> Order closure form
@@ -40,7 +46,7 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
             }
           >
             <div role="tablist" aria-label="Lead" className="mb-4 flex gap-1 rounded-full bg-surface-2 p-1">
-              {(["journey", "payments"] as const).map((t) => (
+              {(["journey", "payments", "files"] as const).map((t) => (
                 <button
                   key={t}
                   role="tab"
@@ -48,11 +54,16 @@ export function LeadSheet({ lead, onClose, onSaved, canClose = true }: { lead: R
                   onClick={() => setTab(t)}
                   className={cn("flex-1 rounded-full py-1.5 text-callout", tab === t ? "bg-surface font-semibold shadow-1" : "text-muted-foreground")}
                 >
-                  {t === "journey" ? "Zoho journey" : "Payments and accounts"}
+                  {TAB_LABEL[t]}
                 </button>
               ))}
             </div>
-            {tab === "journey" ? (
+            {tab === "files" ? (
+              <div className="grid gap-5">
+                <DealFiles dealId={lead.dealId} kind="site" label="Where the sunroof goes" />
+                <DealFiles dealId={lead.dealId} kind="receipt" label="Payment receipts" />
+              </div>
+            ) : tab === "journey" ? (
               lead.dealId.startsWith("crm-") ? (
                 <p className="text-callout text-muted-foreground">Added in the CRM; it has no Zoho journey until Zoho has it.</p>
               ) : (

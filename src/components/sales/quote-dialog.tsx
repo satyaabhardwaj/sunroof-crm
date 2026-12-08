@@ -13,6 +13,7 @@ import { createApiClient, apiError } from "@/lib/api-client";
 import { Chip } from "./closure-dialog";
 import { rupees } from "./sales-data";
 import type { Move } from "./stage-dialog";
+import { StageToolButton, type StageTool } from "./stage-tool";
 
 /*
  * The Raw Quote (8 Dec 2026, owner: "add a stage, the quote maker, before design discussion"): Zoho's Lead Qualification
@@ -45,7 +46,7 @@ function totals(rooms: Room[], c: Config, indian: boolean, discountPct: number) 
   return { consoles, consoleCost, remotes, remoteCost, transport, beforeTax, afterDiscount, gstPct, total: afterDiscount * (1 + gstPct / 100) };
 }
 
-export function QuoteDialog({ move, onCancel, onSaved }: { move: Move; onCancel: () => void; onSaved: () => Promise<void> }) {
+export function QuoteDialog({ move, tool, onCancel, onSaved }: { move: Move; tool: StageTool | null; onCancel: () => void; onSaved: () => Promise<void> }) {
   const q = useQuery({ queryKey: ["quote", move.dealId], queryFn: async () => (await api.get<Form>(`/api/sales/quote/${move.dealId}`)).data, staleTime: 0 });
   return (
     <Dialog open onOpenChange={(o) => !o && onCancel()}>
@@ -54,6 +55,7 @@ export function QuoteDialog({ move, onCancel, onSaved }: { move: Move; onCancel:
           <DialogTitle>Raw Quote</DialogTitle>
           <DialogDescription>{move.name} · rooms, consoles and the pricing talk</DialogDescription>
         </DialogHeader>
+        <StageToolButton tool={tool} />
         {q.isError ? <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} /> : !q.data ? <SkeletonList rows={5} label="Opening the quote" /> : <Body move={move} form={q.data} onCancel={onCancel} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>

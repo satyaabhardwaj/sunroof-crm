@@ -426,7 +426,12 @@
      "label": "Due before dispatch",
      "type": "money"
     }
-   ]
+   ],
+   "files": {
+    "kind": "receipt",
+    "label": "Payment receipt (screenshot or bank receipt)",
+    "requiredWith": "Details_Advance_Paid"
+   }
   },
   {
    "group": "Price breakdown",
@@ -654,7 +659,8 @@
    "PDC",
    "Cash"
   ],
-  "share": "booking"
+  "share": "booking",
+  "files": "receipt"
  },
  "_closure2": "8 Dec 2026, owner's meeting: Full/Split removed (never used); client type B2B/B2C, the billing address, the delivery questions and the booking money, as Zoho's closure needs them so the post-sales team gets everything in one go. 'dealFields' go to the Deal (where Zoho keeps them), the rest to the Orders V2 record; 'crmOnly' never leaves the CRM (the booking money (Zoho's Advance paid, with its date, mode and reference) also becomes the CRM order's first payment: PDC and cash are management money). The site address is the billing one unless switched (sameAsBilling copies it). Payment plan and management discount start from the lead's Payment Awaited plan."
 }

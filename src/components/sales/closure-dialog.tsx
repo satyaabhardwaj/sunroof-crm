@@ -10,12 +10,14 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { DealFiles } from "./deal-files";
 import { zohoChip } from "./tones";
 
 type Field = { key: string; label: string; type: string; required?: boolean; options?: string[]; hidden?: boolean; defaultToday?: boolean };
 /** A group behind a switch (backend/closure_form.json "reveal"): closed until needed; `key` is the Zoho field the switch writes. */
 type Reveal = { label: string; key?: string; on?: string; off?: string };
-type Group = { group: string; hint?: string; reveal?: Reveal; fields: Field[] };
+/** `files`: a place to add files in this group; needed once `requiredWith` holds something (the receipt with the money). */
+type Group = { group: string; hint?: string; reveal?: Reveal; fields: Field[]; files?: { kind: string; label: string; requiredWith?: string } };
 type ZohoFile = { kind: "field" | "attachment"; id: string; name: string; size: number | null; at: string | null; by: string | null; closure: boolean };
 type Form = { dealId: string; title: string; owner: string | null; groups: Group[]; values: Record<string, unknown>; closedAt: string | null; zohoOrderId: string | null; colours: Record<string, Record<string, string>> };
 
@@ -72,10 +74,16 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
 
   const groups = form.data?.groups ?? [];
   const shown = (g: Group) => !g.reveal || open[g.group];
+  const [fileCounts, setFileCounts] = useState<Record<string, number>>({});
+  const fileNeeded = (g: Group) => !!g.files?.requiredWith && filled(values[g.files.requiredWith]);
   const missing = useMemo(
-    () => groups.filter(shown).flatMap((g) => g.fields.filter((f) => f.required && !f.hidden && !filled(values[f.key])).map((f) => f.label)),
+    () =>
+      groups.filter(shown).flatMap((g) => [
+        ...g.fields.filter((f) => f.required && !f.hidden && !filled(values[f.key])).map((f) => f.label),
+        ...(g.files && fileNeeded(g) && !fileCounts[g.files.kind] ? [g.files.label] : []),
+      ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [groups, values, open],
+    [groups, values, open, fileCounts],
   );
 
   async function save() {
@@ -197,7 +205,14 @@ export function ClosureDialog({ dealId, onClose, onSaved }: { dealId: string | n
                   .map((g) => (
                     <li key={g.group}>
                       <Toggle on={!!open[g.group]} onChange={(on) => toggle(g, on)} label={g.reveal!.label} />
-                      {open[g.group] && <div className="border-t border-border/60 bg-surface-2/40 p-4">{fieldGrid(g)}</div>}
+                      {open[g.group] && (
+                        <div className="grid gap-4 border-t border-border/60 bg-surface-2/40 p-4">
+                          {fieldGrid(g)}
+                          {g.files && dealId && (
+                            <DealFiles dealId={dealId} kind={g.files.kind} label={g.files.label} needed={fileNeeded(g)} onCount={(n) => setFileCounts((c) => (c[g.files!.kind] === n ? c : { ...c, [g.files!.kind]: n }))} />
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
               </ul>

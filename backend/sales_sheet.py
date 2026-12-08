@@ -107,7 +107,7 @@ def sm_tabs():
     return [t['name'] for t in layout()['tabs'] if t['name'] != CFG['masterTab']]
 
 
-def register(app, engine, who):
+def register(app, engine, who, settings=None):
     Z = CFG['zoho']
 
     def viewer(request):
@@ -189,6 +189,9 @@ def register(app, engine, who):
     register_quote(app, engine, access, deal_row, page_stage)
     from .sales_calendar import register as register_calendar
     register_calendar(app, engine, access, team)
+    if settings is not None:  # a lead's files need the CRM's file storage
+        from .sales_files import register as register_files
+        register_files(app, engine, access, settings)
 
     @app.get('/api/sales/me')
     def sales_me(request: Request):
@@ -259,7 +262,8 @@ def register(app, engine, who):
                     x['Pipeline_Disposition'] = None  # the Sales Head's own call: never sent to a sales manager
         config = {k: CFG[k] for k in ('masterTab', 'dataFirstRow', 'dataColumns', 'dateColumns', 'numberColumns', 'targets', 'fyStartMonth', 'dispositions', 'openStages', 'finalStages')}
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
-                      zohoColours=stage_form.colours())  # Zoho's own colour per region, lead source, disposition
+                      zohoColours=stage_form.colours(),  # Zoho's own colour per region, lead source, disposition
+                      stageTools=public(CFG['stageTools']))
         return {'config': config,
                 'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                 'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
@@ -285,7 +289,7 @@ def register(app, engine, who):
             deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': dealId}).scalar() or {}
         spec = stage_form.form(stage, deal)
         values = {f['api']: deal.get(f['api']) for f in spec['fields'] if stage_form.worth_prefilling(f, deal.get(f['api']))}
-        return dict(spec, stage=stage, values=values, kind=OWN_FORMS.get(to, 'questions'))
+        return dict(spec, stage=stage, values=values, kind=OWN_FORMS.get(to, 'questions'), tool=public(CFG['stageTools']).get(to))
 
     @app.post('/api/sales/sheet/lead')
     def lead(body: Lead, request: Request):
@@ -532,8 +536,15 @@ def register_closure(app, engine, who, access):
             if gaps:
                 raise HTTPException(422, 'Site address: ' + ', '.join(gaps) + ' needed')
         b = CLOSURE['booking']
-        if fields.get(b['amount']) and not all(fields.get(b[k]) for k in ('date', 'mode', 'reference')):
-            raise HTTPException(422, 'Booking money received: the payment date, mode and reference number are needed.')
+        receipts = []
+        if fields.get(b['amount']):
+            if not all(fields.get(b[k]) for k in ('date', 'mode', 'reference')):
+                raise HTTPException(422, 'Money received: the payment date, mode and reference number are needed.')
+            with engine.connect() as db:  # Zoho's closure asks for the payment receipt with the money
+                receipts = [str(r[0]) for r in db.execute(text("select id from sales_deal_files where deal_id = :d and kind = :k order by uploaded_at"),
+                                                           {'d': body.dealId, 'k': b['files']})]
+            if not receipts:
+                raise HTTPException(422, 'Money received: attach the payment receipt.')
         # Where each answer goes in Zoho: the Deal keeps the client's billing and delivery answers, the Orders V2 record the rest;
         # the booking money stays in the CRM (it becomes the order's first payment).
         deal_part = {k: (v == 'Yes') if k == 'Same_as_Billing_Address' else v for k, v in fields.items() if k in CLOSURE['dealFields']}
@@ -568,7 +579,7 @@ def register_closure(app, engine, who, access):
                 zoho_push.enqueue(db, 'Orders_V2', in_zoho, body.dealId, 'update', zoho_push.closure_payload(order), 'Closure form corrected by ' + user['id'])
             else:
                 zoho_push.queue_closure(db, body.dealId, order)
-            ref = open_order(db, body.dealId, deal.data, fields, user['id'])
+            ref = open_order(db, body.dealId, deal.data, fields, user['id'], receipts)
         return {'ok': True, 'pushMode': 'live' if zoho_push.live() else 'dry_run', 'order': ref, 'zohoOrderId': in_zoho}
 
 
@@ -615,7 +626,7 @@ def plan_dues(plan, value):
     return {g: round(value * shares[i + 1] / 100) for i, g in enumerate(gates) if i + 1 < len(shares)}
 
 
-def booking_receipt(fields, by, at):
+def booking_receipt(fields, by, at, files=()):
     """The closure form's booking money as the order's first payment, waiting for the Sales Head then Accounts like any
     payment Sales adds. PDC and cash are management money; the rest goes to the bank."""
     from uuid import uuid4
@@ -626,10 +637,10 @@ def booking_receipt(fields, by, at):
     mode = fields[b['mode']]
     return {'id': str(uuid4()), 'amount': round(float(amount) * 100), 'milestone': b['share'], 'reference': fields[b['reference']],
             'date': fields[b['date']], 'destination': 'management' if mode in b['cashModes'] else 'bank', 'mode': mode, 'note': 'From the closure form',
-            'status': 'requested', 'submittedAt': at, 'submittedBy': by, 'source': 'closure'}
+            'status': 'requested', 'submittedAt': at, 'submittedBy': by, 'source': 'closure', 'files': list(files)}
 
 
-def open_order(db, deal_id, deal, fields, by):
+def open_order(db, deal_id, deal, fields, by, receipt_files=()):
     """A closed deal becomes the CRM's own Sunrooof order (Design Head → measurement → design → Accounts → factory).
     Once per deal; a corrected closure form updates the order while nobody has started on it yet."""
     from uuid import uuid4
@@ -653,7 +664,7 @@ def open_order(db, deal_id, deal, fields, by):
             'architect': fields.get('Architect') or '', 'value': value, 'dues': plan_dues(fields.get('Selected_Milestone'), value),
             'site': {k: v for k, v in (('floor', fields.get('Shipping_Floor')), ('map', fields.get('Google_Map_Location')), ('inChargePhone', fields.get('Site_in_charge_Phone'))) if v},
             'dates': {k: v for k, v in (('requiredDispatch', fields.get('Expected_Dispatch_Date')),) if v}}
-    booking = booking_receipt(fields, by, at)
+    booking = booking_receipt(fields, by, at, receipt_files)
     if o:
         if o.get('stage') != 'assignment':
             return o.get('reference')

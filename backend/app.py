@@ -228,7 +228,7 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
     register_zoho(app, engine, who)
     # Sameer's dashboard: the Pipeline Grip sheet on the Zoho mirror (backend/sales_sheet.py).
     from .sales_sheet import register as register_sales_sheet
-    register_sales_sheet(app, engine, who)
+    register_sales_sheet(app, engine, who, settings)
 
     from .recovery import register_recovery
     register_recovery(app, engine, settings, recovery_sender)

@@ -21,6 +21,8 @@ export type SalesSheet = {
     finalStages: string[];
     /** Zoho's own colour per choice: zohoColours.Region["Delhi NCR"] = "#f5c72f" (backend/zoho_blueprints/deal_colours.json). */
     zohoColours: Record<string, Record<string, string>>;
+    /** A button per stage opening the team's tool (quote maker, design software). */
+    stageTools: Record<string, { label: string; url: string }>;
   } & Record<string, any>;
   /** The Master Sheet's stage dropdown, and the sales pages' (with Raw Quote). */
   zohoChoices: string[]; stageChoices: string[]; pushMode: string;

@@ -190,7 +190,7 @@
   "Payment Awaited"
  ],
  "stageRules": {
-  "_about": "The owner's own choice of what a stage move must ask (8 Dec 2026 meeting, over Zoho's blueprint, which marks everything needed). Keyed by Zoho stage. 'required' is the full list of what must be filled (anything else Zoho asks stays, optional); 'hide' drops a question; 'every' applies to every move (a note on every move, so Zoho has one). 'tax': Tax Type is set by itself from the client's number (Indian number = TAX@18) and asked only for other countries.",
+  "_about": "The owner's own choice of what a stage move must ask (8 Dec 2026 meeting, over Zoho's blueprint, which marks everything needed). Keyed by Zoho stage. 'required' is the full list of what must be filled (anything else Zoho asks stays, optional); 'hide' drops a question; 'every' applies to every move (a note on every move, so Zoho has one). 'tax': Tax Type is set by itself from the client's number (Indian number = TAX@18) and asked only for other countries. 'files': a place to add photos on that move (Design Discussion: where the sunroof goes).",
   "every": {
    "required": [
     "Notes"
@@ -210,7 +210,11 @@
    ],
    "hide": [
     "Opportunity_Disposition"
-   ]
+   ],
+   "files": {
+    "kind": "site",
+    "label": "Where the sunroof goes (photo or screenshot)"
+   }
   },
   "Stalled": {
    "required": [
@@ -256,5 +260,16 @@
  "finalStages": [
   "Closed",
   "Lost"
- ]
+ ],
+ "stageTools": {
+  "_about": "A button per stage that opens the team's own tool in a new tab (owner, 8 Dec 2026): the Sunrooof planner, which makes both the quotation (Raw Quote) and the design (Design Discussion). An empty url shows a note to add the link here.",
+  "Raw Quote": {
+   "label": "Open the quote maker",
+   "url": "https://sunrooof-planner-snowy.vercel.app/"
+  },
+  "Design Discussion": {
+   "label": "Open the design software",
+   "url": "https://sunrooof-planner-snowy.vercel.app/"
+  }
+ }
 }

@@ -127,7 +127,7 @@ def money_view(order):
             'split': R.split(order), 'parts': p, 'ledger': R.ledger(order), 'splitLocked': split_lock(order),
             'received': got, 'due': {'bank': max(0, p['bank'] - got['bank']), 'md': max(0, p['management'] - got['md'])},
             'receipts': [{'id': r['id'], 'amount': r['amount'], 'date': r.get('date'), 'mode': r.get('mode'), 'kind': kind_of(r),
-                          'share': r.get('milestone'), 'reference': r.get('reference'), 'note': r.get('note') or '', 'source': r.get('source') or 'accounts',
+                          'share': r.get('milestone'), 'reference': r.get('reference'), 'note': r.get('note') or '', 'source': r.get('source') or 'accounts', 'files': r.get('files') or [],
                           'status': status_of(r), 'by': r.get('submittedBy'), 'at': r.get('submittedAt'),
                           'approvedBy': r.get('smBy'), 'approvedAt': r.get('smAt'), 'reason': r.get('reason') or r.get('smReason') or '',
                           'reviewedAt': r.get('reviewedAt')} for r in receipts]}

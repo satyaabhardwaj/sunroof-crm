@@ -23,6 +23,8 @@ type Parts = {
 };
 type Receipt = {
   id: string; amount: number; date: string | null; mode: string | null; kind: "bank" | "md"; share: string | null; reference: string;
+  /** The receipt files that came with it (the closure form's payment receipt), on the lead. */
+  files: string[];
   note: string; status: "Requested" | "Approved" | "Confirmed" | "Rejected"; at: string | null; reason: string;
   /** "sales" = added here and approved by the Sales Head; anything else went straight to Accounts. */
   source: string;
@@ -176,6 +178,11 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
                 </span>
                 <span className="text-footnote text-muted-foreground">
                   {SHARES.find(([k]) => k === r.share)?.[1] ?? r.share ?? "—"} · {r.mode ?? "—"} · {r.reference} · {r.date ?? ""}
+                  {r.files.map((id, k) => (
+                    <a key={id} href={`/api/sales/files/${encodeURIComponent(dealId)}/${id}`} target="_blank" rel="noopener noreferrer" className="ml-2 font-medium text-brand-ink underline">
+                      Receipt{r.files.length > 1 ? ` ${k + 1}` : ""}
+                    </a>
+                  ))}
                 </span>
                 <Badge className="ml-auto" tone={TONE[r.status]}>{r.status === "Approved" ? "Approved · with Accounts" : r.status}</Badge>
                 {r.status === "Requested" && r.source === "sales" && m.canEdit && (

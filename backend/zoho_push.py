@@ -6,7 +6,8 @@ What is queued:
     management discount (MAP closure.omit);
   * the bank amount, once an order's bank / management split is set (queue_order_amount);
   * a payment Accounts confirmed: its Payment Milestone's amount received and status (queue_payment), bank money only;
-  * a lead's stage move with the answers Zoho's blueprint asks for (sales_sheet, stage_form), its note as a Note (queue_note).
+  * a lead's stage move with the answers Zoho's blueprint asks for (sales_sheet, stage_form), its note as a Note (queue_note);
+  * a file added on a lead (payment receipt, where the sunroof goes) as an attachment on its Zoho deal (queue_file).
 When it goes: in batches at the hours in zoho_push_map.json (every 3 hours, IST), so Zoho API use stays low. Several
 changes to one record in a batch are merged into one update (the newest value wins).
 Safety: unless the environment says ZOHO_PUSH=live, a batch is only marked "dry_run" with the exact request it would
@@ -153,25 +154,71 @@ def merged(rows):
     return out
 
 
+ATTACH = 'attach'  # a file on a lead (backend/sales_files.py) as an attachment on its Zoho record
+_file_reader = None
+
+
+def set_file_reader(read):
+    """read(file id) → (name, content type, bytes) or None: how a batch gets a lead's file from the CRM's storage."""
+    global _file_reader
+    _file_reader = read
+
+
+def queue_file(db, deal_id, file_id, name, kind, by):
+    """A file added on a lead goes to Zoho as an attachment on the deal (Zoho's closure asks for the payment receipt)."""
+    enqueue(db, 'Deals', deal_id, deal_id, ATTACH, {'file': file_id, 'name': name, 'kind': kind}, 'File (%s) added by %s' % (kind, by))
+
+
+def _call(req):
+    """Zoho's JSON answer, or what went wrong. Any failure marks the request failed: Zoho may have it already, never resend."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        return {'error': e.code, 'body': e.read()[:2000].decode('utf-8', 'replace')}
+    except Exception as e:  # noqa: BLE001 — timeout, network, bad JSON
+        return {'error': type(e).__name__, 'body': str(e)[:500]}
+
+
+def _attach(z, q):
+    """One file to a Zoho record's Attachments (multipart upload)."""
+    import urllib.request
+    import uuid
+    found = _file_reader(q['payload']['file']) if _file_reader else None
+    if not found:
+        return {'error': 'missing', 'body': 'The file is no longer in the CRM.'}
+    name, ctype, data = found
+    edge = uuid.uuid4().hex
+    body = (('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\nContent-Type: %s\r\n\r\n'
+             % (edge, name.replace('"', ''), ctype)).encode() + data + ('\r\n--%s--\r\n' % edge).encode())
+    req = urllib.request.Request('%s%s/%s/Attachments' % (z.base, q['module'], q['zoho_id']), data=body, method='POST',
+                                 headers={'Authorization': 'Zoho-oauthtoken ' + z.c.access_token(z.config),
+                                          'Content-Type': 'multipart/form-data; boundary=' + edge})
+    answer = _call(req)
+    rows = answer.get('data') or [answer]
+    return rows[0]
+
+
 def send(requests):
-    """Live only: PUT updates / POST creates to Zoho, 100 records a call. Returns {outbox id: (status, response)}."""
+    """Live only: PUT updates / POST creates to Zoho, 100 records a call; files one by one to the record's Attachments.
+    Returns {outbox id: (status, response)}."""
     from .zoho_mirror import Zoho
     import urllib.request
     z, results = Zoho(), {}
-    for (module, action) in sorted({(q['module'], q['action']) for q in requests}):
+    for q in (q for q in requests if q['action'] == ATTACH):
+        row = _attach(z, q)
+        ok = isinstance(row, dict) and row.get('status') == 'success'
+        for oid in q['ids']:
+            results[oid] = ('sent' if ok else 'failed', row)
+    for (module, action) in sorted({(q['module'], q['action']) for q in requests if q['action'] != ATTACH}):
         group = [q for q in requests if q['module'] == module and q['action'] == action]
         for i in range(0, len(group), 100):
             part = group[i:i + 100]
             body = {'data': [dict(q['payload'], **({'id': q['zoho_id']} if action == 'update' else {})) for q in part]}
             req = urllib.request.Request(z.base + module, data=json.dumps(body).encode(), method='PUT' if action == 'update' else 'POST',
                                          headers={'Authorization': 'Zoho-oauthtoken ' + z.c.access_token(z.config), 'Content-Type': 'application/json'})
-            try:
-                with urllib.request.urlopen(req, timeout=45) as resp:
-                    answer = json.load(resp)
-            except urllib.error.HTTPError as e:
-                answer = {'error': e.code, 'body': e.read()[:2000].decode('utf-8', 'replace')}
-            except Exception as e:  # noqa: BLE001 — timeout, network, bad JSON: Zoho may have it already, so mark failed, never resend
-                answer = {'error': type(e).__name__, 'body': str(e)[:500]}
+            answer = _call(req)
             rows = answer.get('data') or []
             rows = rows + [answer] * (len(part) - len(rows))  # a short answer leaves no row queued for a second send
             for q, row in zip(part, rows):
@@ -233,7 +280,7 @@ def link_deal(db, crm_id, zoho_id):
     else:
         db.execute(text("""update zoho_records set id = :z, data = jsonb_set(data, '{id}', to_jsonb(cast(:z as text)))
                            where module = 'Deals' and id = :c"""), p)
-    for table in ('sales_marks', 'sales_closures', 'sales_deal_forms', 'sales_events'):
+    for table in ('sales_marks', 'sales_closures', 'sales_deal_forms', 'sales_events', 'sales_deal_files'):  # files keep their stored path
         db.execute(text('update %s set deal_id = :z where deal_id = :c' % table), p)
     db.execute(text("update zoho_outbox set zoho_id = :z where zoho_id = :c"), p)
     db.execute(text("update zoho_outbox set crm_ref = :z where crm_ref = :c"), p)

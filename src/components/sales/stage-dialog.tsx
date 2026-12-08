@@ -8,12 +8,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { createApiClient, apiError } from "@/lib/api-client";
 import { Chip } from "./closure-dialog";
 import { zohoChip } from "./tones";
+import { DealFiles } from "./deal-files";
 import { PlanDialog } from "./plan-dialog";
 import { QuoteDialog } from "./quote-dialog";
+import { StageToolButton, type StageTool } from "./stage-tool";
 
 /** One question Zoho's "Deal Stage Wise" blueprint asks on a move (backend/stage_form.py, saved from Zoho). */
 type Question = { api: string; label: string; type: string; required: boolean; options?: string[]; colours?: Record<string, string> };
-type Spec = { stage: string; fields: Question[]; zohoScreen: boolean; values: Record<string, unknown>; auto: Record<string, string>; kind: "questions" | "quote" | "plan" | "closure" };
+type Spec = { stage: string; fields: Question[]; zohoScreen: boolean; values: Record<string, unknown>; auto: Record<string, string>; kind: "questions" | "quote" | "plan" | "closure"; tool: StageTool | null; files: { kind: string; label: string } | null };
 export type Move = { dealId: string; name: string; value: string };
 
 const api = createApiClient();
@@ -37,7 +39,7 @@ const CHIPS_UP_TO = 12;
  */
 export function useStageMove(onSaved: () => Promise<unknown> | void) {
   const [open, setOpen] = useState<{ move: Move; spec: Spec } | null>(null);
-  const [own, setOwn] = useState<{ move: Move; kind: "quote" | "plan" } | null>(null);
+  const [own, setOwn] = useState<{ move: Move; kind: "quote" | "plan"; tool: StageTool | null } | null>(null);
   const [done, setDone] = useState<((ok: boolean) => void) | null>(null);
 
   async function save(m: Move, fields?: Record<string, unknown>) {
@@ -59,7 +61,7 @@ export function useStageMove(onSaved: () => Promise<unknown> | void) {
     return new Promise((resolve) => {
       setDone(() => resolve);
       if (kind === "questions") setOpen({ move: m, spec });
-      else setOwn({ move: m, kind });
+      else setOwn({ move: m, kind, tool: spec.tool });
     });
   }
 
@@ -77,7 +79,7 @@ export function useStageMove(onSaved: () => Promise<unknown> | void) {
   const dialog = (
     <>
       {open && <StageDialog key={open.move.dealId + open.move.value} {...open} onCancel={() => close(false)} onSave={async (f) => { await save(open.move, f); close(true); }} />}
-      {own?.kind === "quote" && <QuoteDialog move={own.move} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
+      {own?.kind === "quote" && <QuoteDialog move={own.move} tool={own.tool} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
       {own?.kind === "plan" && <PlanDialog move={own.move} onCancel={() => close(false)} onSaved={() => saved(own.move)} />}
     </>
   );
@@ -140,6 +142,7 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
           <DialogTitle>{move.value}</DialogTitle>
           <DialogDescription>{move.name} · what Zoho asks on this move</DialogDescription>
         </DialogHeader>
+        <StageToolButton tool={spec.tool} />
         {Object.entries(spec.auto).map(([k, v]) => (
           <p key={k} className="rounded-xl bg-brand/5 px-3 py-2 text-footnote text-brand-ink">
             {k.replace(/_/g, " ")}: <b>{v}</b>, set by itself (Indian number)
@@ -161,6 +164,7 @@ function StageDialog({ move, spec, onCancel, onSave }: { move: Move; spec: Spec;
               {input(f)}
             </div>
           ))}
+          {spec.files && <DealFiles dealId={move.dealId} kind={spec.files.kind} label={spec.files.label} />}
           {!!missing.length && <p className="text-footnote text-muted-foreground">Still needed: {missing.join(", ")}</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>

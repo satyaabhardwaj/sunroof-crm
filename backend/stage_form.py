@@ -63,7 +63,7 @@ def form(stage, deal=None):
     fields.sort(key=lambda f: not f['required'])  # what must be filled comes first
     tint = colours()
     fields = [dict(f, colours=tint[f['api']]) if f.get('options') and f['api'] in tint else f for f in fields]  # Zoho's colour per choice
-    return dict(base, fields=fields, auto=auto)
+    return dict(base, fields=fields, auto=auto, files=rule.get('files'))
 
 
 def _field(f):
