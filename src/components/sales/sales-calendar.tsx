@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { AlarmClock, Bell, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { TopSlot } from "./top-slot";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -480,10 +481,12 @@ export function Reminders({ sm, leads, final, onOpenLead }: { sm: string | null;
 
   if (!sm) return null;
   const count = upcoming.length + late.length;
+  // In the top bar (owner, 9 Dec 2026), the list dropping down from it; on a page without the bar, in the corner as before.
   return (
-    <div className="fixed bottom-24 right-4 z-40 w-[min(340px,calc(100vw-2rem))]">
+    <TopSlot name="tools" fallback={null}>
+    <div className="relative">
       {open && (
-        <section aria-label="Reminders" className="mb-2 max-h-[55vh] overflow-y-auto rounded-2xl border border-border bg-surface shadow-lg">
+        <section aria-label="Reminders" className="absolute right-0 top-full z-50 mt-2 max-h-[60vh] w-[min(340px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-border bg-surface text-foreground shadow-lg">
           <header className="flex items-center gap-2 rounded-t-2xl bg-brand px-3 py-2 text-brand-foreground">
             <Bell aria-hidden className="size-4" />
             <h3 className="text-callout font-semibold">Reminders · {sm}</h3>
@@ -520,11 +523,12 @@ export function Reminders({ sm, leads, final, onOpenLead }: { sm: string | null;
           </ul>
         </section>
       )}
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-auto flex h-11 items-center gap-2 rounded-full bg-brand px-4 text-callout font-semibold text-brand-foreground shadow-lg">
-        <Bell aria-hidden className="size-4" />
-        Reminders
-        <span className="tabular grid min-w-6 place-items-center rounded-full bg-brand-foreground px-1.5 text-footnote text-brand">{count}</span>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title="Reminders: today's follow-ups and calls, and the ones missed" className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-callout text-white/85 hover:bg-white/[.08] hover:text-white">
+        <AlarmClock aria-hidden className="size-[18px]" />
+        <span className="hidden lg:inline">Reminders</span>
+        {count > 0 && <span className="tabular grid min-w-5 place-items-center rounded-full bg-[#f2c66d] px-1.5 text-caption font-semibold text-[#0f1733]">{count}</span>}
       </button>
     </div>
+    </TopSlot>
   );
 }

@@ -286,6 +286,7 @@ def register(app, engine, who, settings=None):
         column: str = Field(pattern='^(Pipeline_Disposition|Closure_Week|Value|Zoho_Disposition)$')
         value: str | None = Field(default=None, max_length=200)
         fields: dict | None = None  # answers to what Zoho's blueprint asks on a stage move (stage_form)
+        stay: bool = False  # a stage's form revisited on a lead already past it: save the answers, keep the stage
 
     @app.get('/api/sales/stage-form')
     def stage_question(to: str, dealId: str, request: Request):
@@ -322,12 +323,13 @@ def register(app, engine, who, settings=None):
                 if not stage:
                     raise HTTPException(422, 'Choose one of: ' + ', '.join(choices))
                 answers, note = stage_form.check(stage, body.fields, deal.data)  # Zoho's questions, the owner's rules
-                change = dict(answers, Stage=stage)
+                change = dict(answers) if body.stay else dict(answers, Stage=stage)
                 # The mirror shows the new stage and answers at once; Zoho gets them in the next batch (dry run until approved).
                 db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"),
                            {'p': json.dumps(change), 'i': body.dealId})
-                why = 'Zoho disposition on the sheet → %s by %s' % (v, user['id'])
-                zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', change, why)
+                why = ('%s revisited by %s' if body.stay else 'Zoho disposition on the sheet → %s by %s') % (v, user['id'])
+                if change:
+                    zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', change, why)
                 if note:
                     zoho_push.queue_note(db, body.dealId, note, why)
                 return {'ok': True, 'queued': True}

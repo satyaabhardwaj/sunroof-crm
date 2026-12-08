@@ -16,6 +16,9 @@ import { IncentiveCard } from "./incentive-card";
 import { LeadSheet } from "./lead-sheet";
 import { fyMonths, fyQuarters, lakh, monthLabel, rupees, stageOf, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
 import { PERIOD_ROW } from "./tones";
+import { birdsEye } from "./birds-eye";
+import { OverviewCards } from "./birds-eye-panel";
+import { TopSlot } from "./top-slot";
 
 /*
  * One sales manager's page (8 Dec 2026): the prototype's SM page (Game.smView) on the real Zoho leads. The header
@@ -62,7 +65,30 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
 
   return (
     <div className="grid gap-6">
-      <header className="flex flex-wrap items-center gap-4">
+      {d.me ? (
+        // A sales manager's own page: their name and the month sit in the top bar, the page below is all theirs (owner, 9 Dec 2026).
+        <TopSlot name="page">
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#f2c66d] text-footnote font-semibold text-[#0f1733]">
+            {initials(name)}
+          </span>
+          <span className="hidden min-w-0 leading-tight sm:grid">
+            <b className="truncate text-callout text-white">{name}</b>
+            <small className="truncate text-caption text-white/65">Sales manager · {all.length} leads</small>
+          </span>
+          <label className="relative flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/[.10] pl-3 pr-8 text-footnote text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]">
+            <span className="text-white/65">Month</span>
+            <select value={month} onChange={(e) => setMonth(e.target.value)} className={cn(FLAT, "bg-transparent font-semibold text-white [&>option]:text-foreground")} aria-label="Month">
+              {fyMonths(d.fyStart, thisMonth()).map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-4 text-white/70" />
+          </label>
+        </TopSlot>
+      ) : (
+        <header className="flex flex-wrap items-center gap-4">
         <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-gold text-title font-semibold text-gold-ink shadow-1">
           {initials(name)}
         </span>
@@ -83,10 +109,11 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
           </select>
           <ChevronDown aria-hidden className="pointer-events-none absolute right-3 size-4 text-muted-foreground" />
         </label>
-      </header>
+        </header>
+      )}
       {picker}
 
-      <Overview d={d} sm={name} month={month} leads={all} periods={periods} side={calendar} />
+      <Overview d={d} sm={name} month={month} periods={periods} side={calendar} />
       {head && <Conversion d={d} sm={name} leads={all} periods={periods} />}
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
@@ -192,56 +219,17 @@ function Conversion({ d, sm, leads, periods }: { d: SalesSheet; sm: string; lead
   );
 }
 
-/** A sales manager's own Overview (they don't see Pipeline disposition): the month's target, the year, qualified leads, open pipeline. */
-function Overview({ d, sm, month, leads, periods, side }: { d: SalesSheet; sm: string; month: string; leads: Row[]; periods: Period[]; side: React.ReactNode }) {
-  const { target, got } = money(d, sm);
-  const pct = (a: number, t: number) => (t ? Math.round((100 * a) / t) + "%" : "—");
-  const T = target([month]),
-    A = got([month]);
-  const ytd = periods[0];
-  const given = leads.filter((r) => (r.Date_Given ?? "").slice(0, 7) === month);
-  const fromPsm = given.filter((r) => r.Lead_Source === d.config.sources[0]).length;
-  const open = leads.filter((r) => d.config.openStages.includes(stageOf(r)));
+/** The Overview: four cards that say more (conversion, PSM / SM, what is left, the pipeline by stage), each opening the
+ *  month's whole bird's-eye view (birds-eye-panel.tsx); then the incentive beside the calendar. */
+function Overview({ d, sm, month, periods, side }: { d: SalesSheet; sm: string; month: string; periods: Period[]; side: React.ReactNode }) {
   const name = monthLabel(month).split(" ")[0];
+  const b = useMemo(() => birdsEye(d, sm, month, periods), [d, sm, month, periods]);
   return (
     <section aria-labelledby="sm-over" className="grid gap-3">
       <h2 id="sm-over" className="flex items-baseline gap-2 text-title-lg font-semibold">
-        Overview <span className="text-callout font-normal text-muted-foreground">{name}</span>
+        Overview <span className="text-callout font-normal text-muted-foreground">{name} · open a card for the whole bird&apos;s-eye view</span>
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card title="Target">
-          <div className="flex items-center gap-4">
-            <Ring value={T ? A / T : 0} />
-            <div>
-              <p className="tabular text-title font-semibold">{lakh(A)}</p>
-              <p className="text-footnote text-muted-foreground">of {T ? lakh(T) : "no target"} closed</p>
-            </div>
-          </div>
-        </Card>
-        <Card title="Year to date">
-          <p className="tabular text-title font-semibold">{pct(got(ytd.months), target(ytd.months))}</p>
-          <p className="text-footnote text-muted-foreground">
-            {lakh(got(ytd.months))} of {lakh(target(ytd.months))}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {periods.slice(1, 5).map((p) => (
-              <span key={p.id} className={cn("rounded-md px-2 py-0.5 text-footnote", PERIOD_ROW[p.id])}>
-                {p.id} <b className="tabular">{pct(got(p.months), target(p.months))}</b>
-              </span>
-            ))}
-          </div>
-        </Card>
-        <Card title="Qualified leads">
-          <p className="tabular text-title font-semibold">{given.length}</p>
-          <p className="text-footnote text-muted-foreground">
-            {d.config.sources[0]} {fromPsm} · {d.config.sources[1]} {given.length - fromPsm} · given in {name}
-          </p>
-        </Card>
-        <Card title="Open pipeline">
-          <p className="tabular text-title font-semibold">{lakh(open.reduce((n, r) => n + (Number(r.Value) || 0), 0))}</p>
-          <p className="text-footnote text-muted-foreground">{open.length} leads still in play</p>
-        </Card>
-      </div>
+      <OverviewCards b={b} monthName={name} stageTones={d.config.stageTones} />
       <IncentiveCard sm={sm} month={month} side={side} />
     </section>
   );
@@ -276,33 +264,6 @@ function Table({ head, children }: { head: string[]; children: React.ReactNode }
       </thead>
       <tbody>{children}</tbody>
     </table>
-  );
-}
-
-function Ring({ value }: { value: number }) {
-  const r = 26,
-    c = 2 * Math.PI * r,
-    v = Math.max(0, Math.min(1, value));
-  return (
-    <svg viewBox="0 0 64 64" className="size-16 shrink-0" role="img" aria-label={`${Math.round(value * 100)}% of the target`}>
-      <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-surface-2" />
-      {v > 0 && (
-        <circle
-          cx="32"
-          cy="32"
-          r={r}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={`${v * c} ${c}`}
-          transform="rotate(-90 32 32)"
-          className={value >= 1 ? "stroke-green-600" : "stroke-[#1a56db]"}
-        />
-      )}
-      <text x="32" y="36" textAnchor="middle" className="fill-foreground text-[13px] font-semibold">
-        {Math.round(value * 100)}%
-      </text>
-    </svg>
   );
 }
 

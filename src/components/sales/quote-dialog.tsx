@@ -98,7 +98,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
     if (missing.length || busy) return;
     setBusy(true);
     try {
-      await api.post("/api/sales/quote", { dealId: move.dealId, rooms: rooms.map(({ room, floor, style, across, along, size }) => ({ room, floor, style, across, along, size: size ?? null })), answers, discountPct: discount, notes });
+      await api.post("/api/sales/quote", { dealId: move.dealId, rooms: rooms.map(({ room, floor, style, across, along, size }) => ({ room, floor, style, across, along, size: size ?? null })), answers, discountPct: discount, notes, stay: !!move.stay });
       await onSaved();
     } catch (e) {
       toast.error(apiError(e));
@@ -226,7 +226,7 @@ function Body({ move, form, onCancel, onSaved }: { move: Move; form: Form; onCan
           Cancel
         </Button>
         <Button type="submit" disabled={busy || !!missing.length} className="bg-brand hover:bg-brand/90">
-          {busy ? "Saving…" : form.saved ? "Update" : `Save · ${move.value}`}
+          {busy ? "Saving…" : move.stay ? "Save changes" : form.saved ? "Update" : `Save · ${move.value}`}
         </Button>
       </DialogFooter>
     </form>

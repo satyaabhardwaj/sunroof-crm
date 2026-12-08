@@ -92,17 +92,24 @@ export function ZohoJourney({ lead, sheet, onMove }: { lead: Row; sheet: SalesSh
         </div>
       </Card>
 
-      <Card title="On the way to closing">
+      <Card title="On the way to closing" aside={onMove ? (now === sheet.config.finalStages[0] ? "open any stage to look at it again" : "open a stage") : undefined}>
         <ol className="flex items-center" aria-label="Stages">
           {path.map((s, i) => {
             const done = i < at || (at < 0 && visited.has(s));
             const here = s === now;
             return (
               <li key={s} className="flex min-w-0 flex-1 items-center last:flex-none" aria-current={here ? "step" : undefined}>
-                <span className="grid min-w-0 justify-items-center gap-1">
+                {/* Every step opens its form: a later one to move there, an earlier one (or any, once Closed) to look at or correct it. */}
+                <button
+                  type="button"
+                  disabled={!onMove}
+                  onClick={() => onMove?.(s)}
+                  title={onMove ? (here ? `Open ${s} again` : `Open ${s}`) : undefined}
+                  className="grid min-w-0 justify-items-center gap-1 rounded-lg p-1 transition-colors enabled:hover:bg-surface-2 disabled:cursor-default"
+                >
                   <span className={cn("grid size-7 place-items-center rounded-full text-[11px] font-semibold", here ? cn(pill(s), "ring-2 ring-brand") : done ? pill(s) : "border border-border text-muted-foreground")}>{i + 1}</span>
                   <span className={cn("max-w-20 truncate text-center text-[11px]", here ? "font-semibold" : "text-muted-foreground")}>{s}</span>
-                </span>
+                </button>
                 {i < path.length - 1 && <span aria-hidden className={cn("mx-1 mb-5 h-0.5 flex-1 rounded-full", i < at ? "bg-brand/60" : "bg-border")} />}
               </li>
             );

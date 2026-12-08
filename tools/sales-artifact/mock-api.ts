@@ -126,7 +126,10 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
       const x = lead(body.dealId);
       if (!x) return fail(404, "Unknown lead.");
       if (who.kind === "sm" && body.column !== "Zoho_Disposition") return fail(403, "This belongs to the Sales Head.");
-      if (body.column === "Zoho_Disposition") moveTo(x.dealId, body.value, body.fields);
+      if (body.column === "Zoho_Disposition") {
+        if (body.stay) Object.assign((st.leads[x.dealId] ||= {}), body.fields?.Follow_Up_Date_Time ? { Follow_Up: body.fields.Follow_Up_Date_Time } : {}); // revisited: answers only
+        else moveTo(x.dealId, body.value, body.fields);
+      }
       else (st.leads[x.dealId] ||= {})[body.column] = body.column === "Value" ? Number(String(body.value ?? "").replace(/[₹,\s]/g, "")) || null : body.value;
       save();
       return ok({ ok: true, queued: false });
@@ -167,7 +170,7 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
     if (method === "post" && p === "/api/sales/quote") {
       if (!lead(body.dealId)) return fail(404, "Unknown lead.");
       (st.forms[body.dealId] ||= {}).quote = body;
-      moveTo(body.dealId, "Lead Qualification Form");
+      if (!body.stay) moveTo(body.dealId, "Lead Qualification Form");
       save();
       return ok({ ok: true });
     }
@@ -178,7 +181,7 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
     if (method === "post" && p === "/api/sales/plan") {
       if (!lead(body.dealId)) return fail(404, "Unknown lead.");
       (st.forms[body.dealId] ||= {}).plan = body;
-      moveTo(body.dealId, "Payment Awaited", { Follow_Up_Date_Time: body.followUp });
+      if (!body.stay) moveTo(body.dealId, "Payment Awaited", { Follow_Up_Date_Time: body.followUp });
       save();
       return ok({ ok: true });
     }
@@ -289,8 +292,10 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
       return hit ? ok(hit) : fail(404, "No incentive figures for that month in this copy.");
     }
     // ---- bin and history
-    if (method === "get" && p === "/api/sales/bin") return who.kind === "head" ? ok({ items: st.bin }) : fail(403, "This belongs to the Sales Head.");
+    // The bin: the Sales Head restores; a sales manager sees what was deleted on their leads or by them, view only.
+    if (method === "get" && p === "/api/sales/bin") return ok({ items: who.kind === "head" ? st.bin : st.bin.filter((x) => x.deletedBy === who.sm || (x.kind === "lead" && lead(x.ref))), canRestore: who.kind === "head" });
     if ((m = /^\/api\/sales\/bin\/([^/]+)\/restore$/.exec(p)) && method === "post") {
+      if (who.kind !== "head") return fail(403, "The Sales Head restores from the bin.");
       const it = st.bin.find((x) => x.id === m![1]);
       if (!it || it.restoredAt) return fail(it ? 409 : 404, it ? "Already restored." : "Not in the bin.");
       if (it.kind === "lead") st.hidden = st.hidden.filter((x) => x !== it.ref);

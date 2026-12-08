@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useSalesSearch } from "@/hooks/use-sales-search";
 import { cn } from "@/lib/utils";
+import { createPortal } from "react-dom";
+import { useTopSlot } from "./top-slot";
 
 const EXAMPLES = ["Mohan Chandigarh", '"price discussion"', "Delhi -lost"];
 
@@ -16,6 +18,7 @@ export function BottomSearch({ count, total, noun = "leads", placeholder, docked
   const q = useSalesSearch((s) => s.q);
   const setQ = useSalesSearch((s) => s.setQ);
   const box = useRef<HTMLInputElement>(null);
+  const top = useTopSlot("search");
   const [focused, setFocused] = useState(false);
 
   useEffect(() => {
@@ -32,6 +35,8 @@ export function BottomSearch({ count, total, noun = "leads", placeholder, docked
     return () => window.removeEventListener("keydown", onKey);
   }, [docked]);
 
+  // In the sales top bar (owner, 9 Dec 2026: "the search bar at the top only"): the same search, docked in the bar.
+  if (!docked && top) return createPortal(<BottomSearch docked count={count} total={total} noun={noun} placeholder={placeholder} />, top);
   return (
     // Docked: in a screen's own bar (the Master Sheet, which fills the screen); otherwise pinned to the bottom.
     <div className={docked ? "relative min-w-[220px] max-w-[560px] flex-1 print:hidden" : "pointer-events-none fixed inset-x-0 bottom-0 z-40 print:hidden"}>

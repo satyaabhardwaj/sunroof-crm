@@ -67,13 +67,20 @@ def register(app, engine, access):
 
     @app.get('/api/sales/bin')
     def bin_list(request: Request):
-        access(request, change=True)
+        """What is in the bin. The Sales Head and admins see everything and restore; a sales manager sees, view only, what
+        was deleted on their own leads or by them (owner, 9 Dec 2026: "viewable and not recoverable")."""
+        user, can = access(request, own=True)
+        sm = user.get('sm')
         with engine.connect() as db:
-            rows = db.execute(text("""select id, kind, ref, title, deleted_by, deleted_at, restored_by, restored_at from crm_bin
-                                      order by restored_at is not null, deleted_at desc limit 300"""))
+            rows = db.execute(text("""select b.id, b.kind, b.ref, b.title, b.deleted_by, b.deleted_at, b.restored_by, b.restored_at from crm_bin b
+                                      where cast(:sm as text) is null or b.deleted_by = :u
+                                         or coalesce(b.data->>'dealId', case when b.kind = 'lead' then b.ref end) in
+                                            (select id from zoho_records where module = 'Deals' and data->'Owner'->>'name' = :sm)
+                                      order by b.restored_at is not null, b.deleted_at desc limit 300"""), {'sm': sm, 'u': user['id']})
             return {'items': [{'id': str(r.id), 'kind': r.kind, 'ref': r.ref, 'title': r.title, 'deletedBy': r.deleted_by,
                                'deletedAt': r.deleted_at.isoformat(), 'restoredBy': r.restored_by,
-                               'restoredAt': r.restored_at.isoformat() if r.restored_at else None} for r in rows]}
+                               'restoredAt': r.restored_at.isoformat() if r.restored_at else None} for r in rows],
+                    'canRestore': bool(can) and not sm}
 
     @app.post('/api/sales/bin/{bin_id}/restore')
     def restore(bin_id: str, request: Request):

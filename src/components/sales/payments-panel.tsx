@@ -10,17 +10,19 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
 import { SkeletonList } from "@/components/ui/skeleton";
-import { EmptyState, ErrorState } from "@/components/ui/states";
+import { ErrorState } from "@/components/ui/states";
 import { ApiError, createApiClient, apiError } from "@/lib/api-client";
-import { FileSignature } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { PayProgress } from "./pay-progress";
+import { DealMoney } from "./deal-money";
 import { cn } from "@/lib/utils";
 
 /** Amounts are paise, as in backend/sales_payments.py. */
 type Parts = {
   obv: number | null; bankPct: number | null; faPct: number; archPct: number; bankBase: number; gst: number; bank: number;
   managementDiscount: number; freeAccessories: number; management: number; total: number;
+  /** Success fees (the architect's commission) and what stays after GST and fees (sunroof_rules.split). */
+  successFees?: number; net?: number;
 };
 type Receipt = {
   id: string; amount: number; date: string | null; mode: string | null; kind: "bank" | "md"; share: string | null; reference: string;
@@ -88,15 +90,8 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
     }
   };
 
-  if (q.error instanceof ApiError && q.error.status === 404)
-    return (
-      <EmptyState
-        icon={FileSignature}
-        title="No order in the CRM yet"
-        description="Payments, the bank / management split and the PI start once the order closure form is saved."
-        action={onClosure && <Button onClick={onClosure}><FileSignature aria-hidden /> Fill the order closure form</Button>}
-      />
-    );
+  // No order yet: the whole breakdown worked out from the deal, and the closure form that opens the order.
+  if (q.error instanceof ApiError && q.error.status === 404) return <DealMoney dealId={dealId} onClosure={onClosure} />;
   if (q.isError) return <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} />;
   if (!q.data) return <SkeletonList rows={4} label="Loading the money" />;
   const m = q.data;
@@ -121,6 +116,21 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
         )}
       </div>
       {m.canEdit && m.splitLocked && <p className="-mt-2 mb-3 text-footnote text-muted-foreground">{m.splitLocked}</p>}
+      {/* The order's money at a glance: what the client pays, in the bank (with GST) and in cash / PDC, and what stays after GST and fees. */}
+      <div className="grid gap-3 sm:grid-cols-4">
+        {[
+          ["Client pays in all", p.total, ""],
+          ["Bank", p.bank, p.gst ? `incl. ${formatMoney(p.gst)} GST` : "no GST"],
+          ["Cash / PDC", p.management, p.freeAccessories ? `incl. ${formatMoney(p.freeAccessories)} accessories` : "management discount"],
+          ["Stays after GST and fees", p.net ?? p.total - p.gst - (p.successFees ?? 0), p.successFees ? `fees ${formatMoney(p.successFees)}` : ""],
+        ].map(([label, v, note]) => (
+          <div key={label as string} className="rounded-2xl border border-border bg-surface p-3.5 shadow-1">
+            <p className="text-footnote text-muted-foreground">{label}</p>
+            <p className="tabular text-headline">{formatMoney(v as number)}</p>
+            {note && <p className="text-caption text-muted-foreground">{note}</p>}
+          </div>
+        ))}
+      </div>
       <PayProgress label="Paid so far, all of it" got={m.received.bank + m.received.md} total={p.bank + p.management} waiting={waiting("bank") + waiting("md")} />
 
       <div className="grid gap-3 sm:grid-cols-2">

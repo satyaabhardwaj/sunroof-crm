@@ -13,13 +13,14 @@ import { PlanDialog } from "./plan-dialog";
 import { QuoteDialog } from "./quote-dialog";
 import { StageToolButton, type StageTool } from "./stage-tool";
 import { ClosureDialog } from "./closure-dialog";
-import { useSalesSheet } from "./sales-data";
+import { allRows, stageOf, useSalesSheet } from "./sales-data";
 import { StageFlow, WithFlow } from "./stage-flow";
 
 /** One question Zoho's "Deal Stage Wise" blueprint asks on a move (backend/stage_form.py, saved from Zoho). */
 type Question = { api: string; label: string; type: string; required: boolean; options?: string[]; colours?: Record<string, string> };
 type Spec = { stage: string; fields: Question[]; zohoScreen: boolean; values: Record<string, unknown>; auto: Record<string, string>; kind: "questions" | "quote" | "plan" | "closure"; tool: StageTool | null; files: { kind: string; label: string } | null };
-export type Move = { dealId: string; name: string; value: string };
+/** stay: the lead is already past this stage (a closed lead revisited): the form saves its answers, the stage stays. */
+export type Move = { dealId: string; name: string; value: string; stay?: boolean };
 
 const api = createApiClient();
 const filled = (v: unknown) => !(v == null || String(v).trim() === "");
@@ -43,22 +44,26 @@ const CHIPS_UP_TO = 12;
 export function useStageMove(onSaved: () => Promise<unknown> | void, { canClose = true }: { canClose?: boolean } = {}) {
   const [open, setOpen] = useState<{ move: Move; spec: Spec } | null>(null);
   const [own, setOwn] = useState<{ move: Move; kind: "quote" | "plan" | "closure"; tool: StageTool | null } | null>(null);
-  const closed = useSalesSheet().data?.config.finalStages[0];
+  const sheetData = useSalesSheet().data;
+  const closed = sheetData?.config.finalStages[0];
   const [done, setDone] = useState<((ok: boolean) => void) | null>(null);
 
   async function save(m: Move, fields?: Record<string, unknown>) {
-    const r = await api.post<{ queued?: boolean }>("/api/sales/sheet/lead", { dealId: m.dealId, column: "Zoho_Disposition", value: m.value, fields });
+    const r = await api.post<{ queued?: boolean }>("/api/sales/sheet/lead", { dealId: m.dealId, column: "Zoho_Disposition", value: m.value, fields, stay: !!m.stay });
     await onSaved();
-    toast.success(`${m.name}: ${m.value}`);
+    toast.success(m.stay ? `${m.name}: ${m.value} answers saved; the lead stays ${closed}` : `${m.name}: ${m.value}`);
     return r.data;
   }
 
-  async function move(m: Move): Promise<boolean> {
+  async function move(m0: Move): Promise<boolean> {
+    // A closed lead keeps its stage: any earlier stage opens to look at or correct what was entered (owner, 9 Dec 2026).
+    const now = allRows(sheetData).find((r) => r.dealId === m0.dealId);
+    const m = { ...m0, stay: m0.stay ?? (!!now && !!closed && stageOf(now) === closed && m0.value !== closed) };
     const q = new URLSearchParams({ to: m.value, dealId: m.dealId });
     const spec = (await api.get<Spec>("/api/sales/stage-form?" + q.toString())).data;
     const kind = spec.kind;
     if (kind === "closure" && !canClose) throw new Error("Only the Sales Head closes from here.");
-    if (spec.kind === "questions" && !spec.fields.length) {
+    if (spec.kind === "questions" && !spec.fields.length && !m.stay) {
       await save(m);
       return true;
     }
@@ -77,7 +82,7 @@ export function useStageMove(onSaved: () => Promise<unknown> | void, { canClose 
   };
   const saved = async (m: Move) => {
     await onSaved();
-    toast.success(`${m.name}: ${m.value}`);
+    toast.success(m.stay ? `${m.name}: ${m.value} saved` : `${m.name}: ${m.value}`);
     close(true);
   };
   /** From inside a form, another step on the flow: this form closes unsaved and that step's form opens. */
@@ -151,7 +156,7 @@ function StageDialog({ move, spec, flow, onCancel, onSave }: { move: Move; spec:
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg md:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{move.value}</DialogTitle>
-          <DialogDescription>{move.name} · what Zoho asks on this move</DialogDescription>
+          <DialogDescription>{move.name} · {move.stay ? "revisited: change what was entered, the stage stays" : "what Zoho asks on this move"}</DialogDescription>
         </DialogHeader>
         <WithFlow flow={flow}>
         <StageToolButton tool={spec.tool} />
@@ -183,7 +188,7 @@ function StageDialog({ move, spec, flow, onCancel, onSave }: { move: Move; spec:
               Cancel
             </Button>
             <Button type="submit" disabled={busy || !!missing.length}>
-              {busy ? "Saving…" : "Move to " + move.value}
+              {busy ? "Saving…" : move.stay ? "Save changes" : "Move to " + move.value}
             </Button>
           </DialogFooter>
         </form>

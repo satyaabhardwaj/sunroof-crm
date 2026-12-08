@@ -20,6 +20,7 @@ import { useIdleSession } from "@/hooks/use-idle-session";
 import { useRealtime } from "@/hooks/use-realtime";
 import { cn } from "@/lib/utils";
 import { NewOrderDialog } from "./new-order-dialog";
+import { BinPanel } from "./bin-screen";
 
 const TABS = [
   { href: "/sales-head", label: "Master Sheet", icon: SheetIcon },
@@ -53,6 +54,7 @@ export function SameerShell({
 }) {
   const path = usePathname() || "/sales-head";
   const [newOrder, setNewOrder] = useState(false);
+  const [binOpen, setBinOpen] = useState(false);
   const router = useRouter();
   // Which pages this login gets: the Sales Head's, or one sales manager's own (backend/sales_sheet.py /api/sales/me).
   const me = useQuery({
@@ -103,9 +105,11 @@ export function SameerShell({
                 {sm ? "Sales manager" : "Sales Head"}
               </span>
             </Link>
+            {/* A page's own header (a sales manager's name and month) sits here, in the bar (top-slot.tsx). */}
+            <div id="topbar-page" className="flex min-w-0 shrink items-center gap-3 empty:hidden" />
             <nav
               aria-label="Sales"
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+              className={cn("flex min-w-0 flex-1 items-center gap-1 overflow-x-auto", sm && "hidden")}
             >
               {tabs.map((t) => {
                 const on =
@@ -142,6 +146,8 @@ export function SameerShell({
             <span className="hidden text-footnote text-white/60 2xl:inline">
               {today.format(new Date())}
             </span>
+            {/* The page's search, at the top (each page puts its own here: bottom-search.tsx). */}
+            <div id="topbar-search" className={cn("flex min-w-0 justify-center empty:hidden", sm ? "flex-1" : "w-[min(420px,32vw)] shrink")} />
             {me.data?.canEdit && (
               <button
                 type="button"
@@ -152,16 +158,16 @@ export function SameerShell({
               </button>
             )}
             <div className="flex shrink-0 items-center gap-1 [&_button]:text-white">
-              {!sm && (
-                <Link
-                  href="/sales-head/bin"
-                  aria-label="Bin: deleted leads, calendar entries and files"
-                  title="Bin"
-                  className={cn("grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/[.08] hover:text-white", path === "/sales-head/bin" && "bg-white/[.12] text-[#f2c66d]")}
-                >
-                  <Trash2 aria-hidden className="size-[18px]" />
-                </Link>
-              )}
+              <div id="topbar-tools" className="flex items-center empty:hidden" />
+              <button
+                type="button"
+                onClick={() => setBinOpen(true)}
+                aria-label={sm ? "Bin: what was deleted (view only)" : "Bin: deleted leads, calendar entries and files"}
+                title="Bin"
+                className="grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/[.08] hover:text-white"
+              >
+                <Trash2 aria-hidden className="size-[18px]" />
+              </button>
               <NotificationBell department="sales-head" />
               <ProfileMenu
                 email={email}
@@ -172,10 +178,11 @@ export function SameerShell({
           </div>
         </div>
       </header>
-      <main className={fullBleed ? undefined : "mx-auto max-w-[1800px] px-3 pb-36 pt-4 lg:px-6"}>
+      <main className={fullBleed ? undefined : "mx-auto max-w-[1800px] px-3 pb-12 pt-4 lg:px-6"}>
         {children}
       </main>
       <NewOrderDialog open={newOrder} onClose={() => setNewOrder(false)} />
+      <BinPanel open={binOpen} onClose={() => setBinOpen(false)} />
     </div>
   );
 }
