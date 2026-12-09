@@ -5,7 +5,7 @@
 //   node tools/sales-artifact/build.mjs sameer          -> .local/artifacts/sameer/   (the Sales Head's whole sales CRM)
 //   node tools/sales-artifact/build.mjs "Agha Faize"    -> .local/artifacts/agha-faize/ (that sales manager's own page)
 //
-// A sales manager's copy holds only their own leads, money, calendar and incentive, without Pipeline disposition.
+// A sales manager's copy holds only their own leads (with their Pipeline disposition), money, calendar and incentive.
 //   node tools/sales-artifact/build.mjs "Ankul Sama" --months 6   -> .local/artifacts/ankul-sama-6m/ (the last six months only)
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -33,7 +33,7 @@ if (!head) {
   const s = snap.sheet;
   if (!s.rows[who]) throw new Error(`No sales manager tab "${who}" in the snapshot.`);
   const deals = new Set(s.rows[who].map((x) => x.dealId));
-  s.rows = { [who]: s.rows[who].map((x) => ({ ...x, Pipeline_Disposition: null })) };
+  s.rows = { [who]: s.rows[who] };
   s.smIds = { [who]: s.smIds[who] };
   s.targets = { [who]: s.targets[who] || {} };
   s.achieved = { [who]: s.achieved[who] || {} };

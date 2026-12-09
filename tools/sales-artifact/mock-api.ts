@@ -4,7 +4,7 @@
  * (tools/sales-artifact/snapshot.py) plus what the person does in the artifact. Their changes stay in their own browser
  * (localStorage); nothing reaches the CRM or Zoho. The rules follow the CRM's own (backend/sales_*.py) where it matters
  * to what the person sees: a stage move goes through its form, a closure opens an order with its payment plan, a payment
- * waits for the Sales Head, deleting goes to the bin, a sales manager sees only their own leads and no Pipeline disposition.
+ * waits for the Sales Head, deleting goes to the bin, a sales manager sees only their own leads (and sets their Pipeline disposition).
  */
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 
@@ -52,14 +52,14 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
   function sheet() {
     const rows: Record<string, Lead[]> = {};
     for (const sm of Object.keys(sheet0.rows)) if (mine(sm)) rows[sm] = [];
-    for (const x of allLeads()) if (rows[x.sm]) rows[x.sm].push(who.kind === "sm" ? { ...x, Pipeline_Disposition: null } : x);
+    for (const x of allLeads()) if (rows[x.sm]) rows[x.sm].push(x);
     for (const k of Object.keys(rows)) rows[k] = rows[k].map(({ sm: _sm, ...x }) => x as Lead);
     const targets: Record<string, Record<string, number>> = {};
     for (const [sm, t] of Object.entries<Record<string, number>>(sheet0.targets)) if (mine(sm)) targets[sm] = { ...t, ...st.targets[sm] };
-    // Achieved: the value of leads the Sales Head marked Closed, in the month of their week of closure (the CRM's rule).
-    const achieved: Record<string, Record<string, number>> = who.kind === "head" ? {} : { [who.sm]: sheet0.achieved[who.sm] || {} };
-    if (who.kind === "head") {
-      for (const x of allLeads()) {
+    // Achieved: the value of leads marked Closed in Pipeline disposition, in the month of their week of closure (the CRM's rule).
+    const achieved: Record<string, Record<string, number>> = {};
+    {
+      for (const x of allLeads().filter((l) => mine(l.sm))) {
         const m = /FY(\d\d)\/\d\d.*\((\w+)\)/.exec(x.Closure_Week || "");
         if (x.Pipeline_Disposition !== "Closed" || !m) continue;
         const mi = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].indexOf(m[2]) + 1;
@@ -79,6 +79,9 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
     const zoho = sheet0.zohoChoices.includes(page) ? page : "Design Discussion"; // the Master Sheet counts the qualification form under Design Discussion
     const p = (st.leads[dealId] ||= {});
     Object.assign(p, { Stage: page, Zoho_Disposition: zoho, Zoho_Stage: page });
+    // A stage move sets the matching Pipeline disposition, never Closed (a deliberate mark), as the CRM does (follow_stage).
+    const disp = Object.entries<string[]>(sheet0.config.dispositionStages || {}).find(([, stages]) => stages.includes(page))?.[0];
+    if (disp && disp !== "Closed") p.Pipeline_Disposition = disp;
     if (fields?.Follow_Up_Date_Time) p.Follow_Up = fields.Follow_Up_Date_Time;
     if (fields?.Lead_Source) p.Source = fields.Lead_Source;
   }
@@ -144,6 +147,17 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
       else (st.leads[x.dealId] ||= {})[body.column] = body.column === "Value" ? Number(String(body.value ?? "").replace(/[₹,\s]/g, "")) || null : body.value;
       save();
       return ok({ ok: true, queued: false });
+    }
+    if (method === "post" && p === "/api/sales/sheet/disposition") {
+      const x = lead(body.dealId);
+      if (!x) return fail(404, "Unknown lead.");
+      const d = body.disposition || null, p2 = (st.leads[x.dealId] ||= {});
+      if (d && !sheet0.config.dispositions.includes(d)) return fail(422, "Choose one of: " + sheet0.config.dispositions.join(", "));
+      if (d && !(sheet0.config.weeks || []).includes(body.week)) return fail(422, "Week of closure: choose one of the weeks.");
+      if (d && !(Number(body.value) > 0)) return fail(422, "Value: the order value is needed.");
+      Object.assign(p2, d ? { Pipeline_Disposition: d, Value: Number(body.value), Closure_Week: body.week } : { Pipeline_Disposition: null });
+      save();
+      return ok({ ok: true });
     }
     if (method === "post" && p === "/api/sales/sheet/target") {
       if (who.kind !== "head") return fail(403, "This belongs to the Sales Head.");
