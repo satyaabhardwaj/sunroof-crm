@@ -148,6 +148,13 @@
   "Stalled": "Stalled - Uncertain",
   "Lost": "Lost - Lost"
  },
+ "colourOverrides": {
+  "_about": "Colours the sales pages show instead of the Google Sheet's own (owner, 9 Dec 2026: \"make New blue\"), keyed by the disposition or Zoho column label; the Master Sheet itself keeps the sheet's look.",
+  "New - Not Contacted": {
+   "bg": "#2563EB",
+   "fg": "#FFFFFF"
+  }
+ },
  "incentive": {
   "_about": "SM monthly incentive (sheet 'SM Monthly Incentive Earning opportunity as of 1st Oct 2026'). Rate by achievement % of the month's target, paid on the achieved value; half is paid once half the money of those closures is collected, the rest once all of it is.",
   "asOf": "2026-10-01",

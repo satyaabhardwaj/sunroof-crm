@@ -45,3 +45,8 @@ def test_the_sheet_colours_are_the_sheets_own():
     assert set(c['pipeline']) == set(S.CFG['dispositions'])
     assert set(c['zoho']) == set(S.public(S.CFG['zohoSheetLabels']).values())
     assert c['pipeline']['Closed'] == c['zoho']['Closed - Closed'] and all(x['bg'].startswith('#') for x in c['pipeline'].values())
+
+
+def test_new_is_blue_on_the_sales_pages():
+    c = S.sheet_colours()
+    assert c['pipeline']['New - Not Contacted'] == c['zoho']['New - Not Contacted'] == S.CFG['colourOverrides']['New - Not Contacted']

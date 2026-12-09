@@ -117,9 +117,9 @@ def sheet_colours():
                 d = dxfs[rule['dxf']]
                 return {'bg': d.get('fill'), 'fg': (d.get('font') or {}).get('c')}
         return None
-    labels = public(CFG['zohoSheetLabels'])
-    return {'pipeline': {d: c for d in CFG['dispositions'] if (c := colour(cols['Pipeline_Disposition'], d))},
-            'zoho': {label: c for label in labels.values() if (c := colour(cols['Zoho_Disposition'], label))}}
+    labels, override = public(CFG['zohoSheetLabels']), public(CFG.get('colourOverrides') or {})
+    return {'pipeline': {d: c for d in CFG['dispositions'] if (c := override.get(d) or colour(cols['Pipeline_Disposition'], d))},
+            'zoho': {label: c for label in labels.values() if (c := override.get(label) or colour(cols['Zoho_Disposition'], label))}}
 
 
 def disposition_of(page):
