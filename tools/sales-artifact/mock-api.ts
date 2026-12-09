@@ -1,3 +1,4 @@
+declare const __CONFIG__: Record<string, unknown>;
 /**
  * The artifact's built-in stand-in for the CRM's backend (8 Dec 2026, owner: "an artifact for Sameer and one for Faize,
  * working end to end"). Every call the sales pages make is answered here, in the browser, from the snapshot of the CRM
@@ -51,6 +52,7 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
   const lead = (dealId: string) => allLeads().find((x) => x.dealId === dealId && mine(x.sm));
 
   function sheet() {
+    // Settings of the CRM as the copy was built (colours), over the snapshot's: a copy can get them without new data.
     const rows: Record<string, Lead[]> = {};
     for (const sm of Object.keys(sheet0.rows)) if (mine(sm)) rows[sm] = [];
     for (const x of allLeads()) if (rows[x.sm]) rows[x.sm].push(x);
@@ -69,7 +71,7 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
       }
     }
     return {
-      ...sheet0, rows, targets, achieved, edits: who.kind === "head" ? { ...sheet0.edits, ...st.edits } : {},
+      ...sheet0, config: { ...sheet0.config, ...__CONFIG__ }, rows, targets, achieved, edits: who.kind === "head" ? { ...sheet0.edits, ...st.edits } : {},
       smIds: Object.fromEntries(Object.entries(sheet0.smIds).filter(([sm]) => mine(sm))),
       me: who.kind === "sm" ? who.sm : null, canEdit: who.kind === "head", pendingZoho: [], pushMode: "dry_run",
     };

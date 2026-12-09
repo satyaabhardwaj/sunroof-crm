@@ -28,7 +28,7 @@ type Cell = { v?: any; f?: string; s?: number; input?: boolean; edited?: string;
 type Lead = Record<string, any> & { dealId: string };
 type Data = {
   layout: { styles: any[]; dxfs: any[]; tabs: any[] };
-  config: { masterTab: string; dataFirstRow: number; dataColumns: Record<string, string>; dateColumns: string[]; numberColumns: string[]; targets: { names: string; months: string }; fyStartMonth: number; dispositions: string[]; zohoSheetLabels?: Record<string, string> };
+  config: { masterTab: string; dataFirstRow: number; dataColumns: Record<string, string>; dateColumns: string[]; numberColumns: string[]; targets: { names: string; months: string }; fyStartMonth: number; dispositions: string[]; zohoSheetLabels?: Record<string, string>; colourOverrides?: Record<string, { bg?: string; fg?: string }> };
   smIds: Record<string, string>;
   rows: Record<string, Lead[]>;
   targets: Record<string, Record<string, number>>;
@@ -111,6 +111,14 @@ function styleOf(st: any, dx: any, v: unknown): React.CSSProperties {
   }
   if ((!st || !st.h) && typeof v === "number") out.textAlign = "right";
   return out;
+}
+
+/** The owner's own colours over the sheet's (config.colourOverrides: New - Not Contacted in blue), on any cell that reads
+ * that name ("New - Not Contacted", "New - Not Contacted (till date)") and that the sheet colours itself. */
+function recolour(style: React.CSSProperties, text: string, overrides?: Record<string, { bg?: string; fg?: string }>): React.CSSProperties {
+  if (!overrides || !style.background) return style;
+  const hit = Object.keys(overrides).find((k) => text === k || text.startsWith(k + " ("));
+  return hit ? { ...style, background: overrides[hit].bg ?? style.background, color: overrides[hit].fg ?? style.color } : style;
 }
 
 function usePref<T>(key: string, initial: T): [T, (v: T) => void] {
@@ -698,6 +706,19 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
         )}
       </th>,
     ];
+    // A row that names an overridden colour ("New - Not Contacted (till date)"): its count and value cells, coloured
+    // like the name by the sheet, take the same new colour.
+    let rowTint: { from: unknown; to: React.CSSProperties } | null = null;
+    if (!lead && sc.colourOverrides) {
+      for (let c = 1; c <= maxC && !rowTint; c++) {
+        const t = String(valueOf(r, c) ?? "");
+        if (!t) continue;
+        const cell0: Cell = T.cells[Sheet.n2col(c) + r] || {};
+        const base = styleOf(layout.styles[cell0.s as number] || null, cfStyle(r, c, valueOf(r, c)), valueOf(r, c));
+        const to = recolour(base, t, sc.colourOverrides);
+        if (to !== base) rowTint = { from: base.background, to };
+      }
+    }
     for (let c = 1; c <= maxC; c++) {
       if (covered[r + "," + c]) continue;
       const ref = Sheet.n2col(c) + r, cell: Cell = T.cells[ref] || {}, st = layout.styles[cell.s as number] || null;
@@ -796,7 +817,10 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
           rowSpan={g && g.r2 > g.r1 ? g.r2 - g.r1 + 1 : undefined}
           colSpan={g && g.c2 > g.c1 ? g.c2 - g.c1 + 1 : undefined}
           className={[cls, isSel ? "gs-sel" : "", multi && inSel(r, c) ? "gs-inrange" : "", isEdit ? "gs-editing" : ""].join(" ").trim() || undefined}
-          style={styleOf(st, cfStyle(r, c, v), v)}
+          style={(() => {
+            const base = recolour(styleOf(st, cfStyle(r, c, v), v), text, sc.colourOverrides);
+            return rowTint && base.background === rowTint.from ? { ...base, background: rowTint.to.background, color: rowTint.to.color } : base;
+          })()}
           title={typeof v === "number" ? text : text.length > 24 ? text : undefined}
         >
           {content}

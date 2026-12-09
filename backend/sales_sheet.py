@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import crm_bin, sales_changes as changes, sales_history, sales_ids, sales_openings, stage_form, zoho_push
+from . import crm_bin, grip_sync, sales_changes as changes, sales_history, sales_ids, sales_openings, stage_form, zoho_push
 from .sales_quote import config as quote_config
 from .zoho_mirror import KEEP_ZOHO_STAGE
 from .places import places as load_places
@@ -292,6 +292,10 @@ def register(app, engine, who, settings=None):
     register_columns(app, engine, access, team, fy_start)
     changes.register(app, engine, access, team)
     sales_openings.start_clock(engine, team, CFG['openings'])
+    grip = public(CFG['gripSync'])
+    run_grip_pull = lambda: grip_sync.pull(engine, grip, CFG['fyStartMonth'], closure_weeks(), Z['fields'], first, fy_week)  # noqa: E731
+    grip_sync.register(app, engine, access, run_grip_pull, lambda: grip_sync.push(engine, grip))
+    grip_sync.start_clock(engine, run_grip_pull)
     sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
@@ -365,7 +369,7 @@ def register(app, engine, who, settings=None):
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
                       zohoColours=stage_form.colours(),  # Zoho's own colour per region, lead source, disposition
                       stageTools=public(CFG['stageTools']), dispositionStages=public(CFG['dispositionStages']),
-                      zohoSheetLabels=public(CFG['zohoSheetLabels']), sheetColours=sheet_colours(), weeks=closure_weeks())
+                      zohoSheetLabels=public(CFG['zohoSheetLabels']), sheetColours=sheet_colours(), colourOverrides=public(CFG.get('colourOverrides') or {}), weeks=closure_weeks())
         out = {'config': config,
                'smIds': sms, 'rows': rows, 'targets': targets, 'openings': opening, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],

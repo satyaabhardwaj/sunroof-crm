@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
 const who = process.argv[2];
+const salesConfig = JSON.parse(readFileSync(new URL("../../backend/sales_sheet.json", import.meta.url), "utf8"));
 // --months 6: only the leads given in the last six months (this month and the five before), and their money, calendar and incentive.
 const mi = process.argv.indexOf("--months");
 const months = mi > 0 ? Number(process.argv[mi + 1]) : 0;
@@ -79,7 +80,9 @@ const dataUri = (file, type) => `data:${type};base64,${readFileSync(join(ROOT, "
 await build({
   entryPoints: [join(HERE, "main.tsx")], bundle: true, minify: true, format: "iife", target: "es2020", jsx: "automatic",
   outfile: join(OUT, "app.js"), tsconfig: join(ROOT, "tsconfig.json"), legalComments: "none", logLevel: "warning",
-  define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_SOCKET_URL": "undefined", __PERSONA__: JSON.stringify(persona) },
+  define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_SOCKET_URL": "undefined", __PERSONA__: JSON.stringify(persona),
+    // The sales config's own settings the pages read (colours), so a copy built from an older snapshot still follows them.
+    __CONFIG__: JSON.stringify({ colourOverrides: Object.fromEntries(Object.entries(salesConfig.colourOverrides || {}).filter(([k]) => !k.startsWith("_"))) }) },
   plugins: [{ name: "alias", setup(b) { b.onResolve({ filter: /^(next\/link|next\/navigation|@\/hooks\/use-realtime|@\/hooks\/use-idle-session|@\/components\/layout\/(notification-bell|profile-menu))$/ }, (a) => ({ path: ALIAS[a.path] })); } }],
 });
 let js = readFileSync(join(OUT, "app.js"), "utf8").replaceAll("/brand/sunrooof-logo-white.png", dataUri("brand/sunrooof-logo-white.png", "image/png"));

@@ -82,7 +82,7 @@ function Card({ r, sheet, busy, onOpen, onChange }: { r: Row; sheet: SalesSheet;
   const late = follow && follow.getTime() < Date.now();
   return (
     <li
-      draggable={!busy && now !== "Closed"}
+      draggable={!busy}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", r.dealId)}
       className={cn("grid cursor-grab gap-1.5 rounded-xl border border-border bg-surface p-3 shadow-1 active:cursor-grabbing", busy && "opacity-60")}
     >
@@ -103,13 +103,11 @@ function Card({ r, sheet, busy, onOpen, onChange }: { r: Row; sheet: SalesSheet;
           </span>
         )}
       </div>
-      {now !== "Closed" && (
-        <select aria-label={`Move ${r.Client_Name ?? "the lead"} to`} value={now} disabled={busy} onChange={(e) => onChange(r, "Zoho_Disposition", e.target.value)} className="h-8 rounded-lg border border-border bg-surface px-2 text-footnote">
-          {(sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      )}
+      <select aria-label={`Move ${r.Client_Name ?? "the lead"} to`} value={now} disabled={busy} onChange={(e) => onChange(r, "Zoho_Disposition", e.target.value)} className="h-8 rounded-lg border border-border bg-surface px-2 text-footnote">
+        {(sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]).map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
     </li>
   );
 }

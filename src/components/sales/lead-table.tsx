@@ -76,7 +76,7 @@ const FILTERS: Record<string, Section[]> = {
   qualified: [{ key: "Date_Given", label: "Month of qualification" }],
   pipeline: [{ key: "Pipeline_Disposition", label: "Pipeline disposition" }],
   stage: [{ key: "Stage", label: "Stage" }],
-  week: [{ key: "Closure_Week", label: "Week of closure" }],
+  week: [{ key: "Closure_Week", label: "Week of Closure / Actual Closed Week" }],
   source: [{ key: "Lead_Source", label: "PSM / SM" }, { key: "Source", label: "Lead source (Zoho)" }],
 };
 
@@ -101,7 +101,7 @@ export function LeadsTable({
     () => [
       { id: "sno", label: "S.No" }, { id: "client", label: "Client Name" }, ...(showSm ? [{ id: "sm", label: "Sales manager" }] : []),
       { id: "qualified", label: "Month of Qualification" }, { id: "pipeline", label: "Pipeline Disposition" },
-      { id: "stage", label: "Stage" }, { id: "value", label: "Value (₹)" }, { id: "week", label: "Week of Closure" }, { id: "source", label: "Lead Source" },
+      { id: "stage", label: "Stage" }, { id: "value", label: "Value (₹)" }, { id: "week", label: "Week of Closure / Actual Closed Week" }, { id: "source", label: "Lead Source" },
     ],
     [showSm],
   );
@@ -153,11 +153,8 @@ export function LeadsTable({
       case "stage":
         return (
           <td key={id} className="px-3 py-2.5" onClick={stop}>
-            {now === "Closed" ? (
-              <span className={cn("inline-flex rounded-full px-2.5 py-1 text-footnote font-semibold", st.pill)} style={stageColour(sheet.config, now)}>Closed</span>
-            ) : (
-              <InlineSelect disabled={saving === r.dealId} label={`Stage of ${who}`} value={now} options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]} tone={st.pill} style={stageColour(sheet.config, now)} onChange={(v) => v && onChange(r, "Zoho_Disposition", v)} />
-            )}
+            {/* Closed can be changed too (owner, 9 Dec 2026): the Pipeline disposition follows the new stage. */}
+            <InlineSelect disabled={saving === r.dealId} label={`Stage of ${who}`} value={now} options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]} tone={st.pill} style={stageColour(sheet.config, now)} onChange={(v) => v && onChange(r, "Zoho_Disposition", v)} />
           </td>
         );
       case "value":
@@ -207,7 +204,8 @@ export function LeadsTable({
               {cols.shown.map((id) => (
                 <th key={id} scope="col" className={cn("whitespace-nowrap px-3 py-2.5 font-medium", right(id) ? "text-right" : "text-left")}>
                   <span className={cn("inline-flex items-center", right(id) && "flex-row-reverse")}>
-                    {title(id)}
+                    {/* The sheet's long name on two lines, so the column keeps its width (owner, 9 Dec 2026). */}
+                    {id === "week" ? <span className="w-[7.5rem] whitespace-normal leading-tight">{title(id)}</span> : title(id)}
                     {isZoho(id) && <span className="ml-1 align-super text-[9px] font-semibold text-sky-700">Z</span>}
                     {FILTERS[id] && <HeaderFilter title={title(id)} sections={FILTERS[id]} rows={filterRows} filters={filters} onChange={onFilter} />}
                   </span>

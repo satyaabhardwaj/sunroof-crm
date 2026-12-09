@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 
 LIMIT = 300
 PULL = 'zoho-pull'
+SHEET = 'google-sheet'  # the sales managers' pipeline sheet (grip_sync)
 
 
 def shown(v):
@@ -52,8 +53,8 @@ def register(app, engine, access, team):
 def people(db, ids):
     """A readable name for each user id: their sales manager tab or workspace name, else their email; Zoho for a pull."""
     from .models import credentials, state
-    out = {PULL: 'Zoho'}
-    ids = [i for i in ids if i and i != PULL]
+    out = {PULL: 'Zoho', SHEET: 'Google Sheet'}
+    ids = [i for i in ids if i and i not in out]
     if not ids:
         return out
     out.update({r.user_id: r.email.split('@')[0] for r in db.execute(select(credentials.c.user_id, credentials.c.email).where(credentials.c.user_id.in_(ids)))})

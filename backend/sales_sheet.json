@@ -149,7 +149,7 @@
   "Lost": "Lost - Lost"
  },
  "colourOverrides": {
-  "_about": "Colours the sales pages show instead of the Google Sheet's own (owner, 9 Dec 2026: \"make New blue\"), keyed by the disposition or Zoho column label; the Master Sheet itself keeps the sheet's look.",
+  "_about": "Colours the sales pages show instead of the Google Sheet's own (owner, 9 Dec 2026: \"make New blue\"), keyed by the disposition or Zoho column label; the Master Sheet too, on any cell that reads that name, e.g. New - Not Contacted (till date) (owner, 9 Dec 2026: \"make the new colour blue\").",
   "New - Not Contacted": {
    "bg": "#2563EB",
    "fg": "#FFFFFF"
@@ -325,5 +325,55 @@
   "disposition": "Confirmed",
   "captureHour": 23,
   "catchUpDays": 3
+ },
+ "gripSync": {
+  "_about": "The sales managers' own pipeline sheet (owner, 9 Dec 2026: \"pull all the data from here and push all the data here\"; \"sheet wins\"). Each SM tab's rows from firstRow: the client (with Zoho's Opportunity Number, e.g. 4298 = SUN-4298), order value, the week of its 12 Week Year, Probability, 12 Week Year, FY, month. A pull sets the matched lead's Pipeline disposition, value and week of closure; the push writes the CRM's own changes back (off until a Google login is given).",
+  "sheetId": "1KnScXUJ7ukmBIdxdkeMv6KIgAR_HjpI-Vgy6sW47LZk",
+  "firstRow": 15,
+  "columns": {
+   "name": "A",
+   "value": "B",
+   "week": "C",
+   "probability": "F",
+   "quarter": "G",
+   "fy": "H",
+   "month": "I"
+  },
+  "probability": {
+   "Received": "Closed",
+   "100% Confirmed": "Confirmed",
+   "Maybe": "Maybe",
+   "Dead": "Lost"
+  },
+  "_probabilityAbout": "Probability → Pipeline disposition, and back for the push (Uncertain and New - Not Contacted have no Probability of their own: Uncertain goes as Maybe, New is not written).",
+  "pushAs": {
+   "Closed": "Received",
+   "Confirmed": "100% Confirmed",
+   "Maybe": "Maybe",
+   "Uncertain": "Maybe",
+   "Lost": "Dead"
+  },
+  "tabs": {
+   "Faize": "Agha Faize",
+   "Laxmi": "Lakshmi"
+  },
+  "_tabsAbout": "A tab named by first name is the sales manager (Zoho owner) whose first name it is; these are the ones that differ.",
+  "skipTabs": [
+   "SUM Dashboard",
+   "New Dashboard",
+   "SUNROOOF Architects",
+   "Target break down",
+   "Evaluation",
+   "August Target breakdown",
+   "Mgmt Stats"
+  ],
+  "opportunityPattern": "SUN-{n}",
+  "rank": [
+   "Closed",
+   "Confirmed",
+   "Maybe",
+   "Uncertain",
+   "Lost"
+  ]
  }
 }

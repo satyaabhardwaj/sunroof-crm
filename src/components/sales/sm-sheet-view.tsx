@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { rupees, type SalesSheet } from "./sales-data";
+import { fyMonths, monthLabel, rupees, thisMonth, type SalesSheet } from "./sales-data";
 import { monthView, periodTable, type Part, type SheetLead } from "./sm-sheet";
 import { dispositionColour } from "./tones";
 
@@ -14,7 +14,7 @@ import { dispositionColour } from "./tones";
 const pct = (x: number | null) => (x == null ? "–" : `${Math.round(x * 1000) / 10}%`);
 const money = (x: number | null) => (x == null ? "–" : rupees(x));
 
-export function SmSheetView({ d, sm, month }: { d: SalesSheet; sm: string; month: string }) {
+export function SmSheetView({ d, sm, month, onMonth }: { d: SalesSheet; sm: string; month: string; onMonth: (m: string) => void }) {
   const labels = useMemo(() => d.config.zohoSheetLabels ?? {}, [d.config.zohoSheetLabels]);
   const leads = useMemo<SheetLead[]>(
     () => (d.rows[sm] ?? []).map((l) => ({
@@ -72,7 +72,26 @@ export function SmSheetView({ d, sm, month }: { d: SalesSheet; sm: string; month
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Block title={`Bird's-eye view — ${m.name}`}>
+        <Block
+          title={
+            // The sheet's own "Select month" (C11), on the block it drives (owner, 9 Dec 2026).
+            <label className="inline-flex items-baseline gap-1.5">
+              Bird&apos;s-eye view —
+              <select
+                value={month}
+                onChange={(e) => onMonth(e.target.value)}
+                aria-label="Month of the bird's-eye view"
+                className="cursor-pointer rounded-lg bg-surface-2 px-2 py-0.5 font-semibold text-foreground outline-none ring-brand focus-visible:ring-2"
+              >
+                {fyMonths(d.fyStart, thisMonth()).map((x) => (
+                  <option key={x} value={x}>
+                    {monthLabel(x)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
+        >
           <dl className="divide-y divide-border/50">
             {[
               ["Month target", money(b.target)],
@@ -112,7 +131,7 @@ function Cells({ p, tint }: { p: Part; tint: string }) {
   );
 }
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+function Block({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="rounded-3xl border border-border bg-surface p-5 shadow-1">
       <h3 className="mb-2 text-headline font-semibold">{title}</h3>

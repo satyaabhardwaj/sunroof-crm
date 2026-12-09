@@ -101,7 +101,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       )}
       {picker}
 
-      <SmSheetView d={d} sm={name} month={month} />
+      <SmSheetView d={d} sm={name} month={month} onMonth={setMonth} />
       <IncentiveCard sm={name} month={month} side={calendar} />
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
