@@ -20,7 +20,13 @@ from .local import load
 from .models import metadata
 
 ROLE = re.compile(r'[a-z][a-z0-9_]{2,40}')
-TABLES = sorted(table.name for table in metadata.sorted_tables)
+TABLES = sorted(table.name for table in metadata.sorted_tables)  # the core tables; tables(db) adds every later one
+
+
+def tables(db, schema='public'):
+    """Every CRM table in the schema (the migrations since 0006 add sales, Zoho, PSM… tables the models do not list)."""
+    found = {r for (r,) in db.execute(text("SELECT tablename FROM pg_tables WHERE schemaname=:s AND tablename <> 'alembic_version'"), {'s': schema})}
+    return sorted(found | set(TABLES))
 POLICY = 'crm_runtime'
 
 
@@ -39,7 +45,8 @@ def apply(db, role, schema='public'):
     if not ROLE.fullmatch(role) or not ROLE.fullmatch(schema):
         raise ValueError('Invalid role or schema name.')
     db.execute(text(f'GRANT USAGE ON SCHEMA "{schema}" TO "{role}"'))
-    for table in TABLES:
+    for table in tables(db, schema):
+        db.execute(text(f'ALTER TABLE "{schema}"."{table}" ENABLE ROW LEVEL SECURITY'))
         db.execute(text(f'GRANT SELECT, INSERT, UPDATE, DELETE ON "{schema}"."{table}" TO "{role}"'))
         exists = db.execute(text('SELECT 1 FROM pg_policies WHERE schemaname=:s AND tablename=:t AND policyname=:p'),
                             {'s': schema, 't': table, 'p': POLICY}).scalar()
@@ -61,7 +68,7 @@ def verify(db, role, schema='public'):
                                                JOIN pg_roles u ON u.oid=m.member WHERE u.rolname=:r'''), {'r': role})}
     checks['no Supabase/admin role membership'] = not member & {'anon', 'authenticated', 'service_role', 'postgres', 'supabase_admin'}
     checks['cannot create objects in schema'] = not db.execute(text('SELECT has_schema_privilege(:r, :s, \'CREATE\')'), {'r': role, 's': schema}).scalar()
-    for table in TABLES:
+    for table in tables(db, schema):
         qualified = f'"{schema}"."{table}"'
         ok = all(db.execute(text('SELECT has_table_privilege(:r, :t, :p)'), {'r': role, 't': qualified, 'p': p}).scalar()
                  for p in ('SELECT', 'INSERT', 'UPDATE', 'DELETE'))
