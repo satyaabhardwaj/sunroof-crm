@@ -319,5 +319,11 @@
   "customer": "C-{n:04d}",
   "project": "{customer}-P{n}",
   "order": "{project}-O{n}"
+ },
+ "openings": {
+  "_about": "The opening bucket (owner, 9 Dec 2026): on the last day of each month at captureHour (IST), each sales manager's leads marked with this Pipeline disposition whose week of closure falls in the next month are registered as that month's opening, once and for good. If the server was off then, it is captured within catchUpDays of the new month, marked late.",
+  "disposition": "Confirmed",
+  "captureHour": 23,
+  "catchUpDays": 3
  }
 }

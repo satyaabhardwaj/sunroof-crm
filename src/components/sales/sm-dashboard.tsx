@@ -9,12 +9,13 @@ import { useSalesSearch } from "@/hooks/use-sales-search";
 import { cn } from "@/lib/utils";
 import { BottomSearch } from "./bottom-search";
 import { LeadsBoard } from "./lead-board";
-import { applyFilters, FilterBar, NO_FILTERS, useView, ViewSwitch, type Filters } from "./lead-filters";
-import { DispositionPills, FLAT, LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { applySearch, useView, ViewSwitch } from "./lead-filters";
+import { FLAT, LeadsTable, useLeadChange } from "./lead-table";
+import { applyColumnFilters, useColumnFilters } from "./column-filter";
 import { CalendarCard, Reminders, SalesCalendar } from "./sales-calendar";
 import { IncentiveCard } from "./incentive-card";
 import { LeadSheet } from "./lead-sheet";
-import { fyMonths, fyQuarters, lakh, monthLabel, rupees, stageOf, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
+import { fyMonths, fyQuarters, lakh, monthLabel, rupees, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
 import { PERIOD_ROW } from "./tones";
 import { birdsEye } from "./birds-eye";
 import { OverviewCards } from "./birds-eye-panel";
@@ -23,7 +24,7 @@ import { TopSlot } from "./top-slot";
 /*
  * One sales manager's page (8 Dec 2026): the prototype's SM page (Game.smView) on the real Zoho leads. The header
  * (avatar, name, Month); for the Sales Head the Conversion ratio, for a sales manager the Overview cards; then Leads:
- * stage pills, the filter line and the sheet table (lead-table.tsx), the stage changed right in the row. A row opens the
+ * the sheet table (lead-table.tsx) with its filters in its header, the stage changed right in the row. A row opens the
  * lead: its whole Zoho journey and its payments.
  */
 
@@ -34,9 +35,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const search = useSalesSearch((s) => s.q);
   const query = useMemo(() => parseQuery(search), [search]);
   const [chosen, setMonth] = useState<string | null>(null); // the month picked; until then the latest with a target
-  const [stage, setStage] = useState<string | null>(null);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
+  const colf = useColumnFilters("sm-page"); // the filters in the table's header (column-filter.tsx)
   const [view, setView] = useView("sm-page");
   const [open, setOpen] = useState<Row | null>(null);
   const edit = useLeadChange(q.reload, q.data);
@@ -51,8 +50,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const month = chosen ?? (fyMonths(d.fyStart, thisMonth()).filter((m) => d.targets[name]?.[m]).at(-1) || thisMonth());
 
   const all: Row[] = d.rows[name].map((l) => ({ ...l, sm: name })).sort((a, b) => (b.Date_Given ?? "").localeCompare(a.Date_Given ?? ""));
-  const filtered = applyFilters(all, filters, query);
-  const list = stage ? filtered.filter((r) => stageOf(r) === stage) : filtered;
+  const searched = applySearch(all, query);
+  const list = applyColumnFilters(searched, colf.filters);
   const calendar = <CalendarCard sm={name} leads={all} onOpenLead={setOpen} />;
   const periods: Period[] = [
     { id: "YTD", label: "YTD", months: fyMonths(d.fyStart, month) },
@@ -122,18 +121,20 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
           <h2 id="sm-leads" className="flex items-baseline gap-2 text-title-lg font-semibold">
             Leads <span className="text-callout font-normal text-muted-foreground">{list.length}</span>
           </h2>
+          {colf.active && (
+            <button type="button" onClick={colf.clear} className="rounded-full bg-[#f2c66d] px-3 py-1 text-footnote font-semibold text-[#0f1733]" title="Show every lead again">
+              Filtered · Clear
+            </button>
+          )}
           <ViewSwitch view={view} onChange={setView} />
         </div>
-        {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
-        {view !== "calendar" && <DispositionPills sheet={d} rows={applyFilters(all, { ...filters, disp: "" }, query).filter((r) => !stage || stageOf(r) === stage)} value={filters.disp} onChange={(disp) => setFilters({ ...filters, disp })} />}
-        {view !== "calendar" && <FilterBar sheet={d} rows={all} f={filters} set={setFilters}>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>}
-        {view === "sheet" && <LeadsTable viewKey="sm-page" columnsSlot={columnsSlot} sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
-        {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
+        {view === "sheet" && <LeadsTable viewKey="sm-page" sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} filterRows={searched} filters={colf.filters} onFilter={colf.set} />}
+        {view === "board" && <LeadsBoard sheet={d} rows={list} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
         {view === "calendar" && <SalesCalendar sm={name} leads={all} onOpenLead={setOpen} />}
       </section>
       <Reminders sm={name} leads={all} final={d.config.finalStages} onOpenLead={setOpen} />
 
-      <BottomSearch count={filtered.length} total={all.length} />
+      <BottomSearch count={list.length} total={all.length} />
       <LeadSheet lead={open} onClose={() => setOpen(null)} onSaved={() => q.reload()} />
       {edit.dialog}
     </div>

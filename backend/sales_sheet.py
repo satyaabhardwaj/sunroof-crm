@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import crm_bin, sales_changes as changes, sales_history, sales_ids, stage_form, zoho_push
+from . import crm_bin, sales_changes as changes, sales_history, sales_ids, sales_openings, stage_form, zoho_push
 from .sales_quote import config as quote_config
 from .zoho_mirror import KEEP_ZOHO_STAGE
 from .places import places as load_places
@@ -291,6 +291,7 @@ def register(app, engine, who, settings=None):
     from .sales_columns import register as register_columns
     register_columns(app, engine, access, team, fy_start)
     changes.register(app, engine, access, team)
+    sales_openings.start_clock(engine, team, CFG['openings'])
     sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
@@ -350,6 +351,7 @@ def register(app, engine, who, settings=None):
                 if tab:
                     targets.setdefault(tab, {})[t.month] = float(t.amount)
             edits = {} if me else {r.tab + '!' + r.ref: r.value for r in db.execute(text('select tab, ref, value from sheet_edits'))}
+            opening = sales_openings.openings(db, sms)  # each month's opening bucket, as registered (static)
             pending = [r[0] for r in db.execute(text("select distinct crm_ref from zoho_outbox where status = 'queued' and module = 'Deals'"))]
         # Achieved = the value of leads marked Closed in Pipeline disposition, in the month of their week of closure.
         from .sales_incentive import week_month
@@ -365,7 +367,7 @@ def register(app, engine, who, settings=None):
                       stageTools=public(CFG['stageTools']), dispositionStages=public(CFG['dispositionStages']),
                       zohoSheetLabels=public(CFG['zohoSheetLabels']), sheetColours=sheet_colours(), weeks=closure_weeks())
         out = {'config': config,
-               'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
+               'smIds': sms, 'rows': rows, 'targets': targets, 'openings': opening, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
                'pendingZoho': pending, 'pushMode': 'live' if zoho_push.live() else 'dry_run'}
         if not me:  # the whole sheet, as the Sales Head sees it: today's copy for the History button

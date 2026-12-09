@@ -40,12 +40,17 @@ describe("the bird's-eye view of a month", () => {
     expect(b.periods[0]).toMatchObject({ target: 3000000, achieved: 500000, total: { ql: 5, closed: 1, value: 500000 } });
   });
 
-  it("counts a sales manager's closures by Zoho's stage, and shows them no Pipeline disposition", () => {
+  it("counts a sales manager's closures by Pipeline disposition too, as their own page now shows it", () => {
     const b = birdsEye(sheet("Faize"), "Faize", "2026-12", periods);
-    expect(b.closedBy).toBe("Zoho stage");
-    expect(b.total).toEqual({ ql: 4, closed: 2, value: 700000 });
-    expect(b.fromSm).toEqual({ ql: 1, closed: 1, value: 200000 });
+    expect(b.closedBy).toBe("Pipeline disposition");
+    expect(b.total).toEqual({ ql: 4, closed: 1, value: 500000 });
     expect(b.pipeline).toBeNull();
+  });
+
+  it("the Target card's deals closed are the very deals in the closed figure", () => {
+    const b = birdsEye(sheet(null), "Faize", "2026-12", periods);
+    expect(b.closedThisMonth.map((r) => r.Value)).toEqual([500000]);
+    expect(b.closedThisMonth.reduce((n, r) => n + Number(r.Value), 0)).toBe(b.achieved);
   });
 
   it("writes shares as the sheet does", () => {

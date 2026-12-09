@@ -7,25 +7,24 @@ import { parseQuery } from "@/lib/query-match";
 import { useSalesSearch } from "@/hooks/use-sales-search";
 import { BottomSearch } from "./bottom-search";
 import { LeadsBoard } from "./lead-board";
-import { applyFilters, FilterBar, NO_FILTERS, useView, ViewSwitch, type Filters } from "./lead-filters";
-import { DispositionPills, LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { applySearch, useView, ViewSwitch } from "./lead-filters";
+import { LeadsTable, useLeadChange } from "./lead-table";
+import { applyColumnFilters, useColumnFilters } from "./column-filter";
 import { LeadSheet } from "./lead-sheet";
 import { SalesCalendar } from "./sales-calendar";
-import { allRows, lakh, stageOf, useSalesSheet, type Row } from "./sales-data";
+import { allRows, lakh, useSalesSheet, type Row } from "./sales-data";
 
 /**
  * Master data (8 Dec 2026): every sales manager's leads in one place, in the same look as a sales manager's page: the
- * sheet, the board or (for one sales manager) the calendar; stage pills, the filter line (dates, sales manager, PSM/SM,
- * Zoho's lead source, region, Pipeline disposition), the stage changed in the row or by dragging a card, the bottom
- * search over every column. A lead opens its Zoho journey, payments and closure form.
+ * sheet, the board or (for one sales manager) the calendar; the filters in the table's own header (▾ on each column: region,
+ * sales manager, month, Pipeline disposition, stage, week, lead source), the stage changed in the row or by dragging a
+ * card, the search over every column. A lead opens its Zoho journey, payments and closure form.
  */
 export function MasterData() {
   const q = useSalesSheet();
   const search = useSalesSearch((s) => s.q);
   const query = useMemo(() => parseQuery(search), [search]);
-  const [stage, setStage] = useState<string | null>(null);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
+  const colf = useColumnFilters("master-data"); // the filters in the table's header (column-filter.tsx)
   const [view, setView] = useView("master-data");
   const [open, setOpen] = useState<Row | null>(null);
   const edit = useLeadChange(q.reload, q.data);
@@ -35,8 +34,9 @@ export function MasterData() {
   if (!q.data) return <SkeletonList rows={10} label="Opening master data" />;
   const d = q.data;
   const head = !d.me;
-  const filtered = applyFilters(rows, filters, query);
-  const list = stage ? filtered.filter((r) => stageOf(r) === stage) : filtered;
+  const searched = applySearch(rows, query);
+  const list = applyColumnFilters(searched, colf.filters);
+  const oneSm = colf.filters.sm?.length === 1 ? colf.filters.sm[0] : null; // the calendar is one sales manager's
   const total = list.reduce((n, r) => n + (Number(r.Value) || 0), 0);
 
   return (
@@ -48,20 +48,24 @@ export function MasterData() {
             <span className="tabular font-medium text-foreground">{list.length}</span> leads · <span className="tabular">{lakh(total)}</span> · every sales manager&rsquo;s rows from the Master Sheet
           </p>
         </div>
-        <ViewSwitch view={view} onChange={setView} />
+        <div className="flex items-center gap-2">
+          {colf.active && (
+            <button type="button" onClick={colf.clear} className="rounded-full bg-[#f2c66d] px-3 py-1 text-footnote font-semibold text-[#0f1733]" title="Show every lead again">
+              Filtered · Clear
+            </button>
+          )}
+          <ViewSwitch view={view} onChange={setView} />
+        </div>
       </header>
-      {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
-      {view !== "calendar" && <DispositionPills sheet={d} rows={applyFilters(rows, { ...filters, disp: "" }, query).filter((r) => !stage || stageOf(r) === stage)} value={filters.disp} onChange={(disp) => setFilters({ ...filters, disp })} />}
-      <FilterBar sheet={d} rows={rows} f={filters} set={setFilters} showSm>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>
-      {view === "sheet" && <LeadsTable viewKey="master-data" columnsSlot={columnsSlot} sheet={d} rows={list} head={head} showSm saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
-      {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
+      {view === "sheet" && <LeadsTable viewKey="master-data" sheet={d} rows={list} head={head} showSm saving={edit.saving} onOpen={setOpen} onChange={edit.change} filterRows={searched} filters={colf.filters} onFilter={colf.set} />}
+      {view === "board" && <LeadsBoard sheet={d} rows={list} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
       {view === "calendar" &&
-        (filters.sm ? (
-          <SalesCalendar sm={filters.sm} leads={rows.filter((r) => r.sm === filters.sm)} onOpenLead={setOpen} />
+        (oneSm ? (
+          <SalesCalendar sm={oneSm} leads={rows.filter((r) => r.sm === oneSm)} onOpenLead={setOpen} />
         ) : (
-          <EmptyState title="Choose a sales manager" description="Each calendar is one sales manager's: pick one under Sales manager above." />
+          <EmptyState title="Choose a sales manager" description="Each calendar is one sales manager's: in the Sheet view, tick one under the Sales manager column's ▾." />
         ))}
-      <BottomSearch count={filtered.length} total={rows.length} />
+      <BottomSearch count={list.length} total={rows.length} />
       <LeadSheet lead={open} onClose={() => setOpen(null)} onSaved={() => q.reload()} />
       {edit.dialog}
     </div>

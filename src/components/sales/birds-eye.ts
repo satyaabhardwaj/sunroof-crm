@@ -5,9 +5,10 @@ import { stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
  * cards; open one and everything in the bird's-eye view, decluttered"), worked out as the Pipeline Grip sheet does:
  *
  *  - qualified leads (QL) = leads given in the month, PSM QL (lead source PSM) and SM QL (the sales manager's own);
- *  - closures = those leads now closed: marked Closed in Pipeline disposition (the Sales Head's call); a sales manager,
- *    who does not see that column, gets Zoho's stage Closed instead (`closedBy` says which);
+ *  - closures = those leads now closed: marked Closed in Pipeline disposition (by the Sales Head, the sales manager, or
+ *    following Zoho's Closed: owner, 9 Dec 2026), for everyone;
  *  - achieved = value of the leads marked Closed whose week of closure falls in the month (the server's own figure);
+ *    `closedThisMonth` are those very leads, so the Target card's count, average and total agree;
  *  - Pipeline disposition and Zoho disposition of the month = leads whose week of closure is in the month.
  */
 export type Split = { ql: number; closed: number; value: number };
@@ -17,7 +18,7 @@ export function birdsEye(d: SalesSheet, sm: string, month: string, periods: Peri
   const head = !d.me;
   const [psm, own] = d.config.sources;
   const leads: Row[] = (d.rows[sm] ?? []).map((l) => ({ ...l, sm }));
-  const closed = (r: Row) => (head ? r.Pipeline_Disposition === "Closed" : stageOf(r) === "Closed");
+  const closed = (r: Row) => r.Pipeline_Disposition === "Closed";
   const value = (rs: Row[]) => rs.reduce((n, r) => n + (Number(r.Value) || 0), 0);
   const given = (ms: string[], src?: string) => leads.filter((r) => ms.includes((r.Date_Given ?? "").slice(0, 7)) && (!src || r.Lead_Source === src));
   const split = (ms: string[], src?: string): Split => {
@@ -51,8 +52,9 @@ export function birdsEye(d: SalesSheet, sm: string, month: string, periods: Peri
     return { stage: s, count: rs.length, value: value(rs) };
   });
   return {
-    head, closedBy: head ? "Pipeline disposition" : "Zoho stage", sources: [psm, own] as const,
-    target: target([month]), achieved: achieved([month]), closingThisMonth: leads.filter((r) => inMonth(r) && d.config.openStages.includes(stageOf(r))),
+    head, closedBy: "Pipeline disposition", sources: [psm, own] as const,
+    opening: d.openings?.[sm]?.[month] ?? null,
+    target: target([month]), achieved: achieved([month]), closedThisMonth: leads.filter((r) => closed(r) && inMonth(r)), closingThisMonth: leads.filter((r) => inMonth(r) && d.config.openStages.includes(stageOf(r))),
     total, fromPsm, fromSm, open: { count: open.length, value: value(open) }, byStage, pipeline, zohoMonth,
     periods: periods.map((p) => ({ ...p, target: target(p.months), achieved: achieved(p.months), total: split(p.months), psm: split(p.months, psm), sm: split(p.months, own) })),
   };

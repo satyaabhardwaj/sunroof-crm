@@ -1,15 +1,15 @@
 "use client";
 import { useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Columns3 } from "lucide-react";
-import { EmptyState } from "@/components/ui/states";
 import { apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useStageMove } from "./stage-dialog";
 import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
 import { dispositionColour, stageColour, tone, zohoChip } from "./tones";
 import { clearDisposition, DispositionDialog, dispositionLabel, type DispositionAsk } from "./disposition-dialog";
+import { HeaderFilter, type Section } from "./column-filter";
+import type { ColumnFilters } from "./sheet-filter";
 import { ColumnsPanel, isZoho, useColumns, useZohoCatalog, useZohoValues, zohoApi, ZohoCell, type BuiltIn } from "./lead-columns";
 
 /*
@@ -69,54 +69,22 @@ export function useLeadChange(reload: () => Promise<unknown> | void, sheet: Sale
   return { change, dialog, saving };
 }
 
-/** All, then each Pipeline disposition (with the Zoho stages it stands for) and the leads not marked yet. */
-export function DispositionPills({ sheet, rows, value, onChange }: { sheet: SalesSheet; rows: Row[]; value: string; onChange: (d: string) => void }) {
-  const tones = sheet.config.dispositionTones;
-  return (
-    <div role="tablist" aria-label="Pipeline disposition" className="flex flex-wrap gap-1.5 rounded-2xl bg-surface/70 p-1.5 shadow-1">
-      <Pill on={!value} onClick={() => onChange("")} label="All dispositions" n={rows.length} />
-      {sheet.config.dispositions.map((d) => (
-        <Pill key={d} on={value === d} onClick={() => onChange(value === d ? "" : d)} label={dispositionLabel(sheet, d)} n={rows.filter((r) => r.Pipeline_Disposition === d).length} dot={tone(tones[d]).dot} dotStyle={dispositionColour(sheet.config, d)} />
-      ))}
-      <Pill on={value === "—"} onClick={() => onChange(value === "—" ? "" : "—")} label="Not marked" n={rows.filter((r) => !r.Pipeline_Disposition).length} />
-    </div>
-  );
-}
-
-/** All, then each stage with how many leads are in it now. */
-export function StagePills({ sheet, rows, stage, onStage }: { sheet: SalesSheet; rows: Row[]; stage: string | null; onStage: (s: string | null) => void }) {
-  return (
-    <div role="tablist" aria-label="Stage" className="flex flex-wrap gap-1.5 rounded-2xl bg-surface/70 p-1.5 shadow-1">
-      <Pill on={!stage} onClick={() => onStage(null)} label="All" n={rows.length} />
-      {sheet.stageChoices.map((s) => (
-        <Pill key={s} on={stage === s} onClick={() => onStage(stage === s ? null : s)} label={s} n={rows.filter((r) => stageOf(r) === s).length} dot={tone(sheet.config.stageTones[s]).dot} dotStyle={stageColour(sheet.config, s)} />
-      ))}
-    </div>
-  );
-}
-
-/** "Label: value ▾" as one pill (the prototype's filter line). */
-export function FilterPill({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
-  return (
-    <label className="relative inline-flex h-9 items-center gap-1 rounded-full border border-border bg-surface pl-3.5 pr-8 text-footnote shadow-1">
-      <span className="text-muted-foreground">{label}:</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(FLAT, "max-w-[11rem] truncate font-semibold")} aria-label={label}>
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-3.5 text-muted-foreground" />
-    </label>
-  );
-}
+/** The header filters of the table's own columns: which lead fields each column's ▾ filters by (owner, 9 Dec 2026). */
+const FILTERS: Record<string, Section[]> = {
+  client: [{ key: "Region", label: "Region" }],
+  sm: [{ key: "sm", label: "Sales manager" }],
+  qualified: [{ key: "Date_Given", label: "Month of qualification" }],
+  pipeline: [{ key: "Pipeline_Disposition", label: "Pipeline disposition" }],
+  stage: [{ key: "Stage", label: "Stage" }],
+  week: [{ key: "Closure_Week", label: "Week of closure" }],
+  source: [{ key: "Lead_Source", label: "PSM / SM" }, { key: "Source", label: "Lead source (Zoho)" }],
+};
 
 /** The leads table. `showSm` adds the sales manager (Master data). Pipeline disposition is shown and changed by the Sales
  *  Head and by the lead's own sales manager (owner, 9 Dec 2026); `head` keeps their column arrangements apart.
  *  Its columns are the person's own (lead-columns.tsx): the table's own and any of Zoho's sales fields, in their order. */
 export function LeadsTable({
-  sheet, rows, head, showSm = false, saving = null, onOpen, onChange, viewKey = "leads", columnsSlot,
+  sheet, rows, head, showSm = false, saving = null, onOpen, onChange, viewKey = "leads", filterRows, filters, onFilter,
 }: {
   sheet: SalesSheet; rows: Row[]; head: boolean; showSm?: boolean;
   /** The lead whose change is being saved: its dropdowns wait. */
@@ -124,8 +92,8 @@ export function LeadsTable({
   onOpen: (r: Row) => void; onChange: (r: Row, column: Column, value: string) => void;
   /** Which page's arrangement of columns to keep ("sm-page", "master-data"). */
   viewKey?: string;
-  /** Where the Columns button goes (the filter line, beside Region); above the table when not given. */
-  columnsSlot?: HTMLElement | null;
+  /** The header filters (column-filter.tsx): the leads they choose from (before these filters), what is ticked, a change. */
+  filterRows: Row[]; filters: ColumnFilters; onFilter: (key: string, allowed: string[] | null) => void;
 }) {
   const [shown, setShown] = useState(150);
   const [arranging, setArranging] = useState(false);
@@ -141,23 +109,7 @@ export function LeadsTable({
   const catalog = useZohoCatalog();
   const zohoValues = useZohoValues(cols.shown);
   const field = (id: string) => catalog.data?.find((f) => f.api === zohoApi(id));
-  const columnsButton = (
-    <button type="button" onClick={() => setArranging(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-footnote shadow-1 hover:border-brand">
-      <Columns3 aria-hidden className="size-3.5 text-muted-foreground" />
-      <span className="text-muted-foreground">Columns:</span>
-      <span className="font-semibold">{cols.custom ? "Yours" : "Standard"}</span>
-    </button>
-  );
-  const placed = columnsSlot ? createPortal(columnsButton, columnsSlot) : <div className="flex items-center justify-end">{columnsButton}</div>;
   const panel = <ColumnsPanel open={arranging} onClose={() => setArranging(false)} builtIns={builtIns} cols={cols} />;
-  if (!rows.length)
-    return (
-      <>
-        {columnsSlot && placed}
-        <EmptyState title="No lead here" description="Nothing matches. Clear a filter or the search." />
-        {panel}
-      </>
-    );
   const { stageTones, dispositionTones, dispositions, fyStartMonth, sources, zohoColours } = sheet.config;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const title = (id: string) => (isZoho(id) ? field(id)?.label ?? zohoApi(id) : builtIns.find((b) => b.id === id)?.label ?? id);
@@ -248,21 +200,34 @@ export function LeadsTable({
 
   return (
     <div className="grid gap-2">
-      {placed}
       <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-1">
         <table className="w-full min-w-[1000px] text-callout">
           <thead className="text-footnote text-muted-foreground">
             <tr className="border-b border-border">
               {cols.shown.map((id) => (
                 <th key={id} scope="col" className={cn("whitespace-nowrap px-3 py-2.5 font-medium", right(id) ? "text-right" : "text-left")}>
-                  {title(id)}
-                  {isZoho(id) && <span className="ml-1 align-super text-[9px] font-semibold text-sky-700">Z</span>}
+                  <span className={cn("inline-flex items-center", right(id) && "flex-row-reverse")}>
+                    {title(id)}
+                    {isZoho(id) && <span className="ml-1 align-super text-[9px] font-semibold text-sky-700">Z</span>}
+                    {FILTERS[id] && <HeaderFilter title={title(id)} sections={FILTERS[id]} rows={filterRows} filters={filters} onChange={onFilter} />}
+                  </span>
                 </th>
               ))}
-              <th aria-hidden className="w-6" />
+              <th scope="col" className="w-10 px-1">
+                <button type="button" onClick={() => setArranging(true)} aria-label={`Columns: ${cols.custom ? "yours" : "standard"}. Add, hide or arrange`} title="Columns: add, hide, arrange" className={cn("grid size-8 place-items-center rounded-lg hover:bg-surface-2", cols.custom ? "text-brand-ink" : "text-muted-foreground")}>
+                  <Columns3 aria-hidden className="size-4" />
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody>
+            {!rows.length && (
+              <tr>
+                <td colSpan={cols.shown.length + 1} className="px-3 py-10 text-center text-callout text-muted-foreground">
+                  No lead matches. Clear a filter in the header (▾) or the search.
+                </td>
+              </tr>
+            )}
             {rows.slice(0, shown).map((r, i) => (
               <tr key={r.dealId} onClick={() => onOpen(r)} className={cn("cursor-pointer border-b border-border/50 last:border-0 hover:brightness-[.98]", tone(stageTones[stageOf(r)]).row)}>
                 {cols.shown.map((id) => cell(id, r, i))}
@@ -303,21 +268,5 @@ function InlineSelect({ label, value, options, labels, tone: cls, style, disable
       </select>
       <ChevronDown aria-hidden className="pointer-events-none absolute right-2 size-3.5 opacity-70" />
     </label>
-  );
-}
-
-function Pill({ on, onClick, label, n, dot, dotStyle }: { on: boolean; onClick: () => void; label: string; n: number; dot?: string; dotStyle?: React.CSSProperties }) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={on}
-      onClick={onClick}
-      className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-footnote transition-colors", on ? "border-brand bg-surface font-semibold text-brand-ink shadow-1" : "border-transparent text-muted-foreground hover:text-foreground")}
-    >
-      {dot && <span aria-hidden className={cn("size-2 rounded-full", dot)} style={dotStyle && { backgroundColor: dotStyle.backgroundColor }} />}
-      {label}
-      <span className="tabular text-muted-foreground">{n}</span>
-    </button>
   );
 }

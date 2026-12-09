@@ -125,3 +125,19 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
 
 /* Frozen rows are solid, as in Google Sheets: rows scrolling up underneath never show through (a cell's own fill still wins). */
 .gs-grid tr.gs-frozen > td { background-color: #fff; }
+/* Google's filter on the lead header row (sheet-filter.ts): a button per column, a list of values to tick. */
+.gs-fhead { display: inline-flex; align-items: center; gap: 4px; }
+.gs-fbtn { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; line-height: 1; color: inherit; opacity: .75; }
+.gs-fbtn:hover { background: rgb(255 255 255 / .2); opacity: 1; }
+.gs-fbtn.gs-fon { background: #f2c66d; color: #0f1733; opacity: 1; }
+.gs-fclear { border-radius: 999px; background: #f2c66d; color: #0f1733; font-weight: 600; padding: 2px 10px; }
+.gs-fmenu { position: fixed; z-index: 60; width: 290px; max-height: 70vh; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: #fff; color: #1f1f1f; font-size: 13px; box-shadow: 0 12px 32px rgb(15 23 51 / .22), 0 0 0 1px rgb(15 23 51 / .08); }
+.gs-fmenu input[type="text"], .gs-fmenu > input { height: 32px; border: 1px solid #d0d5dd; border-radius: 8px; padding: 0 10px; }
+.gs-fmenu ul { overflow: auto; flex: 1; min-height: 60px; margin: 0; padding: 0; list-style: none; }
+.gs-fmenu li label { display: flex; align-items: center; gap: 8px; padding: 4px 2px; cursor: pointer; }
+.gs-fmenu li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-fmenu li small { color: #667085; font-variant-numeric: tabular-nums; }
+.gs-frow { display: flex; justify-content: space-between; gap: 8px; }
+.gs-frow button { border-radius: 999px; padding: 4px 10px; color: #0f1733; }
+.gs-frow button:hover { background: #f2f4f7; }
+.gs-frow .gs-fok { background: #0f1733; color: #fff; padding: 4px 16px; }

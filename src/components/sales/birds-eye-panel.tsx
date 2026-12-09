@@ -34,8 +34,10 @@ export function OverviewCards({ b, monthName, stageTones }: { b: BirdsEye; month
           </div>
           <Facts
             rows={[
+              ["Opening (confirmed)", openingText(b.opening)],
               ["Still to close", b.target ? lakh(left) : "–"],
-              ["Deals closed", `${b.total.closed}${b.total.closed ? " · avg " + lakh(b.total.value / b.total.closed) : ""}`],
+              // The same deals as the closed figure above: marked Closed, week of closure in this month.
+              ["Deals closed", `${b.closedThisMonth.length}${b.closedThisMonth.length ? " · avg " + lakh(b.closedThisMonth.reduce((n, r) => n + (Number(r.Value) || 0), 0) / b.closedThisMonth.length) : ""}`],
               ["Closing this month", `${b.closingThisMonth.length} open · ${lakh(b.closingThisMonth.reduce((n, r) => n + (Number(r.Value) || 0), 0))}`],
             ]}
           />
@@ -203,6 +205,7 @@ export function BirdsEyePanel({ b, monthName, part, onClose, stageTones }: { b: 
                 <dl className="divide-y divide-border/50">
                   {metric("Month target", b.target ? rupees(b.target) : "–")}
                   {metric("Month achieved (closed value)", rupees(b.achieved), true)}
+                  {metric("Opening: Confirmed for this month on the last day of the month before", b.opening ? `${rupees(b.opening.value)} · ${b.opening.leads} lead${b.opening.leads === 1 ? "" : "s"}${b.opening.late ? " (captured late)" : ""}` : "not captured yet")}
                   {metric("Still to close", b.target ? rupees(Math.max(0, b.target - b.achieved)) : "–")}
                   {metric("Open leads closing this month", `${b.closingThisMonth.length} · ${rupees(b.closingThisMonth.reduce((n, r) => n + (Number(r.Value) || 0), 0))}`)}
                 </dl>
@@ -324,4 +327,9 @@ function Ring({ value, big }: { value: number; big?: boolean }) {
       </text>
     </svg>
   );
+}
+
+/** The month's opening bucket in a few words: its value and lead count as registered, or that it is not captured yet. */
+function openingText(o: { value: number; leads: number; late: boolean } | null) {
+  return o ? `${lakh(o.value)} · ${o.leads} lead${o.leads === 1 ? "" : "s"}${o.late ? " · late" : ""}` : "not captured yet";
 }

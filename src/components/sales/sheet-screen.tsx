@@ -21,6 +21,7 @@ import { BottomSearch } from "./bottom-search";
 import { LeadSheet } from "./lead-sheet";
 import { useSalesSearch } from "@/hooks/use-sales-search";
 import { matches, parseQuery, textOf } from "@/lib/query-match";
+import { filterOptions, passes, type ColumnFilters } from "./sheet-filter";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Cell = { v?: any; f?: string; s?: number; input?: boolean; edited?: string; target?: { smId: string; month: string } };
@@ -207,6 +208,9 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
   const [sizes, setSizes] = usePref<Record<string, { c?: Record<string, number>; r?: Record<string, number> }>>("sizes", {});
   const [zoom, setZoom] = usePref<number>("zoom", 100);
   const [sorts, setSorts] = usePref<Record<string, { key: string; dir: 1 | -1 } | null>>("sorts", {});
+  // Column filters on the lead header row, per tab (sheet-filter.ts): they hide rows; the formulas still count every lead.
+  const [filters, setFilters] = usePref<Record<string, ColumnFilters>>("filters", {});
+  const [filterOpen, setFilterOpen] = useState<{ key: string; x: number; y: number } | null>(null);
   const [live, setLive] = useState<{ kind: "c" | "r"; i: number; px: number } | null>(null);
 
   // The financial year's months, as the target grid names them (April … March).
@@ -300,7 +304,17 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
     Object.entries(data.rows).forEach(([tab, leads]) => (!focusSm || tab === focusSm) && leads.forEach((lead) => matches(textOf(lead), query) && out.push({ tab, lead })));
     return out;
   }, [data.rows, query, focusSm, searching]);
-  const hidden = (r: number) => searching && !!rows[r] && !matches(textOf(rows[r]), query);
+  const headerRow = sc.dataFirstRow - 1; // the lead columns' titles (row 30)
+  const tabFilters = filters[cur.name] ?? {};
+  const filtering = Object.keys(tabFilters).length > 0;
+  const labels = sc.zohoSheetLabels ?? {};
+  const hidden = (r: number) => !!rows[r] && ((searching && !matches(textOf(rows[r]), query)) || (filtering && !passes(rows[r], tabFilters, labels)));
+  const setColumnFilter = (key: string, allowed: string[] | null) => {
+    const next = { ...tabFilters };
+    if (allowed) next[key] = allowed;
+    else delete next[key];
+    setFilters({ ...filters, [cur.name]: next });
+  };
   // Open the sheet the search is about: the sales manager named, else (from the Master tab) the tab with the most matches.
   const goTo = focusSm ?? (searching && cur.name === sc.masterTab && hits?.length ? [...smTabs].sort((a, b) => hits.filter((h) => h.tab === b).length - hits.filter((h) => h.tab === a).length)[0] : null);
   useEffect(() => {
@@ -708,6 +722,27 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
           </select>
         );
       } else if (lead && leadChoices(r, c)) cls = "gs-has-dd";
+      else if (r === headerRow && cur.name !== sc.masterTab && sc.dataColumns[Sheet.n2col(c)] && sc.dataColumns[Sheet.n2col(c)] !== "#") {
+        // Google's filter button on the lead header row.
+        const key = sc.dataColumns[Sheet.n2col(c)];
+        content = (
+          <span className="gs-fhead">
+            {text}
+            <button
+              type="button"
+              className={"gs-fbtn" + (tabFilters[key] ? " gs-fon" : "")}
+              aria-label={`Filter ${text || key}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                setFilterOpen(filterOpen?.key === key ? null : { key, x: b.left, y: b.bottom + 4 });
+              }}
+            >
+              ▾
+            </button>
+          </span>
+        );
+      }
       else if (!isEdit && !g && typeof v === "string" && text && !st?.wrap) {
         // Text runs on into empty neighbouring cells, as in Google Sheets ("YTD = April to November"): left-aligned text to
         // the right, centred text both ways; never over a cell that holds something.
@@ -831,10 +866,24 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
     const { csv } = await import("@/lib/xlsx-write");
     save(new Blob([csv(tableOf(cur.name).rows)], { type: "text/csv;charset=utf-8" }), `${cur.name} ${stamp}.csv`);
   };
-  const headerRow = sc.dataFirstRow - 1;
   const sortNow = sorts[cur.name] || null;
   return (
     <div className="gs">
+      {filterOpen && (
+        <FilterMenu
+          key={cur.name + filterOpen.key}
+          title={String(valueOf(headerRow, Sheet.col2n(Object.entries(sc.dataColumns).find(([, k]) => k === filterOpen.key)?.[0] ?? "A")) ?? filterOpen.key)}
+          options={filterOptions(Object.values(rows), filterOpen.key, labels)}
+          allowed={tabFilters[filterOpen.key]}
+          x={filterOpen.x}
+          y={filterOpen.y}
+          onApply={(allowed) => {
+            setColumnFilter(filterOpen.key, allowed);
+            setFilterOpen(null);
+          }}
+          onClose={() => setFilterOpen(null)}
+        />
+      )}
       <div className="gs-bar">
         <b>Master Sheet</b>
         <small className="gs-about">The Google Sheet&rsquo;s own formulas, live on the CRM&rsquo;s leads.</small>
@@ -893,6 +942,11 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
           </details>
           )}
           {!IN_ARTIFACT && <button type="button" onClick={() => window.print()}>Print</button>}
+          {filtering && (
+            <button type="button" className="gs-fclear" onClick={() => setFilters({ ...filters, [cur.name]: {} })} title="Show every lead again">
+              Filtered · {Object.values(rows).filter((l) => passes(l, tabFilters, labels)).length} of {Object.keys(rows).length} · Clear
+            </button>
+          )}
           {onHistory && (
             <button type="button" onClick={onHistory} title="The sheet as it stood on each day (view only)">
               History
@@ -1068,6 +1122,43 @@ function HistoryBar({ days, day, loading, savedAt, canRecover, onPick, onClose, 
             <small>{label(d.day, { month: "short" })}</small>
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Google's filter list for one lead column: every value with how many leads have it; tick what shows. */
+function FilterMenu({ title, options, allowed, x, y, onApply, onClose }: {
+  title: string; options: { value: string; label: string; n: number }[]; allowed: string[] | undefined;
+  x: number; y: number; onApply: (allowed: string[] | null) => void; onClose: () => void;
+}) {
+  const [on, setOn] = useState<Set<string>>(() => new Set(allowed ?? options.map((o) => o.value)));
+  const [find, setFind] = useState("");
+  const shown = options.filter((o) => o.label.toLowerCase().includes(find.trim().toLowerCase()));
+  const toggle = (v: string) => setOn((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; });
+  const left = Math.max(8, Math.min(x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 300));
+  return (
+    <div className="gs-fmenu" role="dialog" aria-label={"Filter " + title} style={{ left, top: y }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <b>Filter by values · {title}</b>
+      <div className="gs-frow">
+        <button type="button" onClick={() => setOn(new Set(options.map((o) => o.value)))}>Select all {options.length}</button>
+        <button type="button" onClick={() => setOn(new Set())}>Clear</button>
+      </div>
+      <input autoFocus placeholder="Search the values" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search the values" />
+      <ul>
+        {shown.map((o) => (
+          <li key={o.value}>
+            <label>
+              <input type="checkbox" checked={on.has(o.value)} onChange={() => toggle(o.value)} />
+              <span>{o.label}</span>
+              <small>{o.n}</small>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="gs-frow">
+        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="gs-fok" onClick={() => onApply(on.size === options.length ? null : [...on])}>OK</button>
       </div>
     </div>
   );

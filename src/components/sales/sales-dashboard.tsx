@@ -58,6 +58,8 @@ export function SalesDashboard() {
   const marked = allRows(d).some((r) => r.Pipeline_Disposition);
   const hasTargets = sms.some((sm) => target(sm, month) != null);
   const tgt = line("Target", (sm) => target(sm, month));
+  // The opening bucket: Confirmed for this month, registered on the last day of the month before; never changes.
+  const opening = line("Opening (confirmed, registered)", (sm) => d.openings?.[sm]?.[month]?.value ?? null);
   const ach = line("Achieved (Closed)", (sm) => sum(ofSm(sm).filter((r) => r.Pipeline_Disposition === "Closed" && inMonth(r))), "money", { strong: true });
   const conf = line("Confirmed", (sm) => sum(ofSm(sm).filter((r) => r.Pipeline_Disposition === "Confirmed" && inMonth(r))));
   const maybe = line("Maybe", (sm) => sum(ofSm(sm).filter((r) => r.Pipeline_Disposition === "Maybe" && inMonth(r))));
@@ -88,7 +90,7 @@ export function SalesDashboard() {
           {!hasTargets && `No targets set for ${monthLabel(month)} yet: tap a target cell on the Master Sheet to set them.`}
         </p>
       )}
-      <Block title={`Target and achieved — ${monthLabel(month)}`} sms={sms} lines={[tgt, ach, pct("% achieved", ach, tgt), short]} />
+      <Block title={`Target and achieved — ${monthLabel(month)}`} sms={sms} lines={[tgt, opening, ach, pct("% achieved", ach, tgt), short]} />
       <Block title="Confirmed, confident and maybe" sms={sms} lines={[conf, confident, pct("Confident %", confident, tgt), maybe]} />
       <Block title="Pipeline by stage" note="Value of leads whose week of closure is in the month; New = every lead still waiting" sms={sms} lines={[fresh, ...stages]} />
       <Block title={`Year to date — ${monthLabel(fyStart)} to ${monthLabel(month)}`} sms={sms} lines={[ytdT, ytdA, pct("% achieved", ytdA, ytdT)]} />

@@ -28,6 +28,9 @@ export type SalesSheet = {
   zohoChoices: string[]; stageChoices: string[]; pushMode: string;
   /** Value the Sales Head marked Closed, per sales manager and month of the week of closure (worked out on the server). */
   achieved: Record<string, Record<string, number>>;
+  /** The opening bucket, per sales manager and month: their Confirmed cases closing that month, registered on the last day
+   *  of the month before and never changed (backend/sales_openings.py). */
+  openings?: Record<string, Record<string, { value: number; leads: number; capturedAt: string; late: boolean }>>;
   /** Set when a sales manager is signed in: their tab. Only that tab is sent, without Pipeline disposition. */
   me: string | null;
 };
