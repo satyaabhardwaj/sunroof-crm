@@ -6,6 +6,7 @@
 //   node tools/sales-artifact/build.mjs "Agha Faize"    -> .local/artifacts/agha-faize/ (that sales manager's own page)
 //
 // A sales manager's copy holds only their own leads, money, calendar and incentive, without Pipeline disposition.
+//   node tools/sales-artifact/build.mjs "Ankul Sama" --months 6   -> .local/artifacts/ankul-sama-6m/ (the last six months only)
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,10 +16,13 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
 const who = process.argv[2];
+// --months 6: only the leads given in the last six months (this month and the five before), and their money, calendar and incentive.
+const mi = process.argv.indexOf("--months");
+const months = mi > 0 ? Number(process.argv[mi + 1]) : 0;
 if (!who) throw new Error('Name the copy: "sameer" or a sales manager\'s tab, e.g. "Agha Faize".');
 const head = who.toLowerCase() === "sameer";
 const persona = head ? { kind: "head" } : { kind: "sm", sm: who };
-const slug = head ? "sameer" : who.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const slug = (head ? "sameer" : who.toLowerCase().replace(/[^a-z0-9]+/g, "-")) + (months ? `-${months}m` : "");
 const OUT = join(ROOT, ".local/artifacts", slug);
 mkdirSync(OUT, { recursive: true });
 
@@ -39,6 +43,26 @@ if (!head) {
   snap.calendar = { [who]: snap.calendar[who] };
   snap.incentive = Object.fromEntries(Object.entries(snap.incentive).filter(([k]) => k.split("|")[1] === who));
   snap.layout = { styles: [], dxfs: [], tabs: [] }; // the Master Sheet's layout (team names, Google's figures) is not on their page
+}
+if (months) {
+  const d = new Date(snap.built + "T00:00:00");
+  const since = new Date(d.getFullYear(), d.getMonth() - (months - 1), 1).toLocaleDateString("en-CA");
+  const keep = new Set();
+  for (const [sm, rows] of Object.entries(snap.sheet.rows)) {
+    snap.sheet.rows[sm] = rows.filter((x) => (x.Date_Given || "") >= since);
+    snap.sheet.rows[sm].forEach((x) => keep.add(x.dealId));
+  }
+  snap.money = Object.fromEntries(Object.entries(snap.money).filter(([k]) => keep.has(k)));
+  snap.pi = Object.fromEntries(Object.entries(snap.pi).filter(([k]) => keep.has(k.split("|")[0])));
+  for (const c of Object.values(snap.calendar)) {
+    if (!c) continue;
+    c.followUps = c.followUps.filter((x) => keep.has(x.dealId));
+    c.calls = c.calls.filter((x) => keep.has(x.dealId));
+    c.events = c.events.filter((x) => (x.at || "") >= since);
+  }
+  const ym = since.slice(0, 7);
+  snap.incentive = Object.fromEntries(Object.entries(snap.incentive).filter(([k]) => k.slice(0, 7) >= ym));
+  snap.since = since;
 }
 writeFileSync(join(OUT, "data.json"), JSON.stringify(snap));
 
