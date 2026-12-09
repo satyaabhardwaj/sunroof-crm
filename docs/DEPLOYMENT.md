@@ -1,12 +1,46 @@
 # Deployment (Vercel + Supabase): readiness pack
 
-Status: **not deployed.** Nothing in this document has been done in the cloud. Creating projects, setting secrets, migrating, importing data or deploying happens only in a separate task you approve explicitly: Gate B "DEPLOY PREVIEW", then Gate C "GO LIVE".
+Status: **not deployed** (10 Dec 2026: Vercel + Supabase chosen; section 0 is the current shape). Nothing in this document has been done in the cloud. Creating projects, setting secrets, migrating, importing data or deploying happens only in a separate task you approve explicitly: Gate B "DEPLOY PREVIEW", then Gate C "GO LIVE".
 
 - Current state and test evidence: [FINAL_DEPLOYMENT_CHECKLIST](FINAL_DEPLOYMENT_CHECKLIST.md).
 - Every secret, with owner and rotation: [PRODUCTION_SECRETS](PRODUCTION_SECRETS.md).
 - Backup and restore commands: [OPERATIONS](OPERATIONS.md).
 
 Release to deploy: tag **`v1.0-rc6`** (`6e42372`).
+
+## 0. Today's shape (10 Dec 2026; supersedes the release tag, `0006` and the single-function setup below)
+
+The owner chose Vercel + Supabase (9 Dec 2026). The CRM is now a Next.js frontend and a FastAPI backend, so it is **two Vercel projects** from this repository, both deployed from the operator's terminal with the Vercel CLI (Git auto-deploy off in both):
+
+| Project | Config | What it serves | Key settings |
+|---|---|---|---|
+| `sunrooof-crm` (pages) | `vercel.json` (Next.js) | Every page; `/api/*` is passed to the backend by `src/app/api/[...path]` | `CRM_BACKEND_URL` = the backend project's https address |
+| `sunrooof-crm-api` (backend) | `vercel.backend.json` (`vercel deploy --local-config vercel.backend.json`) | FastAPI (`backend/server.py`), 300 s limit, the four scheduled jobs | Every backend variable in section 3, plus the ones below |
+
+**Scheduled jobs (Vercel Cron, Pro plan for the 5-minute ones).** A Vercel function lives for one request, so the backend's own clocks are switched off there and Vercel calls `GET /api/jobs/<name>` instead (`backend/jobs.py`; each job is safe to run twice):
+
+| Job | Schedule | Does | Clock it replaces |
+|---|---|---|---|
+| `zoho-pull` | every 5 min | Zoho Calls, Leads, Deals, Tasks changed since the last pull (GET only) | `PSM_PULL_MINUTES` |
+| `grip-pull` | every 15 min | The Grip sheet into the CRM (sheet wins; rows Zoho lacks become CRM-only leads) | `GRIP_SYNC_MINUTES` |
+| `zoho-push` | hourly at :02 | The Zoho send batch if a batch hour has passed (still a dry run unless `ZOHO_PUSH=live`) | `ZOHO_PUSH_CLOCK` |
+| `openings` | every 10 min | The month's opening on its last day from 23:00 IST | `OPENINGS_CLOCK` |
+
+**Backend variables added since section 3** (backend project only):
+
+| Name | Value | Why |
+|---|---|---|
+| `CRON_SECRET` | a new random value, 32+ characters | Vercel sends it with each scheduled call; without it every job answers 404 |
+| `PSM_PULL_MINUTES`, `GRIP_SYNC_MINUTES` | `0` | No threads on Vercel (the jobs do it) |
+| `ZOHO_PUSH_CLOCK`, `OPENINGS_CLOCK` | `0` | As above |
+| `ZOHO_PUSH` | `dry_run` | Until the owner's "go live" for Zoho (GO-LIVE S7) |
+| `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_API_DOMAIN`, `ZOHO_ACCOUNTS_URL` | the rotated keys | Taken from the environment before any file |
+| `GRIP_PUSH`, `GRIP_SHEET_CREDENTIALS` | absent | Writing to the Grip sheet stays a preview until GO-LIVE S5 |
+| `CRM_LOCAL_NO_LOGIN` | **never set** | Local-only; honoured only in development from 127.0.0.1 anyway |
+
+**Migrations:** `alembic upgrade head` goes to **`0025`** (checked on an empty database on 10 Dec 2026). Migration `0019` (PSM dashboard) is still uncommitted in its own session: commit it before deploying, or the chain breaks at `0020`.
+
+**Data at cutover:** the CRM's own tables (Pipeline disposition, values, weeks, targets, openings, sheet edits, closures, payments, files, history, workspace orders) are copied from this Mac with `scripts/backup_postgres.py` / `restore_postgres.py` (they hold real client data: the owner approves the copy). The Zoho copy (`zoho_records`) can be copied too or pulled fresh (`python -m backend.zoho_mirror pull --since 2025-01-01`, about an hour); the Grip sheet rows come back on the first `grip-pull`.
 
 ## 1. Target
 

@@ -296,6 +296,14 @@ def register(app, engine, who, settings=None):
     run_grip_pull = lambda: grip_sync.pull(engine, grip, CFG['fyStartMonth'], closure_weeks(), Z['fields'], first, fy_week)  # noqa: E731
     grip_sync.register(app, engine, access, run_grip_pull, lambda: grip_sync.push(engine, grip))
     grip_sync.start_clock(engine, run_grip_pull)
+    # Hosted (Vercel), the clocks above are off and Vercel Cron runs the same rounds through /api/jobs/<name> (backend/jobs.py).
+    from . import jobs
+    jobs.register(app, {
+        'zoho-pull': lambda: jobs.zoho_pull(engine),
+        'grip-pull': run_grip_pull,
+        'zoho-push': lambda: {'ran': bool(zoho_push.run_batch(engine))},
+        'openings': lambda: {'captured': sales_openings.capture(engine, team, CFG['openings'])},
+    })
     sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
