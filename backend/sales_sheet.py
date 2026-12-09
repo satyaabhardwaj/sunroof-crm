@@ -304,6 +304,7 @@ def register(app, engine, who, settings=None):
         'zoho-push': lambda: {'ran': bool(zoho_push.run_batch(engine))},
         'openings': lambda: {'captured': sales_openings.capture(engine, team, CFG['openings'])},
     })
+    jobs.start_clock(engine)
     sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files

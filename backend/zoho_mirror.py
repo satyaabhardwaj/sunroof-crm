@@ -14,7 +14,7 @@ import os
 import sys
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import psycopg
@@ -166,7 +166,8 @@ def title_of(r):
 KEEP_ZOHO_STAGE = "(case when data ? '_zoho_stage' then '{}'::jsonb else jsonb_build_object('_zoho_stage', data->'Stage') end)"
 
 
-def upsert(db, module, rows):
+def upsert(db, module, rows, merge=False):
+    """merge: a read of only some fields (zoho_pull_plan.json) adds to the record the mirror holds, never empties the rest."""
     ids = [str(r['id']) for r in rows]
     before = dict(db.execute("select id, coalesce(data->>'_zoho_stage', data->>'Stage') from zoho_records where module = 'Deals' and id = any(%s)",
                              (ids,)).fetchall()) if module == 'Deals' and rows else {}
@@ -175,7 +176,7 @@ def upsert(db, module, rows):
             """insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
                values (%s, %s, %s, %s, %s, %s, %s, now())
                on conflict (module, id) do update set modified_time = excluded.modified_time, owner_name = excluded.owner_name,
-                 title = excluded.title, data = excluded.data, pulled_at = now()""",
+                 title = excluded.title, data = """ + ('zoho_records.data || excluded.data' if merge else 'excluded.data') + """, pulled_at = now()""",
             [(module, str(r['id']), ts(r.get('Modified_Time')), ts(r.get('Created_Time')),
               (r.get('Owner') or {}).get('name') if isinstance(r.get('Owner'), dict) else None, title_of(r), Jsonb(r)) for r in rows])
         if module == 'Deals' and rows:
@@ -217,21 +218,55 @@ def fresh(db, module, ids):
     return [x for x in ids if str(x['id']) not in have or have[str(x['id'])] is None or ts(x.get('Modified_Time')) != have[str(x['id'])]]
 
 
-def pull(modules=None, since=None, log=print):
+PLAN = json.loads((ROOT / 'backend' / 'zoho_pull_plan.json').read_text())
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def due(module, last_run, now=None):
+    """Whether a scheduled read of this module is due (zoho_pull_plan.json: every N minutes in working hours, M outside)."""
+    every = PLAN['every'].get(module)
+    if not every or last_run is None:
+        return True
+    now = now or datetime.now(timezone.utc)
+    t = now.astimezone(IST).strftime('%H:%M')
+    start, end = PLAN['workingHours']
+    minutes = every[0] if start <= t < end else every[1]
+    return (now - last_run).total_seconds() >= minutes * 60 - 60  # a minute's slack: the scheduler is not to the second
+
+
+def field_list(db, z, module):
+    """Zoho's field names for a module, fetched at most once a day (kept in zoho_sync), then narrowed to the plan's own
+    list where it has one (Leads)."""
+    row = db.execute('select fields, fields_at from zoho_sync where module = %s', (module,)).fetchone()
+    if row and row[0] and row[1] and (datetime.now(timezone.utc) - row[1]).total_seconds() < PLAN['fieldListHours'] * 3600:
+        names = row[0]
+    else:
+        names = z.fields(module)
+        db.execute("""insert into zoho_sync (module, fields, fields_at) values (%s, %s, now())
+                      on conflict (module) do update set fields = excluded.fields, fields_at = now()""", (module, Jsonb(names)))
+    wanted = PLAN['fields'].get(module)
+    return [f for f in wanted if f in names] if wanted else names
+
+
+def pull(modules=None, since=None, log=print, scheduled=False):
+    """Read what changed in Zoho (GET only). scheduled: only the modules due by zoho_pull_plan.json, with its field lists."""
     z = Zoho()
     totals = {}
     with psycopg.connect(database_url()) as db:
         for module in modules or MODULES:
             started = time.time()
             try:
-                row = db.execute('select last_modified from zoho_sync where module = %s', (module,)).fetchone()
+                row = db.execute('select last_modified, last_run from zoho_sync where module = %s', (module,)).fetchone()
+                if scheduled and not since and not due(module, row[1] if row else None):
+                    continue
                 after = since or (row[0].isoformat() if row and row[0] else None)
                 ids = fresh(db, module, z.changed_ids(module, after))
-                names = z.fields(module) if ids else []
+                slim = scheduled and module in PLAN['fields']
+                names = (field_list(db, z, module) if scheduled else z.fields(module)) if ids else []
                 newest, n = (row[0] if row else None), 0
                 for i in range(0, len(ids), 100):
                     batch = z.records(module, [str(x['id']) for x in ids[i:i + 100]], names)
-                    upsert(db, module, batch)
+                    upsert(db, module, batch, merge=slim)
                     db.commit()
                     n += len(batch)
                     for r in batch:

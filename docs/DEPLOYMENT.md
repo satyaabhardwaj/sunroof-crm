@@ -21,7 +21,7 @@ The owner chose Vercel + Supabase (9 Dec 2026). The CRM is now a Next.js fronten
 
 | Job | Schedule | Does | Clock it replaces |
 |---|---|---|---|
-| `zoho-pull` | every 5 min | Zoho Calls, Leads, Deals, Tasks changed since the last pull (GET only) | `PSM_PULL_MINUTES` |
+| `zoho-pull` | every 5 min (it decides what is due) | What changed in Zoho, GET only, by `backend/zoho_pull_plan.json`: Calls and Leads every 5 min 10:00–20:30 IST and every 30 min outside, Deals and Tasks every 15 / 60 min; Leads with only the fields the CRM uses; Zoho's field list once a day. About 900 Zoho calls a day at today's activity (was about 3,400) | `ZOHO_PULL_MINUTES` (was `PSM_PULL_MINUTES`) |
 | `zoho-push` | hourly at :02 | The Zoho send batch if a batch hour has passed (still a dry run unless `ZOHO_PUSH=live`) | `ZOHO_PUSH_CLOCK` |
 | `openings` | every 10 min | The month's opening on its last day from 23:00 IST | `OPENINGS_CLOCK` |
 
@@ -30,14 +30,14 @@ The owner chose Vercel + Supabase (9 Dec 2026). The CRM is now a Next.js fronten
 | Name | Value | Why |
 |---|---|---|
 | `CRON_SECRET` | a new random value, 32+ characters | Vercel sends it with each scheduled call; without it every job answers 404 |
-| `PSM_PULL_MINUTES`, `GRIP_SYNC_MINUTES` | `0` | No threads on Vercel (the jobs do it) |
+| `PSM_PULL_MINUTES`, `ZOHO_PULL_MINUTES`, `GRIP_SYNC_MINUTES` | `0` | No threads on Vercel (the jobs do it) |
 | `ZOHO_PUSH_CLOCK`, `OPENINGS_CLOCK` | `0` | As above |
 | `ZOHO_PUSH` | `dry_run` | Until the owner's "go live" for Zoho (GO-LIVE S7) |
 | `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_API_DOMAIN`, `ZOHO_ACCOUNTS_URL` | the rotated keys | Taken from the environment before any file |
 | `GRIP_PUSH`, `GRIP_SHEET_CREDENTIALS` | absent | Writing to the Grip sheet stays a preview until GO-LIVE S5 |
 | `CRM_LOCAL_NO_LOGIN` | **never set** | Local-only; honoured only in development from 127.0.0.1 anyway |
 
-**Migrations:** `alembic upgrade head` goes to **`0025`** (checked on an empty database on 10 Dec 2026). Migration `0019` (PSM dashboard) is still uncommitted in its own session: commit it before deploying, or the chain breaks at `0020`.
+**Migrations:** `alembic upgrade head` goes to **`0026`** (0026: Zoho's field list kept a day) (checked on an empty database on 10 Dec 2026). Migration `0019` (PSM dashboard) is still uncommitted in its own session: commit it before deploying, or the chain breaks at `0020`.
 
 **Data at cutover:** the CRM's own tables (Pipeline disposition, values, weeks, targets, openings, sheet edits, closures, payments, files, history, workspace orders) are copied from this Mac with `scripts/backup_postgres.py` / `restore_postgres.py` (they hold real client data: the owner approves the copy). The Zoho copy (`zoho_records`) can be copied too or pulled fresh (`python -m backend.zoho_mirror pull --since 2025-01-01`, about an hour); the Grip sheet is no longer pulled (owner, 10 Dec 2026: everyone works in the CRM), so its 9 Dec import travels with the CRM's tables.
 

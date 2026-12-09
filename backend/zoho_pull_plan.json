@@ -1,0 +1,19 @@
+{
+  "_about": "How often each Zoho module is read, and which Lead fields (owner, 10 Dec 2026: \"3,400 API calls a day is too high, use another strategy\"). Minutes between reads: [in working hours, outside]; working hours are India time. Zoho's field list is fetched once a day, not on every read. Leads are read with only the fields the CRM uses (one Zoho call per 100 leads instead of six); the other modules whole. Used by the scheduled read (backend/jobs.py) and its local clock; a manual pull (zoho_mirror pull, POST /api/zoho/pull) reads everything at once.",
+  "workingHours": ["10:00", "20:30"],
+  "every": {
+    "Calls": [5, 30],
+    "Leads": [5, 30],
+    "Deals": [15, 60],
+    "Tasks": [15, 60]
+  },
+  "fieldListHours": 24,
+  "fields": {
+    "Leads": ["Owner", "Created_Time", "Modified_Time", "Created_By", "Modified_By", "Lead_Assigned_Date", "Lead_Status",
+              "Lead_Disposition", "Lead_Source", "Lead_Prioritisation", "Follow_Up_Date_Time", "Follow_up_Priority", "Follow_Up_Type",
+              "Last_Note", "Total_Calls", "Outgoing_Calls", "Incoming_Calls", "Missed_Calls_Count", "State", "City", "Region", "Country",
+              "Street", "Phone", "Mobile", "Email", "Salutation", "First_Name", "Last_Name", "Full_Name", "Company", "Description",
+              "Lead_ID", "Last_Activity_Time", "Tag", "Budget", "Budget_Status", "Dead_Reason", "Lead_Type", "Type_of_Space",
+              "Sales_Manager", "Campaign_Name", "Is_Duplicate", "Project_Stage", "Customer_Type", "Timeline_for_Installing_SUNROOOF"]
+  }
+}
