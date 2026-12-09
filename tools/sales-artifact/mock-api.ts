@@ -117,6 +117,17 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
     if (method === "get" && p === "/api/sales/sheet") return ok(sheet());
     if (method === "get" && p === "/api/sales/sheet/layout") return ok(snap.layout);
     if (method === "get" && p === "/api/sales/places") return ok(snap.places);
+    // Zoho's Deal fields as columns: the list, and the chosen fields' values for the leads this copy holds.
+    if (method === "get" && p === "/api/sales/columns/catalog") return ok({ fields: snap.columns || [] });
+    if (method === "get" && p === "/api/sales/columns") {
+      const want = (q.get("fields") || "").split(",").filter(Boolean);
+      const values: Record<string, Record<string, unknown>> = {};
+      for (const x of allLeads()) {
+        const v = (snap.columnValues || {})[x.dealId];
+        if (v && mine(x.sm)) values[x.dealId] = Object.fromEntries(want.filter((k) => k in v).map((k) => [k, v[k]]));
+      }
+      return ok({ values });
+    }
     if (method === "get" && p === "/api/sales/architects") return ok(snap.architects);
     if (method === "get" && p === "/api/sales/stage-form") {
       const spec = snap.stageForms[q.get("to") || ""];

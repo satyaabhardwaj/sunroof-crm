@@ -36,6 +36,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const [chosen, setMonth] = useState<string | null>(null); // the month picked; until then the latest with a target
   const [stage, setStage] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
   const [view, setView] = useView("sm-page");
   const [open, setOpen] = useState<Row | null>(null);
   const edit = useLeadChange(q.reload);
@@ -124,8 +125,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
           <ViewSwitch view={view} onChange={setView} />
         </div>
         {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
-        {view !== "calendar" && <FilterBar sheet={d} rows={all} f={filters} set={setFilters} head={head} />}
-        {view === "sheet" && <LeadsTable sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
+        {view !== "calendar" && <FilterBar sheet={d} rows={all} f={filters} set={setFilters} head={head}>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>}
+        {view === "sheet" && <LeadsTable viewKey="sm-page" columnsSlot={columnsSlot} sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
         {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
         {view === "calendar" && <SalesCalendar sm={name} leads={all} onOpenLead={setOpen} />}
       </section>

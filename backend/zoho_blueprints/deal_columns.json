@@ -1,0 +1,1112 @@
+{
+ "saved": "2026-12-09",
+ "from": "Zoho's Deal fields (settings/fields) and how full each is in the mirror since 2026-04-01",
+ "fields": [
+  {
+   "api": "Created_Time",
+   "label": "Created Time",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 1.0
+  },
+  {
+   "api": "Modified_Time",
+   "label": "Modified Time",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 1.0
+  },
+  {
+   "api": "Deal_Name",
+   "label": "Opportunity Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 1.0
+  },
+  {
+   "api": "Owner",
+   "label": "Opportunity Owner",
+   "type": "ownerlookup",
+   "group": "Linked",
+   "filled": 1.0
+  },
+  {
+   "api": "Stage",
+   "label": "Stage",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 1.0
+  },
+  {
+   "api": "Due_Amount",
+   "label": "Due Amount",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.999
+  },
+  {
+   "api": "Grand_Total_Incl_of_taxes",
+   "label": "Grand Total (Incl of taxes)",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.999
+  },
+  {
+   "api": "Pipeline",
+   "label": "Pipeline",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.999
+  },
+  {
+   "api": "Probability",
+   "label": "Probability (%)",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.999
+  },
+  {
+   "api": "Proposed_Order_Amount",
+   "label": "Proposed Order Amount",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.999
+  },
+  {
+   "api": "Tax_18",
+   "label": "Tax/VAT",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.999
+  },
+  {
+   "api": "Closing_Date",
+   "label": "Expected Closing Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.982
+  },
+  {
+   "api": "Overall_Sales_Duration",
+   "label": "Overall Sales Duration",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.982
+  },
+  {
+   "api": "Sales_Cycle_Duration",
+   "label": "Sales Cycle Duration",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.982
+  },
+  {
+   "api": "Mobile",
+   "label": "Mobile",
+   "type": "phone",
+   "group": "Contact",
+   "filled": 0.927
+  },
+  {
+   "api": "Mailing_City",
+   "label": "City",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.821
+  },
+  {
+   "api": "Last_Activity_Time",
+   "label": "Last Activity Time",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 0.755
+  },
+  {
+   "api": "Amount_With_Freight",
+   "label": "Amount With Freight",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.753
+  },
+  {
+   "api": "Freight",
+   "label": "Freight",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.753
+  },
+  {
+   "api": "Gross_Total_After_Management_Discount",
+   "label": "Gross Total After Management Discount",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.753
+  },
+  {
+   "api": "Net_Sales",
+   "label": "Net Sales",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.753
+  },
+  {
+   "api": "Lead_Qualified_Date",
+   "label": "Lead Qualified Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.75
+  },
+  {
+   "api": "Total_Quantity",
+   "label": "Total Quantity",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.75
+  },
+  {
+   "api": "Contact_Name",
+   "label": "Contact Name",
+   "type": "lookup",
+   "group": "Linked",
+   "filled": 0.748
+  },
+  {
+   "api": "Tax_Type",
+   "label": "Tax Type",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.747
+  },
+  {
+   "api": "Mailing_State",
+   "label": "State",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.738
+  },
+  {
+   "api": "Lead_Source",
+   "label": "Lead Source",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.731
+  },
+  {
+   "api": "Country_New",
+   "label": "Country New",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.727
+  },
+  {
+   "api": "Shipping_Address",
+   "label": "Shipping Address",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.718
+  },
+  {
+   "api": "Shipping_Address_Country_Region",
+   "label": "Shipping Address - Country / Region",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.712
+  },
+  {
+   "api": "PSM",
+   "label": "PSM Name",
+   "type": "userlookup",
+   "group": "Linked",
+   "filled": 0.708
+  },
+  {
+   "api": "Lead_Conversion_Time",
+   "label": "Lead Conversion Time",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.659
+  },
+  {
+   "api": "Last_Note",
+   "label": "Last Note",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.652
+  },
+  {
+   "api": "Gross_After_Discount",
+   "label": "Gross After Discount",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.637
+  },
+  {
+   "api": "Sub_Total",
+   "label": "Sub Total",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.637
+  },
+  {
+   "api": "Region",
+   "label": "Region",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.636
+  },
+  {
+   "api": "Type_of_Space1",
+   "label": "Type of Space.",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.631
+  },
+  {
+   "api": "Number_of_Unique_Areas",
+   "label": "Number of Unique Areas",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.625
+  },
+  {
+   "api": "Lead_Creation_Time",
+   "label": "Lead Creation Time",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.615
+  },
+  {
+   "api": "Lead_Detail",
+   "label": "Lead Detail",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.608
+  },
+  {
+   "api": "Quotation_Link",
+   "label": "Quotation Link",
+   "type": "website",
+   "group": "Contact",
+   "filled": 0.582
+  },
+  {
+   "api": "Lead_Type",
+   "label": "Lead Type",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.542
+  },
+  {
+   "api": "Teams",
+   "label": "Teams",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.52
+  },
+  {
+   "api": "Total_Sum_of_Due_Amount",
+   "label": "Total Sum of Due Amount",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.511
+  },
+  {
+   "api": "Billing_Address",
+   "label": "Billing Address",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.496
+  },
+  {
+   "api": "Raw_Quote_Date",
+   "label": "Raw Quote Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.494
+  },
+  {
+   "api": "Project_Stage",
+   "label": "Project Stage",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.492
+  },
+  {
+   "api": "Billing_Address_City",
+   "label": "Billing Address - City",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.485
+  },
+  {
+   "api": "Billing_Address_State_Province",
+   "label": "Billing Address - State / Province",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.484
+  },
+  {
+   "api": "Experienced_SUNROOOF_before",
+   "label": "Experienced SUNROOOF before?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.478
+  },
+  {
+   "api": "Discount",
+   "label": "Discount Percentage (%)",
+   "type": "double",
+   "group": "Numbers",
+   "filled": 0.467
+  },
+  {
+   "api": "SUNROOOF_Handover_timeline",
+   "label": "SUNROOOF Handover timeline",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.465
+  },
+  {
+   "api": "Price_discussed",
+   "label": "Price discussed?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.464
+  },
+  {
+   "api": "Budget_Sentiment",
+   "label": "Budget Sentiment",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.463
+  },
+  {
+   "api": "Primary_Need",
+   "label": "Primary Need",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.463
+  },
+  {
+   "api": "Client_Sentiment",
+   "label": "Client Sentiment",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.462
+  },
+  {
+   "api": "Discount_Amount",
+   "label": "Discount Amount",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.459
+  },
+  {
+   "api": "Sales_Manager",
+   "label": "Sales Manager",
+   "type": "userlookup",
+   "group": "Linked",
+   "filled": 0.45
+  },
+  {
+   "api": "Follow_Up_Date_Time",
+   "label": "Follow Up Date/Time",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 0.435
+  },
+  {
+   "api": "First_Name",
+   "label": "First Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.402
+  },
+  {
+   "api": "Shipping_Address_City",
+   "label": "Shipping Address - City",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.397
+  },
+  {
+   "api": "Description",
+   "label": "Description",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.391
+  },
+  {
+   "api": "Last_Name",
+   "label": "Last Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.383
+  },
+  {
+   "api": "Total_Attachments_Added",
+   "label": "Total Attachments Added",
+   "type": "rollup_summary",
+   "group": "Text",
+   "filled": 0.343
+  },
+  {
+   "api": "Decision_Maker",
+   "label": "Decision Maker?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.341
+  },
+  {
+   "api": "Opportunity_Disposition",
+   "label": "Opportunity Disposition",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.34
+  },
+  {
+   "api": "Mailing_Country",
+   "label": "Country",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.226
+  },
+  {
+   "api": "Account_Name",
+   "label": "Account Name",
+   "type": "lookup",
+   "group": "Linked",
+   "filled": 0.205
+  },
+  {
+   "api": "Shipping_Address_State_Province",
+   "label": "Shipping Address - State / Province",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.204
+  },
+  {
+   "api": "Email",
+   "label": "Email",
+   "type": "email",
+   "group": "Contact",
+   "filled": 0.187
+  },
+  {
+   "api": "Opportunity_Number",
+   "label": "Opportunity Number",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.186
+  },
+  {
+   "api": "Attachments",
+   "label": "Attachments",
+   "type": "website",
+   "group": "Contact",
+   "filled": 0.173
+  },
+  {
+   "api": "Expected_Closing_Date_Change_Counter",
+   "label": "Expected Closing Date Change Counter",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.173
+  },
+  {
+   "api": "Shipping_Address_Flat_House_No_Building_Apartment",
+   "label": "Shipping Address - Flat / House No./ Building / Apartment Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.171
+  },
+  {
+   "api": "Billing_Address_Flat_House_No_Building_Apartment_N",
+   "label": "Billing Address - Flat / House No./ Building / Apartment Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.17
+  },
+  {
+   "api": "Billing_Address_Country_Region",
+   "label": "Billing Address - Country / Region",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.169
+  },
+  {
+   "api": "Commercial",
+   "label": "Commercial",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.169
+  },
+  {
+   "api": "Drawings",
+   "label": "Drawings",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.169
+  },
+  {
+   "api": "Site_Measurement",
+   "label": "Site Measurement",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.169
+  },
+  {
+   "api": "Due",
+   "label": "Due",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.167
+  },
+  {
+   "api": "Floor",
+   "label": "Floor",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.167
+  },
+  {
+   "api": "Custom_Freight",
+   "label": "Custom Freight",
+   "type": "boolean",
+   "group": "Choices",
+   "filled": 0.165
+  },
+  {
+   "api": "Billing_Address_Zip_Postal_Code",
+   "label": "Billing Address - Zip / Postal Code",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.164
+  },
+  {
+   "api": "Shipping_Address_Zip_Postal_Code",
+   "label": "Shipping Address - Zip / Postal Code",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.162
+  },
+  {
+   "api": "Management_Discount",
+   "label": "Management Discount Proposed",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.161
+  },
+  {
+   "api": "Accessories_Amount",
+   "label": "Accessories Amount",
+   "type": "double",
+   "group": "Numbers",
+   "filled": 0.159
+  },
+  {
+   "api": "Shipping_Floor",
+   "label": "Shipping - Floor",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.157
+  },
+  {
+   "api": "Actual_Deal_Closure_Date",
+   "label": "Actual Deal Closure Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.148
+  },
+  {
+   "api": "Billing_Address_Street_Address",
+   "label": "Billing Address - Street Address",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.148
+  },
+  {
+   "api": "Shipping_Address_Street_Address",
+   "label": "Shipping Address - Street Address",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.144
+  },
+  {
+   "api": "Billing_Floor",
+   "label": "Billing - Floor",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.139
+  },
+  {
+   "api": "Dead_Reason",
+   "label": "Dead Reason",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.134
+  },
+  {
+   "api": "Google_Map_Location",
+   "label": "Google Map Location",
+   "type": "website",
+   "group": "Contact",
+   "filled": 0.126
+  },
+  {
+   "api": "Selected_Miltestone",
+   "label": "Selected Miltestone",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.124
+  },
+  {
+   "api": "Milestone_Name",
+   "label": "Milestone Name",
+   "type": "lookup",
+   "group": "Linked",
+   "filled": 0.121
+  },
+  {
+   "api": "Expected_Rafter_Installation_Date",
+   "label": "Expected Rafter Installation Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.115
+  },
+  {
+   "api": "SIte_Address",
+   "label": "SIte Address",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.106
+  },
+  {
+   "api": "Same_as_Billing_Address",
+   "label": "Same as Billing Address",
+   "type": "boolean",
+   "group": "Choices",
+   "filled": 0.089
+  },
+  {
+   "api": "Conversion_Rate",
+   "label": "No. of Accessories",
+   "type": "percent",
+   "group": "Numbers",
+   "filled": 0.077
+  },
+  {
+   "api": "Mailing_Zip",
+   "label": "Pin Code",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.077
+  },
+  {
+   "api": "Management_Discount_Approved1",
+   "label": "Management Discount Approved.",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.073
+  },
+  {
+   "api": "Mailing_Street",
+   "label": "Street Address",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.07
+  },
+  {
+   "api": "GST_Number",
+   "label": "Billing GST Number",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.06
+  },
+  {
+   "api": "Activity_Date",
+   "label": "Activity Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.052
+  },
+  {
+   "api": "Area_of_Concern",
+   "label": "Area of Concern",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Customer_okay_with_each_area_starting_price_of_2_7",
+   "label": "Customer okay with each area starting price of ₹ 2.7 Lakh onwards?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Each_area_tentative_pricing_given_to_the_customer",
+   "label": "Each area tentative pricing given to the customer based on their requirement?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Installation_video_shared",
+   "label": "Installation video shared?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Layout_available",
+   "label": "Layout available?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Pricing_video_shared",
+   "label": "Pricing video shared?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Project_Nature",
+   "label": "Project Nature",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Qualification_Customer_Type",
+   "label": "Qualification Customer Type",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Qualification_Lead_Created_At",
+   "label": "Qualification Lead Created At",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 0.052
+  },
+  {
+   "api": "Qualification_Lead_Notes",
+   "label": "Qualification Lead Notes",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.052
+  },
+  {
+   "api": "Qualification_Tentative_Total",
+   "label": "Qualification Tentative Total",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.052
+  },
+  {
+   "api": "Starting_price_of_SUNROOOF_for_each_area_informed",
+   "label": "Starting price of SUNROOOF for each area informed to the customer?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "WS_Call_Date",
+   "label": "WS Call Date",
+   "type": "date",
+   "group": "Dates",
+   "filled": 0.052
+  },
+  {
+   "api": "WS_Call_Time",
+   "label": "WS Call Time",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.052
+  },
+  {
+   "api": "Qualification_Area_Count",
+   "label": "Qualification Area Count",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Before_Tax",
+   "label": "Qualification Before Tax",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Console_Cost",
+   "label": "Qualification Console Cost",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Console_Count",
+   "label": "Qualification Console Count",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_GST",
+   "label": "Qualification GST",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_PSM_Notes",
+   "label": "Qualification PSM Notes",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Pricing_Notes",
+   "label": "Qualification Pricing Notes",
+   "type": "textarea",
+   "group": "Notes",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Pricing_Revision",
+   "label": "Qualification Pricing Revision",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Remote_Cost",
+   "label": "Qualification Remote Cost",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Remote_Count",
+   "label": "Qualification Remote Count",
+   "type": "integer",
+   "group": "Numbers",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Rooms_Status",
+   "label": "Qualification Rooms Status",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Timeline",
+   "label": "Qualification Timeline",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Total_Pricing_Agreed",
+   "label": "Qualification Total Pricing Agreed",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_Transport_Cost",
+   "label": "Qualification Transport Cost",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.051
+  },
+  {
+   "api": "Qualification_WS_Call_Primed",
+   "label": "Qualification WS Call Primed",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.051
+  },
+  {
+   "api": "Price_High",
+   "label": "Price High (%)",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.049
+  },
+  {
+   "api": "Did_the_customer_see_our_product_in_our_EC_before",
+   "label": "Did the customer see our product in our EC before buying?",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.047
+  },
+  {
+   "api": "Qualification_Handover_Status",
+   "label": "Qualification Handover Status",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.044
+  },
+  {
+   "api": "Registered_Name",
+   "label": "Registered Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.044
+  },
+  {
+   "api": "Contact_Person_Name",
+   "label": "Contact Person Name",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.043
+  },
+  {
+   "api": "Priority_Type",
+   "label": "Priority Type",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.043
+  },
+  {
+   "api": "Visit_Call_Type",
+   "label": "Visit/Call Type",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.043
+  },
+  {
+   "api": "Visit_Call_Date_Time",
+   "label": "Visit/Call Date/Time",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 0.042
+  },
+  {
+   "api": "Architect_Commission",
+   "label": "Architect Commission",
+   "type": "formula",
+   "group": "Worked out",
+   "filled": 0.038
+  },
+  {
+   "api": "Architect_Commission_Percent",
+   "label": "Architect Commission %",
+   "type": "percent",
+   "group": "Numbers",
+   "filled": 0.038
+  },
+  {
+   "api": "Layout_Link",
+   "label": "Layout Link",
+   "type": "website",
+   "group": "Contact",
+   "filled": 0.03
+  },
+  {
+   "api": "EC_Visited",
+   "label": "EC Visited",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.024
+  },
+  {
+   "api": "Magppie_SM_Name",
+   "label": "Magppie SM Name",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.023
+  },
+  {
+   "api": "Architect_Refferal",
+   "label": "Architect Refferal",
+   "type": "lookup",
+   "group": "Linked",
+   "filled": 0.022
+  },
+  {
+   "api": "Qualification_Measurement_Unit",
+   "label": "Qualification Measurement Unit",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.022
+  },
+  {
+   "api": "Architect_Involved",
+   "label": "Architect Involved",
+   "type": "boolean",
+   "group": "Choices",
+   "filled": 0.021
+  },
+  {
+   "api": "Site_in_charge_Phone",
+   "label": "Site in charge Phone",
+   "type": "phone",
+   "group": "Contact",
+   "filled": 0.019
+  },
+  {
+   "api": "Phone",
+   "label": "Alternate Mobile Number",
+   "type": "phone",
+   "group": "Contact",
+   "filled": 0.018
+  },
+  {
+   "api": "Qualification_Handover_At",
+   "label": "Qualification Handover At",
+   "type": "datetime",
+   "group": "Dates",
+   "filled": 0.017
+  },
+  {
+   "api": "Qualification_Handover_By",
+   "label": "Qualification Handover By",
+   "type": "userlookup",
+   "group": "Linked",
+   "filled": 0.017
+  },
+  {
+   "api": "Qualification_Handover_Origin",
+   "label": "Qualification Handover Origin",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.017
+  },
+  {
+   "api": "Qualification_Handover_Request",
+   "label": "Qualification Handover Request",
+   "type": "text",
+   "group": "Text",
+   "filled": 0.017
+  },
+  {
+   "api": "Qualification_False_Ceiling",
+   "label": "Qualification False Ceiling",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.014
+  },
+  {
+   "api": "Total_Amount_Received",
+   "label": "Total Amount Received",
+   "type": "currency",
+   "group": "Money",
+   "filled": 0.013
+  },
+  {
+   "api": "Qualification_Exceptional_Pricing",
+   "label": "Qualification Exceptional Pricing",
+   "type": "picklist",
+   "group": "Choices",
+   "filled": 0.012
+  }
+ ]
+}

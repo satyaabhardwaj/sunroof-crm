@@ -86,6 +86,14 @@ def main():
                     items[k] += c.get(k, [])
             a = b + timedelta(days=1)
         snap['calendar'][sm] = items
+    # Zoho's Deal fields that can be columns, and their values on every lead (25 fields a call).
+    snap['columns'] = get('/api/sales/columns/catalog')['fields']
+    snap['columnValues'] = {}
+    apis = [f['api'] for f in snap['columns']]
+    for i in range(0, len(apis), 25):
+        part = get('/api/sales/columns?fields=%s' % q(','.join(apis[i:i + 25])))['values']
+        for deal, vals in part.items():
+            snap['columnValues'].setdefault(deal, {}).update({k: v for k, v in vals.items() if v not in (None, '')})
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(snap, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print('wrote %s (%d KB): %d leads, %d orders, %d stage forms' % (OUT, OUT.stat().st_size // 1024, len(leads), len(snap['money']), len(snap['stageForms'])))

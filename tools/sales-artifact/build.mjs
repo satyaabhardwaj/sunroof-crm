@@ -42,6 +42,7 @@ if (!head) {
   snap.pi = Object.fromEntries(Object.entries(snap.pi).filter(([k]) => deals.has(k.split("|")[0])));
   snap.calendar = { [who]: snap.calendar[who] };
   snap.incentive = Object.fromEntries(Object.entries(snap.incentive).filter(([k]) => k.split("|")[1] === who));
+  snap.columnValues = Object.fromEntries(Object.entries(snap.columnValues || {}).filter(([d]) => deals.has(d)));
   snap.layout = { styles: [], dxfs: [], tabs: [] }; // the Master Sheet's layout (team names, Google's figures) is not on their page
 }
 if (months) {
@@ -53,6 +54,7 @@ if (months) {
     snap.sheet.rows[sm].forEach((x) => keep.add(x.dealId));
   }
   snap.money = Object.fromEntries(Object.entries(snap.money).filter(([k]) => keep.has(k)));
+  snap.columnValues = Object.fromEntries(Object.entries(snap.columnValues || {}).filter(([d]) => keep.has(d)));
   snap.pi = Object.fromEntries(Object.entries(snap.pi).filter(([k]) => keep.has(k.split("|")[0])));
   for (const c of Object.values(snap.calendar)) {
     if (!c) continue;

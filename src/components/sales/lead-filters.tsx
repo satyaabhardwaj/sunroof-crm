@@ -45,7 +45,7 @@ function counted(rows: Row[], key: (r: Row) => string | null | undefined): [stri
   return [...m].sort((a, b) => b[1] - a[1]);
 }
 
-export function FilterBar({ sheet, rows, f, set, head, showSm }: { sheet: SalesSheet; rows: Row[]; f: Filters; set: (f: Filters) => void; head: boolean; showSm?: boolean }) {
+export function FilterBar({ sheet, rows, f, set, head, showSm, children }: { sheet: SalesSheet; rows: Row[]; f: Filters; set: (f: Filters) => void; head: boolean; showSm?: boolean; children?: React.ReactNode }) {
   const put = (patch: Partial<Filters>) => set({ ...f, ...patch });
   const pill = (label: string, key: keyof Filters, list: [string, number][], all = rows.length) => (
     <FilterPill label={label} value={f[key]} onChange={(v) => put({ [key]: v })} options={[["", `All · ${all}`], ...list.map(([v, n]): [string, string] => [v, `${v} · ${n}`])]} />
@@ -66,6 +66,7 @@ export function FilterBar({ sheet, rows, f, set, head, showSm }: { sheet: SalesS
       {pill("Lead source", "source", counted(rows, (r) => r.Source))}
       {pill("Region", "region", counted(rows, (r) => r.Region))}
       {head && pill("Disposition", "disp", [...sheet.config.dispositions, "—"].map((x): [string, number] => [x, rows.filter((r) => (r.Pipeline_Disposition ?? "—") === x).length]))}
+      {children}
       {active && (
         <button type="button" className="h-9 rounded-full px-3 text-footnote font-medium text-brand-ink hover:underline" onClick={() => set(NO_FILTERS)}>
           Clear all ×

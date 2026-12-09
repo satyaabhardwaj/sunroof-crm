@@ -1,13 +1,15 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Columns3 } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
 import { apiError, createApiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useStageMove } from "./stage-dialog";
 import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
 import { tone, zohoChip } from "./tones";
+import { ColumnsPanel, isZoho, useColumns, useZohoCatalog, useZohoValues, zohoApi, ZohoCell, type BuiltIn } from "./lead-columns";
 
 /*
  * The sales sheet's pieces in the prototype's look (8 Dec 2026), shared by a sales manager's page and Master data:
@@ -77,110 +79,175 @@ export function FilterPill({ label, value, onChange, options }: { label: string;
   );
 }
 
-/** The leads table. `showSm` adds the sales manager (Master data); `head` shows and edits Pipeline disposition. */
+/** The leads table. `showSm` adds the sales manager (Master data); `head` shows and edits Pipeline disposition.
+ *  Its columns are the person's own (lead-columns.tsx): the table's own and any of Zoho's sales fields, in their order. */
 export function LeadsTable({
-  sheet, rows, head, showSm = false, saving = null, onOpen, onChange,
+  sheet, rows, head, showSm = false, saving = null, onOpen, onChange, viewKey = "leads", columnsSlot,
 }: {
   sheet: SalesSheet; rows: Row[]; head: boolean; showSm?: boolean;
   /** The lead whose change is being saved: its dropdowns wait. */
   saving?: string | null;
   onOpen: (r: Row) => void; onChange: (r: Row, column: Column, value: string) => void;
+  /** Which page's arrangement of columns to keep ("sm-page", "master-data"). */
+  viewKey?: string;
+  /** Where the Columns button goes (the filter line, beside Region); above the table when not given. */
+  columnsSlot?: HTMLElement | null;
 }) {
   const [shown, setShown] = useState(150);
-  if (!rows.length) return <EmptyState title="No lead here" description="Nothing matches. Clear a filter or the search." />;
+  const [arranging, setArranging] = useState(false);
+  const builtIns = useMemo<BuiltIn[]>(
+    () => [
+      { id: "sno", label: "S.No" }, { id: "client", label: "Client Name" }, ...(showSm ? [{ id: "sm", label: "Sales manager" }] : []),
+      { id: "qualified", label: "Month of Qualification" }, ...(head ? [{ id: "pipeline", label: "Pipeline Disposition" }] : []),
+      { id: "stage", label: "Stage" }, { id: "value", label: "Value (₹)" }, { id: "week", label: "Week of Closure" }, { id: "source", label: "Lead Source" },
+    ],
+    [showSm, head],
+  );
+  const cols = useColumns(viewKey + (head ? "" : ":sm"), builtIns);
+  const catalog = useZohoCatalog();
+  const zohoValues = useZohoValues(cols.shown);
+  const field = (id: string) => catalog.data?.find((f) => f.api === zohoApi(id));
+  const columnsButton = (
+    <button type="button" onClick={() => setArranging(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-footnote shadow-1 hover:border-brand">
+      <Columns3 aria-hidden className="size-3.5 text-muted-foreground" />
+      <span className="text-muted-foreground">Columns:</span>
+      <span className="font-semibold">{cols.custom ? "Yours" : "Standard"}</span>
+    </button>
+  );
+  const placed = columnsSlot ? createPortal(columnsButton, columnsSlot) : <div className="flex items-center justify-end">{columnsButton}</div>;
+  const panel = <ColumnsPanel open={arranging} onClose={() => setArranging(false)} builtIns={builtIns} cols={cols} />;
+  if (!rows.length)
+    return (
+      <>
+        {columnsSlot && placed}
+        <EmptyState title="No lead here" description="Nothing matches. Clear a filter or the search." />
+        {panel}
+      </>
+    );
   const { stageTones, dispositionTones, dispositions, fyStartMonth, sources, zohoColours } = sheet.config;
-  const cols = ["S.No", "Client Name", ...(showSm ? ["Sales manager"] : []), "Month of Qualification", ...(head ? ["Pipeline Disposition"] : []), "Stage", "Value (₹)", "Week of Closure", "Lead Source", ""];
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const title = (id: string) => (isZoho(id) ? field(id)?.label ?? zohoApi(id) : builtIns.find((b) => b.id === id)?.label ?? id);
+  const right = (id: string) => id === "value" || (isZoho(id) && ["currency", "formula", "double", "integer", "rollup_summary"].includes(field(id)?.type ?? ""));
+
+  const cell = (id: string, r: Row, i: number) => {
+    const now = stageOf(r), st = tone(stageTones[now]), who = r.Client_Name ?? "the lead";
+    switch (id) {
+      case "sno":
+        return <td key={id} className="tabular px-3 py-2.5 text-muted-foreground">{i + 1}</td>;
+      case "client":
+        return (
+          <td key={id} className="max-w-[240px] px-3 py-2.5">
+            <button type="button" onClick={(e) => { stop(e); onOpen(r); }} className="block max-w-full truncate text-left font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+              {r.Client_Name ?? "—"}
+            </button>
+            <span className="flex items-center gap-1.5 truncate text-footnote text-muted-foreground">
+              {r.Region && (
+                <span className={cn("shrink-0 rounded-full px-1.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(zohoColours?.Region?.[r.Region])}>
+                  {r.Region}
+                </span>
+              )}
+              <span className="truncate">{[r.Area, r.Mobile].filter(Boolean).join(" · ") || " "}</span>
+            </span>
+          </td>
+        );
+      case "sm":
+        return <td key={id} className="whitespace-nowrap px-3 py-2.5">{r.sm}</td>;
+      case "qualified":
+        return (
+          <td key={id} className="px-3 py-2.5">
+            {r.Date_Given ? <span className={cn("rounded-full px-2.5 py-0.5 text-footnote font-medium", tone("sky").pill)}>{new Date(r.Date_Given).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span> : "—"}
+          </td>
+        );
+      case "pipeline":
+        return (
+          <td key={id} className="px-3 py-2.5" onClick={stop}>
+            <InlineSelect disabled={saving === r.dealId} label={`Pipeline disposition of ${who}`} value={r.Pipeline_Disposition ?? ""} options={["", ...dispositions]} tone={tone(dispositionTones[r.Pipeline_Disposition ?? ""]).pill} onChange={(v) => onChange(r, "Pipeline_Disposition", v)} />
+          </td>
+        );
+      case "stage":
+        return (
+          <td key={id} className="px-3 py-2.5" onClick={stop}>
+            {now === "Closed" ? (
+              <span className={cn("inline-flex rounded-full px-2.5 py-1 text-footnote font-medium", st.pill)}>Closed</span>
+            ) : (
+              <InlineSelect disabled={saving === r.dealId} label={`Stage of ${who}`} value={now} options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]} tone={st.pill} onChange={(v) => v && onChange(r, "Zoho_Disposition", v)} />
+            )}
+          </td>
+        );
+      case "value":
+        return <td key={id} className="tabular px-3 py-2.5 text-right font-semibold">{r.Value ? rupees(Number(r.Value)) : "—"}</td>;
+      case "week": {
+        const counts = weekMonth(r.Closure_Week, fyStartMonth);
+        return (
+          <td key={id} className="px-3 py-2.5">
+            {r.Closure_Week ? (
+              <span className={cn("whitespace-nowrap rounded-full px-2.5 py-0.5 text-footnote font-medium", tone("slate").pill)} title={r.Closure_Week + (counts ? " · counts in " + monthLabel(counts) : "")}>
+                {shortWeek(r.Closure_Week)}
+              </span>
+            ) : (
+              "—"
+            )}
+          </td>
+        );
+      }
+      case "source":
+        return (
+          <td key={id} className="px-3 py-2.5">
+            <span className={cn("rounded-full px-2.5 py-0.5 text-footnote font-medium", tone(r.Lead_Source === sources[0] ? "violet" : "blue").pill)}>{r.Lead_Source ?? "—"}</span>
+            {r.Source && (
+              <span className={cn("mt-1 block w-fit max-w-[170px] truncate rounded-full px-2 py-0.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(zohoColours?.Lead_Source?.[r.Source])}>
+                {r.Source}
+              </span>
+            )}
+          </td>
+        );
+      default: {
+        const f = field(id), v = zohoValues.data?.[r.dealId]?.[zohoApi(id)];
+        return (
+          <td key={id} className={cn("px-3 py-2.5", right(id) && "text-right")}>
+            {zohoValues.isLoading ? <span className="text-muted-foreground">…</span> : <ZohoCell field={f} value={v} colours={zohoColours?.[zohoApi(id)]} />}
+          </td>
+        );
+      }
+    }
+  };
+
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-1">
-      <table className="w-full min-w-[1000px] text-callout">
-        <thead className="text-footnote text-muted-foreground">
-          <tr className="border-b border-border">
-            {cols.map((c, i) => (
-              <th key={i} scope="col" className={cn("whitespace-nowrap px-3 py-2.5 font-medium", c === "Value (₹)" ? "text-right" : "text-left")}>
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.slice(0, shown).map((r, i) => {
-            const now = stageOf(r);
-            const st = tone(stageTones[now]);
-            const counts = weekMonth(r.Closure_Week, fyStartMonth);
-            const who = r.Client_Name ?? "the lead";
-            return (
-              <tr key={r.dealId} onClick={() => onOpen(r)} className={cn("cursor-pointer border-b border-border/50 last:border-0 hover:brightness-[.98]", st.row)}>
-                <td className="tabular px-3 py-2.5 text-muted-foreground">{i + 1}</td>
-                <td className="max-w-[240px] px-3 py-2.5">
-                  <button type="button" onClick={(e) => { stop(e); onOpen(r); }} className="block max-w-full truncate text-left font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-                    {r.Client_Name ?? "—"}
-                  </button>
-                  <span className="flex items-center gap-1.5 truncate text-footnote text-muted-foreground">
-                    {r.Region && (
-                      <span className={cn("shrink-0 rounded-full px-1.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(zohoColours?.Region?.[r.Region])}>
-                        {r.Region}
-                      </span>
-                    )}
-                    <span className="truncate">{[r.Area, r.Mobile].filter(Boolean).join(" · ") || " "}</span>
-                  </span>
-                </td>
-                {showSm && <td className="whitespace-nowrap px-3 py-2.5">{r.sm}</td>}
-                <td className="px-3 py-2.5">
-                  {r.Date_Given ? <span className={cn("rounded-full px-2.5 py-0.5 text-footnote font-medium", tone("sky").pill)}>{new Date(r.Date_Given).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span> : "—"}
-                </td>
-                {head && (
-                  <td className="px-3 py-2.5" onClick={stop}>
-                    <InlineSelect disabled={saving === r.dealId} label={`Pipeline disposition of ${who}`} value={r.Pipeline_Disposition ?? ""} options={["", ...dispositions]} tone={tone(dispositionTones[r.Pipeline_Disposition ?? ""]).pill} onChange={(v) => onChange(r, "Pipeline_Disposition", v)} />
-                  </td>
-                )}
-                <td className="px-3 py-2.5" onClick={stop}>
-                  {now === "Closed" ? (
-                    <span className={cn("inline-flex rounded-full px-2.5 py-1 text-footnote font-medium", st.pill)}>Closed</span>
-                  ) : (
-                    <InlineSelect
-                      disabled={saving === r.dealId}
-                      label={`Stage of ${who}`}
-                      value={now}
-                      options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]}
-                      tone={st.pill}
-                      onChange={(v) => v && onChange(r, "Zoho_Disposition", v)}
-                    />
-                  )}
-                </td>
-                <td className="tabular px-3 py-2.5 text-right font-semibold">{r.Value ? rupees(Number(r.Value)) : "—"}</td>
-                <td className="px-3 py-2.5">
-                  {r.Closure_Week ? (
-                    <span className={cn("whitespace-nowrap rounded-full px-2.5 py-0.5 text-footnote font-medium", tone("slate").pill)} title={r.Closure_Week + (counts ? " · counts in " + monthLabel(counts) : "")}>
-                      {shortWeek(r.Closure_Week)}
-                    </span>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="px-3 py-2.5">
-                  <span className={cn("rounded-full px-2.5 py-0.5 text-footnote font-medium", tone(r.Lead_Source === sources[0] ? "violet" : "blue").pill)}>{r.Lead_Source ?? "—"}</span>
-                  {r.Source && (
-                    <span className={cn("mt-1 block w-fit max-w-[170px] truncate rounded-full px-2 py-0.5 text-[11px] font-medium", tone("slate").pill)} style={zohoChip(zohoColours?.Lead_Source?.[r.Source])}>
-                      {r.Source}
-                    </span>
-                  )}
-                </td>
+    <div className="grid gap-2">
+      {placed}
+      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-1">
+        <table className="w-full min-w-[1000px] text-callout">
+          <thead className="text-footnote text-muted-foreground">
+            <tr className="border-b border-border">
+              {cols.shown.map((id) => (
+                <th key={id} scope="col" className={cn("whitespace-nowrap px-3 py-2.5 font-medium", right(id) ? "text-right" : "text-left")}>
+                  {title(id)}
+                  {isZoho(id) && <span className="ml-1 align-super text-[9px] font-semibold text-sky-700">Z</span>}
+                </th>
+              ))}
+              <th aria-hidden className="w-6" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, shown).map((r, i) => (
+              <tr key={r.dealId} onClick={() => onOpen(r)} className={cn("cursor-pointer border-b border-border/50 last:border-0 hover:brightness-[.98]", tone(stageTones[stageOf(r)]).row)}>
+                {cols.shown.map((id) => cell(id, r, i))}
                 <td className="px-2 py-2.5 text-muted-foreground">
                   <ChevronRight aria-hidden className="size-4" />
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {rows.length > shown && (
-        <div className="border-t border-border p-3 text-center">
-          <button type="button" className="text-callout font-medium text-primary" onClick={() => setShown(shown + 150)}>
-            Show {Math.min(150, rows.length - shown)} more of {rows.length - shown}
-          </button>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+        {rows.length > shown && (
+          <div className="border-t border-border p-3 text-center">
+            <button type="button" className="text-callout font-medium text-primary" onClick={() => setShown(shown + 150)}>
+              Show {Math.min(150, rows.length - shown)} more of {rows.length - shown}
+            </button>
+          </div>
+        )}
+      </div>
+      {panel}
     </div>
   );
 }

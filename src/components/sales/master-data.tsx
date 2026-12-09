@@ -25,6 +25,7 @@ export function MasterData() {
   const query = useMemo(() => parseQuery(search), [search]);
   const [stage, setStage] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
   const [view, setView] = useView("master-data");
   const [open, setOpen] = useState<Row | null>(null);
   const edit = useLeadChange(q.reload);
@@ -50,8 +51,8 @@ export function MasterData() {
         <ViewSwitch view={view} onChange={setView} />
       </header>
       {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
-      <FilterBar sheet={d} rows={rows} f={filters} set={setFilters} head={head} showSm />
-      {view === "sheet" && <LeadsTable sheet={d} rows={list} head={head} showSm saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
+      <FilterBar sheet={d} rows={rows} f={filters} set={setFilters} head={head} showSm>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>
+      {view === "sheet" && <LeadsTable viewKey="master-data" columnsSlot={columnsSlot} sheet={d} rows={list} head={head} showSm saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
       {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
       {view === "calendar" &&
         (filters.sm ? (

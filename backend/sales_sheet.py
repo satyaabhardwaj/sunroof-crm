@@ -195,6 +195,8 @@ def register(app, engine, who, settings=None):
     from .sales_calendar import register as register_calendar
     register_calendar(app, engine, access, team)
     crm_bin.register(app, engine, access)
+    from .sales_columns import register as register_columns
+    register_columns(app, engine, access, team, fy_start)
     sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
