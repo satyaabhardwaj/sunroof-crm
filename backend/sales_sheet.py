@@ -177,11 +177,19 @@ def deal_keys():
 SLIM = "(select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from jsonb_each(data) where key = any(:keys))"
 
 
+BIDI = re.compile('[\u200e\u200f\u202a-\u202e\u2066-\u2069]')  # text-direction marks (phone numbers pasted from WhatsApp)
+
+
+def clean(v):
+    """A Zoho text as the pages show it: without invisible text-direction marks, which can reorder what is shown."""
+    return BIDI.sub('', v).strip() if isinstance(v, str) else v
+
+
 def first(data, keys):
     for k in keys:
-        v = data.get(k)
+        v = clean(data.get(k))
         if isinstance(v, dict):
-            v = v.get('name')
+            v = clean(v.get('name'))
         if v not in (None, '', []):
             return v
     return None

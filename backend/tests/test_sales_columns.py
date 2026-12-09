@@ -22,3 +22,9 @@ def test_the_saved_list_is_sales_fields_only_with_zohos_labels():
     assert {'Client_Sentiment', 'Budget_Sentiment', 'Net_Sales'} <= apis
     assert not any(C.TECHNICAL.match(a) for a in apis)
     assert all(f['filled'] >= C.MIN_FILLED and f['label'] and f['group'] for f in fields)
+
+
+def test_invisible_text_direction_marks_are_removed():
+    assert C.plain('\u202a07017555785\u202c') == '07017555785'
+    from backend.sales_sheet import first
+    assert first({'Mobile': '\u202a+91 98765 43210\u202c'}, ['Mobile']) == '+91 98765 43210'

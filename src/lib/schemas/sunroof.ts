@@ -12,7 +12,7 @@ const required = (max: number, message = "Required.") => text(max).min(1, messag
 const optionalText = (max: number) => text(max).optional();
 const paise = (label = "Amount") =>
   z
-    .number({ invalid_type_error: `Enter a valid ${label.toLowerCase()}.`, required_error: `Enter the ${label.toLowerCase()}.` })
+    .number({ error: (issue) => (issue.input === undefined ? `Enter the ${label.toLowerCase()}.` : `Enter a valid ${label.toLowerCase()}.`) })
     .int("Use whole paise.")
     .max(100_000_000_000, `${label} is too large.`);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date.");

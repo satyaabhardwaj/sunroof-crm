@@ -67,3 +67,13 @@ describe("uploadType", () => {
     expect(uploadType("client_pdf", { name: "v1.pdf", size: 21 * 1024 * 1024 })).toEqual({ error: "Use a file up to 20 MB." });
   });
 });
+
+describe("amount messages (zod 4)", () => {
+  it("says what is wrong: missing or not a number", async () => {
+    const { staffUpdateSchema } = await import("../schemas/sunroof");
+    const shape = (staffUpdateSchema as unknown as { shape: Record<string, { safeParse: (v: unknown) => { success: boolean; error?: { issues: { message: string }[] } } }> }).shape;
+    const target = shape.target;
+    expect(target.safeParse("ten").error?.issues[0].message).toBe("Enter a valid monthly target.");
+    expect(target.safeParse(100).success).toBe(true);
+  });
+});

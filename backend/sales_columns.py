@@ -74,7 +74,8 @@ def plain(v):
         return ', '.join(str(plain(x)) for x in v if x not in (None, ''))
     if isinstance(v, bool):
         return 'Yes' if v else 'No'
-    return v
+    from .sales_sheet import clean
+    return clean(v)
 
 
 def register(app, engine, access, team, fy_start):
