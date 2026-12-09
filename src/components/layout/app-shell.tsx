@@ -31,7 +31,7 @@ const todayLong = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", w
  */
 export function AppShell({ email, role, children }: { email: string; role: string; children: React.ReactNode }) {
   const path = usePathname() || "/";
-  const { data } = useWorkspace();
+  const { data, isError } = useWorkspace();
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const setUser = useUi((s) => s.setUser);
   // Preferences (pinned views, sidebar) belong to the person signed in.
@@ -120,6 +120,15 @@ export function AppShell({ email, role, children }: { email: string; role: strin
       </Link>
     );
   };
+
+  // Until the workspace says whose login this is, and for the sales team (sent on to their own pages), none of this shell
+  // shows: a salesperson signing in used to see Design's Tasks for a moment first (owner, 10 Dec 2026).
+  if ((!data && !isError) || access === "sales-head" || access === "sales-manager")
+    return (
+      <div className="grid min-h-dvh place-items-center bg-background" aria-busy="true" aria-label="Opening your workspace">
+        <span className="size-6 animate-spin rounded-full border-2 border-muted border-t-foreground motion-reduce:animate-none" />
+      </div>
+    );
 
   return (
     <>

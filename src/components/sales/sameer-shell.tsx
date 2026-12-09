@@ -89,8 +89,10 @@ export function SameerShell({
     <div className="sales-ui min-h-dvh bg-background">
       <header ref={header} className="sticky top-0 z-30 print:hidden">
         {/* A translucent material the page scrolls under (Apple's floating chrome); solid when less transparency is asked for. */}
-        <div className="glass-bar relative text-white">
-          <div className="relative mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+        <div className="glass-bar relative overflow-hidden text-white">
+          {/* A Sunrooof photo behind the bar (owner, 10 Dec 2026: "a little bigger, with the Sunrooof backdrop"). */}
+          <div aria-hidden className="topbar-photo" />
+          <div className="relative mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:h-[76px] sm:flex-nowrap sm:py-0 lg:px-6">
             <Link
               href={home}
               className="flex shrink-0 items-center gap-3 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e3b04b]"
@@ -99,7 +101,7 @@ export function SameerShell({
               <img
                 src="/brand/sunrooof-logo-white.png"
                 alt="Sunrooof"
-                className="h-[18px] w-auto"
+                className="h-[22px] w-auto drop-shadow-[0_1px_8px_rgba(0,0,0,0.4)]"
               />
               <span className="hidden border-l border-white/20 pl-3 text-footnote text-white/70 md:inline">
                 {sm ? "Sales manager" : "Sales Head"}
