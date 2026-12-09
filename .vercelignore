@@ -22,3 +22,10 @@ supabase/.branches
 windows-helper
 *.zip
 **/*.log
+.next
+_reference
+.claude
+.gstack
+**/store*.json
+**/seed.json
+**/__tests__
