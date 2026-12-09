@@ -1,47 +1,66 @@
-/* Sign-in page: Sunrooof photos looping behind a frosted-glass card (owner, 10 Dec 2026). Laid over login.css, which is a
-   built bundle; add photos as backdrop-<n>.webp/.jpg here and list them in login.html's data-photos. */
+/* Sign-in page (owner, 10 Dec 2026): Sunrooof photos (from sunrooof.com) drifting and cross-fading behind one centred
+   frosted-glass card with the white logo above it. Laid over login.css, which is a built bundle; photos are listed in
+   login.html's data-photos. */
 .auth-backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #0f1733; }
 .auth-backdrop i { position: absolute; inset: -6%; background-size: cover; background-position: center; opacity: 0;
   transition: opacity 2.4s ease; will-change: transform, opacity; }
 .auth-backdrop i.on { opacity: 1; animation: auth-drift 14s ease-in-out both; }
 .auth-backdrop::after { content: ""; position: absolute; inset: 0;
-  background: linear-gradient(110deg, rgba(10,16,40,.62) 0%, rgba(10,16,40,.28) 48%, rgba(10,16,40,.5) 100%); }
+  background: radial-gradient(ellipse at 50% 45%, rgba(10,16,40,.18) 0%, rgba(10,16,40,.55) 70%, rgba(10,16,40,.72) 100%); }
 @keyframes auth-drift { from { transform: scale(1.04) translate(var(--fx, 0), var(--fy, 0)); } to { transform: scale(1.16) translate(var(--tx, 0), var(--ty, 0)); } }
 
+/* One centred column: logo, card. */
 #auth-root { position: relative; z-index: 1; }
-.auth-layout { --auth-page: transparent; background: transparent !important; }
-.auth-brand { background: transparent !important; color: #fff; }
-.auth-brand::after { border-color: rgba(255,255,255,.18) !important; box-shadow: none !important; }
-.auth-brand .auth-eyebrow, .auth-brand-detail, .auth-brand-foot { color: rgba(255,255,255,.78) !important; }
-.auth-brand-title { color: #fff !important; text-shadow: 0 2px 24px rgba(0,0,0,.25); }
-.auth-brand .sunroof-auth-logo img { filter: brightness(0) invert(1); }
+.auth-layout { --auth-page: transparent; background: transparent !important; display: flex !important; flex-direction: column;
+  align-items: center; justify-content: center; gap: 28px; min-height: 100dvh; padding: 32px 16px; }
+.auth-brand { background: transparent !important; padding: 0 !important; display: block !important; min-height: 0 !important; overflow: visible !important; }
+.auth-brand::after, .auth-brand-copy, .auth-brand-foot, .auth-brand .auth-eyebrow, .auth-brand-title, .auth-brand-detail { display: none !important; }
+.auth-brand .sunrooof-brand { display: block; width: 220px; height: 34px; margin: 0 auto;
+  background: url("/auth-assets/logo-white.webp") center / contain no-repeat; filter: drop-shadow(0 2px 12px rgba(0,0,0,.35)); }
+.auth-brand .sunrooof-brand svg { visibility: hidden; }
+.auth-content { padding: 0 !important; width: 100%; display: flex; justify-content: center; }
 
+/* The glass card. */
 .auth-card {
-  --auth-ink: #fff; --auth-muted: rgba(255,255,255,.78); --auth-line: rgba(255,255,255,.28); --auth-edge: rgba(255,255,255,.32);
-  --auth-link: #f2c66d; --auth-hover: rgba(255,255,255,.12); --auth-focus: #f2c66d;
-  background: rgba(255,255,255,.12) !important; color: #fff !important;
-  border: 1px solid rgba(255,255,255,.3) !important; border-top-color: rgba(255,255,255,.55) !important;
-  backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%);
-  box-shadow: 0 30px 80px rgba(5,10,30,.45), inset 0 1px 0 rgba(255,255,255,.25) !important;
+  --auth-ink: #fff; --auth-muted: rgba(255,255,255,.74); --auth-line: rgba(255,255,255,.22); --auth-edge: rgba(255,255,255,.3);
+  --auth-link: #f2c66d; --auth-hover: rgba(255,255,255,.1); --auth-focus: #f2c66d;
+  width: min(100%, 440px) !important; border-radius: 28px !important; padding: 36px 36px 28px !important;
+  background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)) !important; color: #fff !important;
+  border: 1px solid rgba(255,255,255,.24) !important; border-top-color: rgba(255,255,255,.5) !important;
+  backdrop-filter: blur(32px) saturate(180%); -webkit-backdrop-filter: blur(32px) saturate(180%);
+  box-shadow: 0 40px 100px rgba(5,10,30,.5), inset 0 1px 0 rgba(255,255,255,.3) !important;
 }
-.auth-card h1, .auth-card h2, .auth-card strong, .auth-card label, .auth-card legend { color: #fff !important; }
-.auth-card p, .auth-card .auth-hint, .auth-card .auth-trust, .auth-card .auth-eyebrow, .auth-card .auth-footer,
-.auth-card .auth-view-note, .auth-card span { color: rgba(255,255,255,.8) !important; }
+.auth-card h1 { color: #fff !important; font-size: 30px !important; line-height: 36px !important; letter-spacing: -0.02em; margin-top: 4px !important; }
+.auth-card h2, .auth-card strong, .auth-card label, .auth-card legend { color: #fff !important; }
+.auth-card p, .auth-card .auth-hint, .auth-card .auth-intro, .auth-card .auth-view-note, .auth-card span { color: rgba(255,255,255,.76) !important; }
+.auth-card .auth-eyebrow { color: #f2c66d !important; letter-spacing: .18em; font-size: 11px !important; }
+.auth-card .auth-trust { color: rgba(255,255,255,.7) !important; font-size: 12px !important; }
+.auth-card .auth-footer { border-color: rgba(255,255,255,.16) !important; color: rgba(255,255,255,.55) !important; font-size: 12px !important; text-align: center; }
+.auth-card .auth-footer * { color: rgba(255,255,255,.55) !important; }
 .auth-card a, .auth-card .auth-link-button { color: #f2c66d !important; }
+
 .auth-card input, .auth-card select {
-  background: rgba(255,255,255,.14) !important; color: #fff !important; border-color: rgba(255,255,255,.35) !important; }
-.auth-card input::placeholder { color: rgba(255,255,255,.55); }
-.auth-card input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: 0 0 0 40px rgba(40,50,90,.9) inset !important; }
+  background: rgba(255,255,255,.1) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.28) !important;
+  border-radius: 14px !important; height: 48px; }
+.auth-card input:focus { border-color: #f2c66d !important; box-shadow: 0 0 0 3px rgba(242,198,109,.25) !important; outline: none; }
+.auth-card input::placeholder { color: rgba(255,255,255,.5); }
+.auth-card input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: 0 0 0 40px rgba(40,50,90,.92) inset !important; }
 .auth-card button:not(.auth-link-button):not(.auth-view-choices button) {
-  background: #f2c66d !important; color: #0f1733 !important; border-color: #f2c66d !important; font-weight: 600; }
-.auth-view-choices button { background: rgba(255,255,255,.1) !important; border-color: rgba(255,255,255,.3) !important; color: #fff !important; }
-.auth-view-choices button:hover, .auth-view-choices button[aria-pressed=true] { background: rgba(255,255,255,.22) !important; border-color: #f2c66d !important; }
-.auth-footer { border-color: rgba(255,255,255,.22) !important; }
+  background: #f2c66d !important; color: #0f1733 !important; border: 0 !important; border-radius: 14px !important; font-weight: 600; height: 48px; }
+.auth-card .auth-password button { height: auto; border-radius: 10px !important; background: rgba(255,255,255,.16) !important; color: #fff !important; }
+
+.auth-view-choices { gap: 12px !important; }
+.auth-view-choices button { background: rgba(255,255,255,.08) !important; border: 1px solid rgba(255,255,255,.22) !important;
+  border-radius: 20px !important; color: #fff !important; padding: 20px !important; text-align: left;
+  transition: background .2s ease, border-color .2s ease, transform .2s ease; }
+.auth-view-choices button:hover, .auth-view-choices button:focus-visible { background: rgba(255,255,255,.16) !important; border-color: #f2c66d !important; transform: translateY(-2px); }
+.auth-view-choices button svg { color: #f2c66d; }
+.auth-view-choices strong { font-size: 16px !important; }
+.auth-view-choices span { font-size: 13px !important; line-height: 18px; }
+.auth-change-view { background: rgba(255,255,255,.14) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.3) !important;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .auth-feedback[role=alert] { color: #ffd2cc !important; }
 
-@media (prefers-reduced-motion: reduce) { .auth-backdrop i.on { animation: none; } .auth-backdrop i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .auth-backdrop i.on { animation: none; } .auth-backdrop i { transition: none; } .auth-view-choices button { transition: none; } }
 @media (prefers-reduced-transparency: reduce) {
-  .auth-card { background: rgba(20,28,60,.94) !important; backdrop-filter: none; -webkit-backdrop-filter: none; } }
-/* The logo is a picture on white: swap in the white logo over the photo. */
-.auth-brand .sunrooof-brand { display: inline-block; background: url("/auth-assets/logo-white.webp") left center / contain no-repeat; }
-.auth-brand .sunrooof-brand svg { visibility: hidden; filter: none; }
+  .auth-card { background: rgba(20,28,60,.95) !important; backdrop-filter: none; -webkit-backdrop-filter: none; } }
