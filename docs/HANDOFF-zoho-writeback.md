@@ -22,7 +22,7 @@ A deal's queued changes go at once, instead of at the next batch, when all three
 | Amount approved | `sales_marks.pipeline_disposition = 'Closed'` (the Sales Head approves the closure and its value; this drives achieved and incentives) | The sheet, leads table or Master data (`POST /api/sales/sheet/lead`); an Admin's history recover (import of a saved day) |
 | Amount closed / finalised | The CRM order's bank / management split is set (`obv` + `bankPct`, so the bank amount for Zoho is known) | The Accounts money form (`/api/sunroof/orders/{id}/money`); Sales' split (`/api/sales/orders/{deal}/money`); background: `link_order` after Zoho creates the order, which sends that deal's next changes in the same run |
 
-**Assumption to confirm:** "approved" = the Sales Head's Closed, and "finalised" = the split set. If you meant another field (for example Zoho's `Management_Discount_Approved1`), change `qualifies()` in one place.
+**Confirmed by the owner (9 Dec 2026):** "approved" = the Sales Head's Closed, "finalised" = the split set.
 
 Orders imported from Zoho have no CRM closure form, so they never qualify for the immediate send. Their changes go with the batch.
 
@@ -88,6 +88,6 @@ npx next build && npx next start -p 4303 -H 127.0.0.1
 
 ## Waiting for your "go live"
 
-1. Confirm the condition mapping above and the stage map in `zoho_push_map.json`.
+1. Confirm the stage map in `zoho_push_map.json` (the condition mapping is confirmed).
 2. Point the backend at a Zoho **sandbox** and run one batch with `ZOHO_PUSH=live`, to see real answers.
 3. Then production: `ZOHO_PUSH=live` in `.env.local`, restart the backend. Writes stay off until then.
