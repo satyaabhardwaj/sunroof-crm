@@ -207,6 +207,16 @@ def upsert(db, module, rows):
                                    updated_by = excluded.updated_by, updated_at = now()""", [m for m in marks if m[1]])
 
 
+def fresh(db, module, ids):
+    """Drop the ids the mirror already holds at that Modified_Time. Zoho's If-Modified-Since includes the newest record of the
+    last pull, so without this every quiet 5-minute pull fetched it again: about 21 Zoho calls a run for nothing (10 Dec 2026)."""
+    if not ids:
+        return ids
+    have = {r[0]: r[1] for r in db.execute("""select id, modified_time from zoho_records where module = %s and id = any(%s)""",
+                                           (module, [str(x['id']) for x in ids]))}
+    return [x for x in ids if str(x['id']) not in have or have[str(x['id'])] is None or ts(x.get('Modified_Time')) != have[str(x['id'])]]
+
+
 def pull(modules=None, since=None, log=print):
     z = Zoho()
     totals = {}
@@ -216,7 +226,7 @@ def pull(modules=None, since=None, log=print):
             try:
                 row = db.execute('select last_modified from zoho_sync where module = %s', (module,)).fetchone()
                 after = since or (row[0].isoformat() if row and row[0] else None)
-                ids = z.changed_ids(module, after)
+                ids = fresh(db, module, z.changed_ids(module, after))
                 names = z.fields(module) if ids else []
                 newest, n = (row[0] if row else None), 0
                 for i in range(0, len(ids), 100):
