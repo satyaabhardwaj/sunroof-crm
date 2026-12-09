@@ -22,6 +22,8 @@ have sent; nothing reaches Zoho. Abhishek's brief: nothing writes to Zoho withou
 
     python -m backend.zoho_push status        what is queued, what each batch did or would do
     python -m backend.zoho_push run           send (or dry-run) the queue now
+    python -m backend.zoho_push check         the connection to Zoho, without writing: signs in, reads every module the
+                                              CRM writes to, and shows what the next live batch would send
 """
 import json
 import os
@@ -600,11 +602,41 @@ def status(engine):
         print('mode:', 'LIVE (writes to Zoho)' if live() else 'dry run (nothing is sent to Zoho)', '· batches at', batch_hours(), 'IST')
 
 
+WRITES_TO = ('Deals', 'Notes', MAP['module'], MAP['orderAmount']['module'], MAP['payments']['module'])
+
+
+def check(engine, out=print):
+    """Proves the Zoho connection end to end with GETs only, and previews the next live batch (nothing is claimed,
+    marked or sent). Returns True when every module the CRM writes to could be read."""
+    from .zoho_mirror import Zoho
+    z, ok = Zoho(), True
+    for module in dict.fromkeys(WRITES_TO):
+        status, payload = z.get(module, {'fields': 'id', 'per_page': 1})
+        fine = status in (200, 204)
+        ok &= fine
+        out('%-20s %s' % (module, 'reachable' if fine else 'NOT reachable (%s: %s)' % (status, str(payload)[:120])))
+    with engine.connect() as db:
+        rows = [dict(r._mapping) for r in db.execute(text(
+            "select id, module, zoho_id, crm_ref, action, payload, reason from zoho_outbox where status = 'queued' order by id"))]
+    requests = merged(rows)
+    out('')
+    out('Next live batch: %d request(s) from %d queued change(s); %d wait for a deal Zoho has not made yet.'
+        % (len(requests), len(rows), sum(1 for q in requests if waits_for_deal(q))))
+    for q in requests[:20]:
+        out('  %-6s %-18s %-22s %s' % ('PUT' if q['action'] == 'update' else 'POST', q['module'], q['zoho_id'] or '(new)', json.dumps(q['payload'], ensure_ascii=False)[:90]))
+    out('')
+    out('Mode: %s. Live writing needs ZOHO_PUSH=live and a Zoho key with write permission (ZohoCRM.modules.ALL);'
+        ' the reads above do not prove write permission.' % ('LIVE' if live() else 'dry run, nothing is sent'))
+    return ok
+
+
 def main(argv=None):
     from sqlalchemy import create_engine
     from .zoho_mirror import database_url
     engine = create_engine(database_url().replace('postgresql://', 'postgresql+psycopg://', 1))
     cmd = (argv or sys.argv[1:] or ['status'])[0]
+    if cmd == 'check':
+        sys.exit(0 if check(engine) else 1)
     if cmd == 'run':
         print(run_batch(engine, force=True))
     status(engine)

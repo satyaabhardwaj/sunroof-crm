@@ -38,3 +38,18 @@
 ## Decisions that use today's defaults until the owner decides
 
 Rafter dispatch gate (SM 100%, AVP 100%, Founder 95%); large site size (not set); minimum skill 4; one visit per executive; dispatch done by the Factory login; measurement checklist typed by staff; sessions end 12 hours after sign-in and after 20 idle minutes.
+
+## Sales go-live (9 Dec 2026)
+
+Ready in the code, nothing live. Each step waits for the owner.
+
+| # | Step | Command / where | Who | Done |
+|---|---|---|---|---|
+| S1 | Fill each person's email in `.local/sales-logins.csv` (Sameer and the 13 sales managers; made by `python -m backend.sales_logins template`) | the file, on this Mac | Owner | ☐ |
+| S2 | Create and link their logins; temporary passwords land in `.local/sales-logins-passwords.txt` (share each privately) | `python -m backend.sales_logins apply` (hosted: with exported configuration and `--confirm-target`) | Operator | ☐ |
+| S3 | Turn sign-in back on: remove `CRM_LOCAL_NO_LOGIN=1` from `.env.local`, restart the backend | `.env.local` | Operator | ☐ |
+| S4 | Check the Zoho connection (GETs only; shows the next batch) | `python -m backend.zoho_push check` | Operator | ☑ 9 Dec: Deals, Notes, Orders V2, Payment Milestones reachable |
+| S5 | A Zoho key with write permission (`ZohoCRM.modules.ALL`), replacing the read-only one in `.local/zoho.env` | Zoho API console | Owner | ☐ |
+| S6 | Confirm the stage map (`backend/zoho_push_map.json`) and try one batch on a Zoho sandbox | `ZOHO_PUSH=live` on the sandbox only | Owner + operator | ☐ |
+| S7 | Go live with Zoho writes: `ZOHO_PUSH=live` in `.env.local`, restart; batches every 3 hours, at once when a deal is closed, approved and finalised | `.env.local` | Owner's yes | ☐ |
+| S8 | Choose where it runs: this Mac with a private https link, or Vercel + Supabase (gates B and C in DEPLOYMENT.md) | — | Owner | ☐ |
