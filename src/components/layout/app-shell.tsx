@@ -59,7 +59,9 @@ export function AppShell({ email, role, children }: { email: string; role: strin
   const elsewhere = !!access && DEPARTMENTS.includes(access) && DEPARTMENTS.includes(section) && section !== access;
   useEffect(() => {
     const access = data?.access as Department | undefined;
-    if (access && DEPARTMENTS.includes(access) && (path === "/" || (DEPARTMENTS.includes(section) && section !== access)))
+    // The sales team has no page in this shell (no tasks, no Design): Sameer and each sales manager always go to their own.
+    const sales = access === "sales-head" || access === "sales-manager";
+    if (access && DEPARTMENTS.includes(access) && (sales || path === "/" || (DEPARTMENTS.includes(section) && section !== access)))
       router.replace(DEPARTMENT_NAV[access].href);
   }, [data?.access, path, section, router]);
 

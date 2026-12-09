@@ -1,0 +1,47 @@
+/* Sign-in page: Sunrooof photos looping behind a frosted-glass card (owner, 10 Dec 2026). Laid over login.css, which is a
+   built bundle; add photos as backdrop-<n>.webp/.jpg here and list them in login.html's data-photos. */
+.auth-backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #0f1733; }
+.auth-backdrop i { position: absolute; inset: -6%; background-size: cover; background-position: center; opacity: 0;
+  transition: opacity 2.4s ease; will-change: transform, opacity; }
+.auth-backdrop i.on { opacity: 1; animation: auth-drift 14s ease-in-out both; }
+.auth-backdrop::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(110deg, rgba(10,16,40,.62) 0%, rgba(10,16,40,.28) 48%, rgba(10,16,40,.5) 100%); }
+@keyframes auth-drift { from { transform: scale(1.04) translate(var(--fx, 0), var(--fy, 0)); } to { transform: scale(1.16) translate(var(--tx, 0), var(--ty, 0)); } }
+
+#auth-root { position: relative; z-index: 1; }
+.auth-layout { --auth-page: transparent; background: transparent !important; }
+.auth-brand { background: transparent !important; color: #fff; }
+.auth-brand::after { border-color: rgba(255,255,255,.18) !important; box-shadow: none !important; }
+.auth-brand .auth-eyebrow, .auth-brand-detail, .auth-brand-foot { color: rgba(255,255,255,.78) !important; }
+.auth-brand-title { color: #fff !important; text-shadow: 0 2px 24px rgba(0,0,0,.25); }
+.auth-brand .sunroof-auth-logo img { filter: brightness(0) invert(1); }
+
+.auth-card {
+  --auth-ink: #fff; --auth-muted: rgba(255,255,255,.78); --auth-line: rgba(255,255,255,.28); --auth-edge: rgba(255,255,255,.32);
+  --auth-link: #f2c66d; --auth-hover: rgba(255,255,255,.12); --auth-focus: #f2c66d;
+  background: rgba(255,255,255,.12) !important; color: #fff !important;
+  border: 1px solid rgba(255,255,255,.3) !important; border-top-color: rgba(255,255,255,.55) !important;
+  backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: 0 30px 80px rgba(5,10,30,.45), inset 0 1px 0 rgba(255,255,255,.25) !important;
+}
+.auth-card h1, .auth-card h2, .auth-card strong, .auth-card label, .auth-card legend { color: #fff !important; }
+.auth-card p, .auth-card .auth-hint, .auth-card .auth-trust, .auth-card .auth-eyebrow, .auth-card .auth-footer,
+.auth-card .auth-view-note, .auth-card span { color: rgba(255,255,255,.8) !important; }
+.auth-card a, .auth-card .auth-link-button { color: #f2c66d !important; }
+.auth-card input, .auth-card select {
+  background: rgba(255,255,255,.14) !important; color: #fff !important; border-color: rgba(255,255,255,.35) !important; }
+.auth-card input::placeholder { color: rgba(255,255,255,.55); }
+.auth-card input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: 0 0 0 40px rgba(40,50,90,.9) inset !important; }
+.auth-card button:not(.auth-link-button):not(.auth-view-choices button) {
+  background: #f2c66d !important; color: #0f1733 !important; border-color: #f2c66d !important; font-weight: 600; }
+.auth-view-choices button { background: rgba(255,255,255,.1) !important; border-color: rgba(255,255,255,.3) !important; color: #fff !important; }
+.auth-view-choices button:hover, .auth-view-choices button[aria-pressed=true] { background: rgba(255,255,255,.22) !important; border-color: #f2c66d !important; }
+.auth-footer { border-color: rgba(255,255,255,.22) !important; }
+.auth-feedback[role=alert] { color: #ffd2cc !important; }
+
+@media (prefers-reduced-motion: reduce) { .auth-backdrop i.on { animation: none; } .auth-backdrop i { transition: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .auth-card { background: rgba(20,28,60,.94) !important; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+/* The logo is a picture on white: swap in the white logo over the photo. */
+.auth-brand .sunrooof-brand { display: inline-block; background: url("/auth-assets/logo-white.webp") left center / contain no-repeat; }
+.auth-brand .sunrooof-brand svg { visibility: hidden; filter: none; }

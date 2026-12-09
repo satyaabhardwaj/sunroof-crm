@@ -7,7 +7,7 @@ import { ApiError, createApiClient } from "@/lib/api-client";
 import type { Department, Workspace } from "@/types/sunroof";
 import { useUi } from "./use-ui-store";
 
-export const DEPARTMENTS: Department[] = ["design", "design-head", "measurement", "accounts", "factory", "sales-head"];
+export const DEPARTMENTS: Department[] = ["design", "design-head", "measurement", "accounts", "factory", "sales-head", "sales-manager"];
 export const workspaceKey = (department: string) => ["workspace", department] as const;
 
 /** The department in the URL (/design, /accounts…). The server still decides what the user may see. */

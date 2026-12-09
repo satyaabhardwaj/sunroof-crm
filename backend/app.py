@@ -262,7 +262,7 @@ def create_app(settings=None, engine=None, authenticator=None, recovery_sender=N
     def auth_asset(filename:str):
         root=(ROOT/'backend/web/assets').resolve()
         target=(root/filename).resolve()
-        if target.parent!=root or target.suffix not in {'.js','.css'} or not target.is_file():
+        if target.parent!=root or target.suffix not in {'.js','.css','.webp','.jpg'} or not target.is_file():  # photos: the sign-in backdrop
             raise HTTPException(404,'Not found.')
         return FileResponse(target)
 
