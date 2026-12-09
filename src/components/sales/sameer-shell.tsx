@@ -10,7 +10,7 @@ import {
   Plus,
   Sheet as SheetIcon,
   Table2,
-  Trash2,
+  History,
   UserRound,
   Users,
 } from "lucide-react";
@@ -20,7 +20,7 @@ import { useIdleSession } from "@/hooks/use-idle-session";
 import { useRealtime } from "@/hooks/use-realtime";
 import { cn } from "@/lib/utils";
 import { NewOrderDialog } from "./new-order-dialog";
-import { BinPanel } from "./bin-screen";
+import { RecentChanges } from "./recent-changes";
 
 const TABS = [
   { href: "/sales-head", label: "Master Sheet", icon: SheetIcon },
@@ -54,7 +54,7 @@ export function SameerShell({
 }) {
   const path = usePathname() || "/sales-head";
   const [newOrder, setNewOrder] = useState(false);
-  const [binOpen, setBinOpen] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
   const router = useRouter();
   // Which pages this login gets: the Sales Head's, or one sales manager's own (backend/sales_sheet.py /api/sales/me).
   const me = useQuery({
@@ -161,12 +161,12 @@ export function SameerShell({
               <div id="topbar-tools" className="flex items-center empty:hidden" />
               <button
                 type="button"
-                onClick={() => setBinOpen(true)}
-                aria-label={sm ? "Bin: what was deleted (view only)" : "Bin: deleted leads, calendar entries and files"}
-                title="Bin"
+                onClick={() => setChangesOpen(true)}
+                aria-label="Recent changes (view only)"
+                title="Recent changes"
                 className="grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/[.08] hover:text-white"
               >
-                <Trash2 aria-hidden className="size-[18px]" />
+                <History aria-hidden className="size-[18px]" />
               </button>
               <NotificationBell department="sales-head" />
               <ProfileMenu
@@ -182,7 +182,7 @@ export function SameerShell({
         {children}
       </main>
       <NewOrderDialog open={newOrder} onClose={() => setNewOrder(false)} />
-      <BinPanel open={binOpen} onClose={() => setBinOpen(false)} />
+      <RecentChanges open={changesOpen} onClose={() => setChangesOpen(false)} />
     </div>
   );
 }

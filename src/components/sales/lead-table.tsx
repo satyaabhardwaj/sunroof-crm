@@ -8,7 +8,7 @@ import { apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useStageMove } from "./stage-dialog";
 import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
-import { tone, zohoChip } from "./tones";
+import { dispositionColour, stageColour, tone, zohoChip } from "./tones";
 import { clearDisposition, DispositionDialog, dispositionLabel, type DispositionAsk } from "./disposition-dialog";
 import { ColumnsPanel, isZoho, useColumns, useZohoCatalog, useZohoValues, zohoApi, ZohoCell, type BuiltIn } from "./lead-columns";
 
@@ -76,7 +76,7 @@ export function DispositionPills({ sheet, rows, value, onChange }: { sheet: Sale
     <div role="tablist" aria-label="Pipeline disposition" className="flex flex-wrap gap-1.5 rounded-2xl bg-surface/70 p-1.5 shadow-1">
       <Pill on={!value} onClick={() => onChange("")} label="All dispositions" n={rows.length} />
       {sheet.config.dispositions.map((d) => (
-        <Pill key={d} on={value === d} onClick={() => onChange(value === d ? "" : d)} label={dispositionLabel(sheet, d)} n={rows.filter((r) => r.Pipeline_Disposition === d).length} dot={tone(tones[d]).dot} />
+        <Pill key={d} on={value === d} onClick={() => onChange(value === d ? "" : d)} label={dispositionLabel(sheet, d)} n={rows.filter((r) => r.Pipeline_Disposition === d).length} dot={tone(tones[d]).dot} dotStyle={dispositionColour(sheet.config, d)} />
       ))}
       <Pill on={value === "—"} onClick={() => onChange(value === "—" ? "" : "—")} label="Not marked" n={rows.filter((r) => !r.Pipeline_Disposition).length} />
     </div>
@@ -89,7 +89,7 @@ export function StagePills({ sheet, rows, stage, onStage }: { sheet: SalesSheet;
     <div role="tablist" aria-label="Stage" className="flex flex-wrap gap-1.5 rounded-2xl bg-surface/70 p-1.5 shadow-1">
       <Pill on={!stage} onClick={() => onStage(null)} label="All" n={rows.length} />
       {sheet.stageChoices.map((s) => (
-        <Pill key={s} on={stage === s} onClick={() => onStage(stage === s ? null : s)} label={s} n={rows.filter((r) => stageOf(r) === s).length} dot={tone(sheet.config.stageTones[s]).dot} />
+        <Pill key={s} on={stage === s} onClick={() => onStage(stage === s ? null : s)} label={s} n={rows.filter((r) => stageOf(r) === s).length} dot={tone(sheet.config.stageTones[s]).dot} dotStyle={stageColour(sheet.config, s)} />
       ))}
     </div>
   );
@@ -195,16 +195,16 @@ export function LeadsTable({
       case "pipeline":
         return (
           <td key={id} className="px-3 py-2.5" onClick={stop}>
-            <InlineSelect disabled={saving === r.dealId || !(sheet.canEdit || sheet.me)} label={`Pipeline disposition of ${who}`} value={r.Pipeline_Disposition ?? ""} options={["", ...dispositions]} labels={(d) => dispositionLabel(sheet, d)} tone={tone(dispositionTones[r.Pipeline_Disposition ?? ""]).pill} onChange={(v) => onChange(r, "Pipeline_Disposition", v)} />
+            <InlineSelect disabled={saving === r.dealId || !(sheet.canEdit || sheet.me)} label={`Pipeline disposition of ${who}`} value={r.Pipeline_Disposition ?? ""} options={["", ...dispositions]} labels={(d) => dispositionLabel(sheet, d)} tone={tone(dispositionTones[r.Pipeline_Disposition ?? ""]).pill} style={dispositionColour(sheet.config, r.Pipeline_Disposition)} onChange={(v) => onChange(r, "Pipeline_Disposition", v)} />
           </td>
         );
       case "stage":
         return (
           <td key={id} className="px-3 py-2.5" onClick={stop}>
             {now === "Closed" ? (
-              <span className={cn("inline-flex rounded-full px-2.5 py-1 text-footnote font-medium", st.pill)}>Closed</span>
+              <span className={cn("inline-flex rounded-full px-2.5 py-1 text-footnote font-semibold", st.pill)} style={stageColour(sheet.config, now)}>Closed</span>
             ) : (
-              <InlineSelect disabled={saving === r.dealId} label={`Stage of ${who}`} value={now} options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]} tone={st.pill} onChange={(v) => v && onChange(r, "Zoho_Disposition", v)} />
+              <InlineSelect disabled={saving === r.dealId} label={`Stage of ${who}`} value={now} options={sheet.stageChoices.includes(now) ? sheet.stageChoices : [now, ...sheet.stageChoices]} tone={st.pill} style={stageColour(sheet.config, now)} onChange={(v) => v && onChange(r, "Zoho_Disposition", v)} />
             )}
           </td>
         );
@@ -290,9 +290,9 @@ export function LeadsTable({
 export const FLAT = "appearance-none border-0 bg-transparent bg-none p-0 shadow-none outline-none ring-0 focus:ring-0";
 
 /** A pill that is a dropdown: the row's value in its colour; picking another saves it at once. */
-function InlineSelect({ label, value, options, labels, tone: cls, disabled, onChange }: { label: string; value: string; options: string[]; labels?: (o: string) => string; tone: string; disabled?: boolean; onChange: (v: string) => void }) {
+function InlineSelect({ label, value, options, labels, tone: cls, style, disabled, onChange }: { label: string; value: string; options: string[]; labels?: (o: string) => string; tone: string; style?: React.CSSProperties; disabled?: boolean; onChange: (v: string) => void }) {
   return (
-    <label className={cn("relative inline-flex h-8 items-center rounded-full pl-3 pr-7 text-footnote font-medium", cls, disabled && "opacity-60")}>
+    <label className={cn("relative inline-flex h-8 items-center rounded-full pl-3 pr-7 text-footnote font-medium", cls, style && "font-semibold", disabled && "opacity-60")} style={style}>
       <span className="sr-only">{label}</span>
       <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(FLAT, "max-w-[150px] cursor-pointer truncate disabled:cursor-wait")}>
         {options.map((o) => (
@@ -306,7 +306,7 @@ function InlineSelect({ label, value, options, labels, tone: cls, disabled, onCh
   );
 }
 
-function Pill({ on, onClick, label, n, dot }: { on: boolean; onClick: () => void; label: string; n: number; dot?: string }) {
+function Pill({ on, onClick, label, n, dot, dotStyle }: { on: boolean; onClick: () => void; label: string; n: number; dot?: string; dotStyle?: React.CSSProperties }) {
   return (
     <button
       type="button"
@@ -315,7 +315,7 @@ function Pill({ on, onClick, label, n, dot }: { on: boolean; onClick: () => void
       onClick={onClick}
       className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-footnote transition-colors", on ? "border-brand bg-surface font-semibold text-brand-ink shadow-1" : "border-transparent text-muted-foreground hover:text-foreground")}
     >
-      {dot && <span aria-hidden className={cn("size-2 rounded-full", dot)} />}
+      {dot && <span aria-hidden className={cn("size-2 rounded-full", dot)} style={dotStyle && { backgroundColor: dotStyle.backgroundColor }} />}
       {label}
       <span className="tabular text-muted-foreground">{n}</span>
     </button>

@@ -120,13 +120,14 @@ def register(app, engine, access, deal_row, page_stage):
         stay: a form revisited on a lead that is already past it (a closed lead's qualification form): its answers are
         saved and sent, the lead keeps its stage (owner, 9 Dec 2026: "revisit each and every stage")."""
         change = dict(fields) if stay else dict(fields, Stage=stage)
+        before = db.execute(text("select data->>'Stage' from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar()
         db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"), {'p': json.dumps(change), 'i': deal_id})
         zoho_push.enqueue(db, 'Deals', deal_id, deal_id, 'update', change, why)
         if note:
             zoho_push.queue_note(db, deal_id, note, why)
         if not stay:
-            from .sales_sheet import follow_stage
-            follow_stage(db, deal_id, page_stage(stage), by)
+            from .sales_sheet import stage_moved
+            stage_moved(db, deal_id, before, page_stage(stage), by)
 
     # ---- Lead Qualification Form (Zoho's Raw Quote) -------------------------------------------------------------------------------------------------------
 

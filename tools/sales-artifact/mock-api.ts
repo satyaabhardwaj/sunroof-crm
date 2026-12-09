@@ -16,9 +16,10 @@ type State = {
   forms: Record<string, { quote?: any; plan?: any; closure?: any; closedAt?: string }>;
   events: Record<string, any[]>; gone: string[]; files: Record<string, any[]>; money: Record<string, any>;
   bin: any[]; edits: Record<string, string>; targets: Record<string, Record<string, number>>; n: number;
+  changes: any[];
 };
 
-const fresh = (): State => ({ leads: {}, added: {}, hidden: [], forms: {}, events: {}, gone: [], files: {}, money: {}, bin: [], edits: {}, targets: {}, n: 0 });
+const fresh = (): State => ({ leads: {}, added: {}, hidden: [], forms: {}, events: {}, gone: [], files: {}, money: {}, bin: [], edits: {}, targets: {}, n: 0, changes: [] });
 
 export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
   const key = "sunrooof-artifact:" + (who.kind === "head" ? "sameer" : who.sm) + ":" + snap.built;
@@ -74,14 +75,27 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
     };
   }
 
+  /** A change made in this copy, for Recent changes (as backend/sales_changes.py keeps them). */
+  function logChange(dealId: string | null, what: string, before: unknown, after: unknown) {
+    const shown = (v: unknown) => (v == null || v === "" ? null : String(v));
+    if (shown(before) === shown(after)) return;
+    const x = dealId ? allLeads().find((l) => l.dealId === dealId) : null;
+    st.changes.unshift({ id: ++st.n, at: new Date().toISOString(), by: who.kind === "sm" ? who.sm : "You", dealId, client: x?.Client_Name ?? null, sm: x?.sm ?? null, what, before: shown(before), after: shown(after) });
+  }
+
   /** A stage move as the CRM saves it: the sheet's Zoho disposition, the sales pages' stage, the answers on the lead. */
   function moveTo(dealId: string, page: string, fields?: Record<string, any>) {
     const zoho = sheet0.zohoChoices.includes(page) ? page : "Design Discussion"; // the Master Sheet counts the qualification form under Design Discussion
+    const was = allLeads().find((l) => l.dealId === dealId);
+    logChange(dealId, "Zoho disposition", was?.Stage, page);
     const p = (st.leads[dealId] ||= {});
     Object.assign(p, { Stage: page, Zoho_Disposition: zoho, Zoho_Stage: page });
-    // A stage move sets the matching Pipeline disposition, never Closed (a deliberate mark), as the CRM does (follow_stage).
+    // The Zoho disposition changed: the Pipeline disposition follows it, Closed included, as the CRM does (follow_stage).
     const disp = Object.entries<string[]>(sheet0.config.dispositionStages || {}).find(([, stages]) => stages.includes(page))?.[0];
-    if (disp && disp !== "Closed") p.Pipeline_Disposition = disp;
+    if (disp) {
+      logChange(dealId, "Pipeline disposition", was?.Pipeline_Disposition, disp);
+      p.Pipeline_Disposition = disp;
+    }
     if (fields?.Follow_Up_Date_Time) p.Follow_Up = fields.Follow_Up_Date_Time;
     if (fields?.Lead_Source) p.Source = fields.Lead_Source;
   }
@@ -144,10 +158,15 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
         if (body.stay) Object.assign((st.leads[x.dealId] ||= {}), body.fields?.Follow_Up_Date_Time ? { Follow_Up: body.fields.Follow_Up_Date_Time } : {}); // revisited: answers only
         else moveTo(x.dealId, body.value, body.fields);
       }
-      else (st.leads[x.dealId] ||= {})[body.column] = body.column === "Value" ? Number(String(body.value ?? "").replace(/[₹,\s]/g, "")) || null : body.value;
+      else {
+        const v = body.column === "Value" ? Number(String(body.value ?? "").replace(/[₹,\s]/g, "")) || null : body.value;
+        logChange(x.dealId, ({ Pipeline_Disposition: "Pipeline disposition", Value: "Value", Closure_Week: "Week of closure" } as Record<string, string>)[body.column] ?? body.column, x[body.column], v);
+        (st.leads[x.dealId] ||= {})[body.column] = v;
+      }
       save();
       return ok({ ok: true, queued: false });
     }
+    if (method === "get" && p === "/api/sales/changes") return ok({ changes: st.changes });
     if (method === "post" && p === "/api/sales/sheet/disposition") {
       const x = lead(body.dealId);
       if (!x) return fail(404, "Unknown lead.");
@@ -155,6 +174,11 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
       if (d && !sheet0.config.dispositions.includes(d)) return fail(422, "Choose one of: " + sheet0.config.dispositions.join(", "));
       if (d && !(sheet0.config.weeks || []).includes(body.week)) return fail(422, "Week of closure: choose one of the weeks.");
       if (d && !(Number(body.value) > 0)) return fail(422, "Value: the order value is needed.");
+      logChange(x.dealId, "Pipeline disposition", x.Pipeline_Disposition, d);
+      if (d) {
+        logChange(x.dealId, "Value", x.Value, Number(body.value));
+        logChange(x.dealId, "Week of closure", x.Closure_Week, body.week);
+      }
       Object.assign(p2, d ? { Pipeline_Disposition: d, Value: Number(body.value), Closure_Week: body.week } : { Pipeline_Disposition: null });
       save();
       return ok({ ok: true });
@@ -162,7 +186,10 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
     if (method === "post" && p === "/api/sales/sheet/target") {
       if (who.kind !== "head") return fail(403, "This belongs to the Sales Head.");
       const sm = Object.entries<string>(sheet0.smIds).find(([, v]) => v === body.smId)?.[0];
-      if (sm) (st.targets[sm] ||= {})[body.month] = body.amount;
+      if (sm) {
+        logChange(null, `Target · ${sm} · ${body.month}`, (st.targets[sm] || {})[body.month] ?? sheet0.targets[sm]?.[body.month], body.amount);
+        (st.targets[sm] ||= {})[body.month] = body.amount;
+      }
       save();
       return ok({ ok: true });
     }

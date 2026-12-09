@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import crm_bin, sales_history, stage_form, zoho_push
+from . import crm_bin, sales_changes as changes, sales_history, stage_form, zoho_push
 from .sales_quote import config as quote_config
 from .places import places as load_places
 
@@ -87,20 +87,69 @@ def closure_weeks():
     return []
 
 
+def sheet_row(deal, mark):
+    """A lead's Value and Week of closure as the sheet shows them: the Sales Head's (or the sales manager's) own where
+    set, else Zoho's amount and the week of its closing date."""
+    z = CFG['zoho']['fields']
+    closed_on = first(deal, z['Closure_Date'])
+    return {'Value': float(mark.value) if mark and mark.value is not None else first(deal, z['Value']),
+            'Closure_Week': mark.closure_week if mark and mark.closure_week else (fy_week(str(closed_on)[:10]) if closed_on else None)}
+
+
+@lru_cache(maxsize=1)
+def sheet_colours():
+    """The Google Sheet's own colours for the Pipeline and Zoho disposition columns, read from its conditional formatting
+    on a sales manager's tab ({'pipeline': {disposition: {bg, fg}}, 'zoho': {sheet label: {bg, fg}}}), so the sales pages
+    look as the sheet does."""
+    cols = {n: c for c, n in CFG['dataColumns'].items()}
+    tab = next(t for t in layout()['tabs'] if t['name'] != CFG['masterTab'])
+    dxfs = layout()['dxfs']
+
+    def colour(col, value):
+        for rule in tab.get('cf') or []:
+            first_ref = rule['sqref'].split(':')[0]
+            last_col = re.sub(r'\d', '', rule['sqref'].split(':')[-1])
+            if not (first_ref[0] <= col <= last_col and first_ref[1:] == str(CFG['dataFirstRow'])):
+                continue
+            exact = re.fullmatch(r'\w+\d+="(.*)"', rule.get('f') or '')
+            hit = (exact and exact.group(1) == value) or (rule['type'] == 'containsText' and rule['text'] and rule['text'].lower() in value.lower())
+            if hit:
+                d = dxfs[rule['dxf']]
+                return {'bg': d.get('fill'), 'fg': (d.get('font') or {}).get('c')}
+        return None
+    labels = public(CFG['zohoSheetLabels'])
+    return {'pipeline': {d: c for d in CFG['dispositions'] if (c := colour(cols['Pipeline_Disposition'], d))},
+            'zoho': {label: c for label in labels.values() if (c := colour(cols['Zoho_Disposition'], label))}}
+
+
 def disposition_of(page):
     """The Pipeline disposition a stage stands for (dispositionStages), or None."""
     return next((d for d, stages in public(CFG['dispositionStages']).items() if page in stages), None)
 
 
 def follow_stage(db, deal_id, page, by):
-    """A stage move made in the CRM sets the matching Pipeline disposition (owner, 9 Dec 2026); a disposition set by hand
-    never moves the stage. page = the sales pages' stage name. Closed is never set this way: a Pipeline Closed is a
-    deliberate mark (it counts as achieved, switches incentives to the sheet's marks and approves the Zoho writeback)."""
+    """The owner's flow (9 Dec 2026): whenever the Zoho disposition changes (a stage form in the CRM, or a change made in
+    Zoho itself and pulled), the Pipeline disposition follows it, Closed included; a Pipeline disposition set by hand never
+    moves the Zoho stage. page = the sales pages' stage name."""
     disp = disposition_of(page)
-    if disp and disp != zoho_push.CLOSED:
+    if disp:
+        old = db.execute(text('select pipeline_disposition from sales_marks where deal_id = :i'), {'i': deal_id}).scalar()
+        changes.log(db, by, 'Pipeline disposition', disp, old, deal_id)
         db.execute(text("""insert into sales_marks (deal_id, pipeline_disposition, updated_by) values (:i, :d, :u)
                            on conflict (deal_id) do update set pipeline_disposition = excluded.pipeline_disposition,
                            updated_by = excluded.updated_by, updated_at = now()"""), {'i': deal_id, 'd': disp, 'u': by})
+
+
+def stage_moved(db, deal_id, before_stage, page, by):
+    """A Zoho disposition changed in the CRM (before_stage = Zoho's stage before it): kept in the recent changes, and the
+    Pipeline disposition follows."""
+    changes.log(db, by, 'Zoho disposition', page, page_stage(before_stage) if before_stage else None, deal_id)
+    follow_stage(db, deal_id, page, by)
+
+
+def disposition_of_zoho(zoho_stage):
+    """The Pipeline disposition a Zoho stage stands for (a stage changed in Zoho itself, seen by the pull)."""
+    return disposition_of(page_stage(zoho_stage))
 
 
 def page_stage(zoho_stage):
@@ -229,6 +278,7 @@ def register(app, engine, who, settings=None):
     crm_bin.register(app, engine, access)
     from .sales_columns import register as register_columns
     register_columns(app, engine, access, team, fy_start)
+    changes.register(app, engine, access, team)
     sales_history.register(app, engine, access)
     if settings is not None:  # a lead's files need the CRM's file storage
         from .sales_files import register as register_files
@@ -266,7 +316,6 @@ def register(app, engine, who, settings=None):
                 d = r.data
                 tab = owners[d['Owner']['id']]
                 m = marks.get(r.id)
-                closed_on = first(d, Z['fields']['Closure_Date'])
                 creator = str((d.get(Z['psm']) or {}).get('id', ''))
                 rows[tab].append({
                     'dealId': r.id,
@@ -275,8 +324,7 @@ def register(app, engine, who, settings=None):
                     'Pipeline_Disposition': m.pipeline_disposition if m else None,
                     'Zoho_Disposition': Z['stages'].get(d.get('Stage'), d.get('Stage')),
                     'Zoho_Stage': d.get('Stage'),
-                    'Value': float(m.value) if m and m.value is not None else first(d, Z['fields']['Value']),
-                    'Closure_Week': (m.closure_week if m and m.closure_week else (fy_week(str(closed_on)[:10]) if closed_on else None)),
+                    **sheet_row(d, m),
                     'Lead_Source': Z['sourceElse'] if creator in owners else Z['sourceIfPsm'],
                     'Mobile': first(d, Z['fields']['Mobile']), 'Area': first(d, Z['fields']['Area']),
                     # The sales pages' finer stage (the lead qualification form on its own), Zoho's own lead source, region and next follow-up.
@@ -303,7 +351,7 @@ def register(app, engine, who, settings=None):
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
                       zohoColours=stage_form.colours(),  # Zoho's own colour per region, lead source, disposition
                       stageTools=public(CFG['stageTools']), dispositionStages=public(CFG['dispositionStages']),
-                      zohoSheetLabels=public(CFG['zohoSheetLabels']), weeks=closure_weeks())
+                      zohoSheetLabels=public(CFG['zohoSheetLabels']), sheetColours=sheet_colours(), weeks=closure_weeks())
         out = {'config': config,
                'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
@@ -363,16 +411,23 @@ def register(app, engine, who, settings=None):
             deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': body.dealId}).scalar()
             if deal is None:
                 raise HTTPException(404, 'That lead is not in the Zoho mirror.')
+            old = db.execute(text('select pipeline_disposition, value, closure_week from sales_marks where deal_id = :i'), {'i': body.dealId}).first()
+            row_before = sheet_row(deal, old)
             if d:  # kept only where they differ from Zoho's own, so the row keeps following Zoho otherwise
+                changes.log(db, user['id'], 'Value', body.value, row_before['Value'], body.dealId)
+                changes.log(db, user['id'], 'Week of closure', body.week, row_before['Closure_Week'], body.dealId)
                 z = CFG['zoho']['fields']
                 zoho_value, closed_on = first(deal, z['Value']), first(deal, z['Closure_Date'])
                 if zoho_value is not None and abs(float(zoho_value) - body.value) < 0.005:
                     body.value = None
                 if closed_on and fy_week(str(closed_on)[:10]) == body.week:
                     body.week = None
+            changes.log(db, user['id'], 'Pipeline disposition', d, old.pipeline_disposition if old else None, body.dealId)
+            # A choice sets value and week (null = follow Zoho's); clearing keeps them.
             db.execute(text("""insert into sales_marks (deal_id, pipeline_disposition, value, closure_week, updated_by) values (:i, :d, :v, :w, :u)
                                on conflict (deal_id) do update set pipeline_disposition = excluded.pipeline_disposition,
-                               value = coalesce(excluded.value, sales_marks.value), closure_week = coalesce(excluded.closure_week, sales_marks.closure_week),
+                               value = case when excluded.pipeline_disposition is null then sales_marks.value else excluded.value end,
+                               closure_week = case when excluded.pipeline_disposition is null then sales_marks.closure_week else excluded.closure_week end,
                                updated_by = excluded.updated_by, updated_at = now()"""),
                        {'i': body.dealId, 'd': d, 'v': body.value, 'w': body.week, 'u': user['id']})
         zoho_push.kick(engine, body.dealId)  # Closed approves the amount: the writeback may go now
@@ -404,7 +459,7 @@ def register(app, engine, who, settings=None):
                            {'p': json.dumps(change), 'i': body.dealId})
                 why = ('%s revisited by %s' if body.stay else 'Zoho disposition on the sheet → %s by %s') % (v, user['id'])
                 if not body.stay:
-                    follow_stage(db, body.dealId, v, user['id'])
+                    stage_moved(db, body.dealId, deal.data.get('Stage'), v, user['id'])
                 if change:
                     zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', change, why)
                 if note:
@@ -415,6 +470,10 @@ def register(app, engine, who, settings=None):
             if body.column == 'Value' and v is not None:
                 v = sheet_amount(v)
             col = {'Pipeline_Disposition': 'pipeline_disposition', 'Closure_Week': 'closure_week', 'Value': 'value'}[body.column]
+            old = db.execute(text('select pipeline_disposition, value, closure_week from sales_marks where deal_id = :i'), {'i': body.dealId}).first()
+            shown = dict(sheet_row(deal.data, old), Pipeline_Disposition=old.pipeline_disposition if old else None)
+            changes.log(db, user['id'], {'Pipeline_Disposition': 'Pipeline disposition', 'Closure_Week': 'Week of closure', 'Value': 'Value'}[body.column],
+                        v, shown[body.column], body.dealId)
             db.execute(text(f"""insert into sales_marks (deal_id, {col}, updated_by) values (:i, :v, :u)
                                 on conflict (deal_id) do update set {col} = excluded.{col}, updated_by = excluded.updated_by, updated_at = now()"""),
                        {'i': body.dealId, 'v': v, 'u': user['id']})
@@ -465,6 +524,9 @@ def register(app, engine, who, settings=None):
     def target(body: Target, request: Request):
         user, _ = access(request, change=True)
         with engine.begin() as db:
+            old = db.execute(text('select amount from sales_targets where sm_id = :s and month = :m'), {'s': body.smId, 'm': body.month}).scalar()
+            sm = next((n for n, i in team(db).items() if i == body.smId), body.smId)
+            changes.log(db, user['id'], 'Target · %s · %s' % (sm, body.month), body.amount, float(old) if old is not None else None)
             if body.amount is None:
                 db.execute(text('delete from sales_targets where sm_id = :s and month = :m'), {'s': body.smId, 'm': body.month})
             else:
@@ -485,6 +547,8 @@ def register(app, engine, who, settings=None):
         if body.tab not in [t['name'] for t in layout()['tabs']]:
             raise HTTPException(404, 'No such tab.')
         with engine.begin() as db:
+            old = db.execute(text('select value from sheet_edits where tab = :t and ref = :r'), {'t': body.tab, 'r': body.ref}).scalar()
+            changes.log(db, user['id'], 'Cell %s!%s' % (body.tab, body.ref), body.value, old)
             if body.value == '':
                 db.execute(text('delete from sheet_edits where tab = :t and ref = :r'), {'t': body.tab, 'r': body.ref})
             else:
@@ -786,6 +850,7 @@ def register_closure(app, engine, who, access):
             else:
                 zoho_push.queue_closure(db, body.dealId, order)
             ref = open_order(db, body.dealId, deal.data, fields, user['id'], receipts)
+            stage_moved(db, body.dealId, deal.data.get('Stage'), CLOSURE['dealStage'], user['id'])
         zoho_push.kick(engine, body.dealId)  # closed now: if the amount is approved and finalised too, Zoho gets it at once
         return {'ok': True, 'pushMode': 'live' if zoho_push.live() else 'dry_run', 'order': ref, 'zohoOrderId': in_zoho}
 

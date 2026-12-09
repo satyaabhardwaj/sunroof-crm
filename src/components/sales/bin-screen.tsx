@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { createApiClient, apiError } from "@/lib/api-client";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
 /**
  * The bin (8 Dec 2026, owner: "delete and recover"): whatever was deleted on the sales pages — a lead, a calendar entry,
@@ -43,28 +42,6 @@ export function BinScreen() {
 }
 
 /** The bin from the top bar: the same list in a side panel. */
-export function BinPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      {open && (
-        <SheetContent
-          width="sm:max-w-xl"
-          aria-describedby={undefined}
-          header={
-            <div>
-              <SheetTitle className="text-headline">Bin</SheetTitle>
-              <SheetDescription className="text-footnote text-muted-foreground">What was deleted stays here, whole.</SheetDescription>
-            </div>
-          }
-        >
-          <BinList />
-        </SheetContent>
-      )}
-    </Sheet>
-  );
-}
-
-/** What is in the bin; Restore only for whoever may (the Sales Head), everyone else looks. */
 function BinList() {
   const q = useQuery({ queryKey: ["sales-bin"], queryFn: async () => (await api.get<{ items: Item[]; canRestore?: boolean }>("/api/sales/bin")).data });
   const restore = useRestore();

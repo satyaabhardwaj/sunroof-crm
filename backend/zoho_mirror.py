@@ -162,6 +162,9 @@ def title_of(r):
 
 
 def upsert(db, module, rows):
+    ids = [str(r['id']) for r in rows]
+    stage_sql = "select id, data->>'Stage' from zoho_records where module = 'Deals' and id = any(%s)"
+    before = dict(db.execute(stage_sql, (ids,)).fetchall()) if module == 'Deals' and rows else {}
     with db.cursor() as cur:
         cur.executemany(
             """insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
@@ -180,7 +183,23 @@ def upsert(db, module, rows):
                          order by zoho_id, queued_at desc) o
                    where r.module = 'Deals' and r.id = o.zoho_id and r.id = any(%s)
                      and (r.modified_time is null or r.modified_time < o.queued_at)""",
-                ([str(r['id']) for r in rows],))
+                (ids,))
+    if before:
+        # A deal whose stage changed in Zoho: its Pipeline disposition follows (owner's flow, 9 Dec 2026). Only deals the
+        # mirror already had; nothing is queued for Zoho, so nothing echoes back.
+        moved = {i: s for i, s in db.execute(stage_sql, (ids,)).fetchall() if i in before and s and s != before[i]}
+        if moved:
+            from .sales_sheet import disposition_of_zoho
+            from .sales_sheet import page_stage
+            marks = [(i, disposition_of_zoho(s)) for i, s in moved.items()]
+            old = dict(db.execute('select deal_id, pipeline_disposition from sales_marks where deal_id = any(%s)', (list(moved),)).fetchall())
+            with db.cursor() as cur:  # kept in the recent changes as made by Zoho
+                cur.executemany("insert into sales_changes (by, deal_id, what, before, after) values ('zoho-pull', %s, %s, %s, %s)",
+                                [(i, 'Zoho disposition', page_stage(before[i]) if before[i] else None, page_stage(s)) for i, s in moved.items()]
+                                + [(i, 'Pipeline disposition', old.get(i), d) for i, d in marks if d and d != old.get(i)])
+                cur.executemany("""insert into sales_marks (deal_id, pipeline_disposition, updated_by) values (%s, %s, 'zoho-pull')
+                                   on conflict (deal_id) do update set pipeline_disposition = excluded.pipeline_disposition,
+                                   updated_by = excluded.updated_by, updated_at = now()""", [m for m in marks if m[1]])
 
 
 def pull(modules=None, since=None, log=print):

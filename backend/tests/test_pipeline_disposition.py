@@ -71,5 +71,29 @@ def test_a_stage_move_sets_the_disposition_and_keeps_value_and_week(db):
     assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :d'), {'d': deal}).scalar() == 'Confirmed'
     S.follow_stage(db, deal, 'Not a stage', 'tester')  # nothing it stands for: left as it is
     assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :d'), {'d': deal}).scalar() == 'Confirmed'
-    S.follow_stage(db, deal, 'Closed', 'tester')  # Pipeline Closed is a deliberate mark, never set by a stage move
-    assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :d'), {'d': deal}).scalar() == 'Confirmed'
+    S.follow_stage(db, deal, 'Closed', 'tester')  # the owner's flow: Closed follows too
+    assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :d'), {'d': deal}).scalar() == 'Closed'
+
+
+def test_a_stage_changed_in_zoho_moves_the_disposition_and_queues_nothing():
+    """The pull: a deal the mirror had, whose Stage changed in Zoho, gets the matching Pipeline disposition; a deal seen
+    for the first time gets none; nothing goes to the outbox (no echo back to Zoho)."""
+    import json
+    import psycopg
+    from backend import zoho_mirror as M
+    try:
+        conn = psycopg.connect(M.database_url())
+    except Exception:
+        pytest.skip('needs the local database')
+    old, new = 'pdpull' + uuid.uuid4().hex[:8], 'pdpull' + uuid.uuid4().hex[:8]
+    try:
+        conn.execute("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                        values ('Deals', %s, now(), now(), 'T', 'T', %s, now())""", (old, json.dumps({'id': old, 'Stage': 'Qualified Lead'})))
+        outbox = conn.execute('select count(*) from zoho_outbox').fetchone()[0]
+        M.upsert(conn, 'Deals', [{'id': old, 'Stage': 'Price Discussion', 'Deal_Name': 'T'}, {'id': new, 'Stage': 'Lost', 'Deal_Name': 'T'}])
+        marks = dict(conn.execute('select deal_id, pipeline_disposition from sales_marks where deal_id = any(%s)', ([old, new],)).fetchall())
+        assert marks == {old: 'Maybe'}
+        assert conn.execute('select count(*) from zoho_outbox').fetchone()[0] == outbox
+    finally:
+        conn.rollback()
+        conn.close()

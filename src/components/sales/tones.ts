@@ -39,3 +39,23 @@ export function zohoChip(hex: string | undefined): CSSProperties | undefined {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined;
   return { backgroundColor: `color-mix(in srgb, ${hex} 24%, transparent)`, color: `color-mix(in srgb, ${hex} 45%, rgb(var(--foreground)))` };
 }
+
+/** The Google Sheet's own colour for a Pipeline disposition or a stage (config.sheetColours, read on the server from the
+ *  sheet's conditional formatting): exactly the fill and ink the sheet shows. A stage takes its Zoho column label's colour
+ *  ("Design Discussion - Maybe"); a stage the sheet has no label for (the Lead Qualification Form) takes its disposition's. */
+type SheetColour = { bg?: string | null; fg?: string | null };
+type SheetConfig = { [key: string]: unknown; sheetColours?: { pipeline?: Record<string, SheetColour>; zoho?: Record<string, SheetColour> }; zohoSheetLabels?: Record<string, string>; dispositionStages?: Record<string, string[]> };
+
+const asStyle = (c?: SheetColour): CSSProperties | undefined => (c?.bg ? { backgroundColor: c.bg, color: c.fg ?? undefined } : undefined);
+
+export function dispositionColour(config: SheetConfig, disposition?: string | null): CSSProperties | undefined {
+  return disposition ? asStyle(config.sheetColours?.pipeline?.[disposition]) : undefined;
+}
+
+export function stageColour(config: SheetConfig, stage?: string | null): CSSProperties | undefined {
+  if (!stage) return undefined;
+  const label = config.zohoSheetLabels?.[stage];
+  if (label) return asStyle(config.sheetColours?.zoho?.[label]);
+  const disposition = Object.entries(config.dispositionStages ?? {}).find(([, stages]) => stages.includes(stage))?.[0];
+  return dispositionColour(config, disposition);
+}

@@ -4,7 +4,7 @@ import { Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Column } from "./lead-table";
 import { lakh, stageOf, type Row, type SalesSheet } from "./sales-data";
-import { tone, zohoChip } from "./tones";
+import { stageColour, tone, zohoChip } from "./tones";
 
 /*
  * The board (8 Dec 2026, owner: "Kanban view", Zoho's board in the screen recording): one column per stage with its
@@ -45,10 +45,10 @@ export function LeadsBoard({ sheet, rows, saving, onOpen, onChange }: { sheet: S
               }}
               className={cn("flex w-[272px] shrink-0 flex-col rounded-2xl border bg-surface/60 transition-colors", over === stage ? "border-brand bg-brand/5" : "border-border")}
             >
-              <span aria-hidden className={cn("h-1.5 rounded-t-2xl", t.dot)} />
+              <span aria-hidden className={cn("h-1.5 rounded-t-2xl", t.dot)} style={stageColour(sheet.config, stage) && { backgroundColor: stageColour(sheet.config, stage)!.backgroundColor }} />
               <header className={cn("border-b border-border px-3 py-2.5", t.row)}>
                 <div className="flex items-center gap-2">
-                  <span aria-hidden className={cn("size-2.5 rounded-full", t.dot)} />
+                  <span aria-hidden className={cn("size-2.5 rounded-full", t.dot)} style={stageColour(sheet.config, stage) && { backgroundColor: stageColour(sheet.config, stage)!.backgroundColor }} />
                   <h3 className="text-callout font-semibold">{stage}</h3>
                   <span className="tabular ml-auto text-footnote text-muted-foreground">{list.length}</span>
                 </div>
