@@ -19,7 +19,7 @@
   "crons": [
     {
       "path": "/api/jobs/zoho-pull",
-      "schedule": "*/5 * * * *"
+      "schedule": "7 * * * *"
     },
     {
       "path": "/api/jobs/zoho-push",

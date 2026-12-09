@@ -21,7 +21,7 @@ The owner chose Vercel + Supabase (9 Dec 2026). The CRM is now a Next.js fronten
 
 | Job | Schedule | Does | Clock it replaces |
 |---|---|---|---|
-| `zoho-pull` | every 5 min (it decides what is due) | What changed in Zoho, GET only, by `backend/zoho_pull_plan.json`: Calls and Leads every 5 min 10:00–20:30 IST and every 30 min outside, Deals and Tasks every 15 / 60 min; Leads with only the fields the CRM uses; Zoho's field list once a day. About 900 Zoho calls a day at today's activity (was about 3,400) | `ZOHO_PULL_MINUTES` (was `PSM_PULL_MINUTES`) |
+| `zoho-pull` | hourly at :07 | What changed in Zoho, GET only, by `backend/zoho_pull_plan.json`: every module hourly (owner, 10 Dec 2026: a new lead reaches the CRM within the hour); Leads with only the fields the CRM uses; Zoho's field list once a day. About 330 Zoho calls a day at today's activity | `ZOHO_PULL_MINUTES` (was `PSM_PULL_MINUTES`) |
 | `zoho-push` | hourly at :02 | The Zoho send batch if a batch hour has passed (still a dry run unless `ZOHO_PUSH=live`) | `ZOHO_PUSH_CLOCK` |
 | `openings` | every 10 min | The month's opening on its last day from 23:00 IST | `OPENINGS_CLOCK` |
 

@@ -33,14 +33,14 @@ def test_the_hosted_schedule_names_only_jobs_that_exist():
 
 
 def test_the_zoho_read_plan_reads_each_module_only_when_due():
-    """Owner, 10 Dec 2026: fewer Zoho API calls. Calls and Leads every 5 min in working hours, 30 outside; Deals and Tasks 15 / 60."""
+    """Owner, 10 Dec 2026: every module hourly, so a new lead reaches the CRM within the hour."""
     from datetime import datetime, timedelta, timezone
     from backend import zoho_mirror as z
     ist = timezone(timedelta(hours=5, minutes=30))
     noon, night = datetime(2026, 12, 10, 12, 0, tzinfo=ist), datetime(2026, 12, 10, 23, 0, tzinfo=ist)
-    assert z.due('Leads', noon - timedelta(minutes=5), noon) and not z.due('Leads', noon - timedelta(minutes=3), noon)
-    assert not z.due('Deals', noon - timedelta(minutes=10), noon) and z.due('Deals', noon - timedelta(minutes=15), noon)
-    assert not z.due('Leads', night - timedelta(minutes=10), night) and z.due('Leads', night - timedelta(minutes=30), night)
+    for module in ('Calls', 'Leads', 'Deals', 'Tasks'):
+        assert not z.due(module, noon - timedelta(minutes=30), noon) and z.due(module, noon - timedelta(minutes=60), noon)
+        assert z.due(module, night - timedelta(minutes=60), night)
     assert z.due('Leads', None, noon)  # never read: due
     assert len(z.PLAN['fields']['Leads']) <= 49  # one Zoho call per 100 leads (49 fields + id)
 
