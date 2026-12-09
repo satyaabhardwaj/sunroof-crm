@@ -85,7 +85,22 @@ export function periodTable(leads: SheetLead[], targets: Record<string, number>,
 export function monthView(leads: SheetLead[], targets: Record<string, number>, month: string, zohoLabels: string[], newLabel = "New - Not Contacted") {
   const name = MONTHS[+month.slice(5) - 1];
   const from = `${month}-01`, to = iso(lastDay(+month.slice(0, 4), +month.slice(5) - 1));
-  const inMonth = (l: SheetLead) => (l.week ?? "").includes(`(${name})`);
+  return periodView(leads, targets[month] ?? 0, name, from, to, (l) => (l.week ?? "").includes(`(${name})`), zohoLabels, newLabel);
+}
+
+/** The bird's-eye view for a whole financial year (owner, 10 Dec 2026: "give me year option here too"): targets added,
+ *  closures by a week of closure in that year ("FY26/27 …"), qualified leads given from April to March. */
+export function yearView(leads: SheetLead[], targets: Record<string, number>, fyStartKey: string, zohoLabels: string[], newLabel = "New - Not Contacted") {
+  const y = +fyStartKey.slice(0, 4), m = +fyStartKey.slice(5, 7);
+  const months = Array.from({ length: 12 }, (_, i) => `${y + Math.floor((m - 1 + i) / 12)}-${String(((m - 1 + i) % 12) + 1).padStart(2, "0")}`);
+  const tag = `FY${String(y).slice(2)}/${String(y + 1).slice(2)}`;
+  const last = months[11];
+  const to = iso(lastDay(+last.slice(0, 4), +last.slice(5) - 1));
+  const target = months.reduce((n, k) => n + (targets[k] ?? 0), 0);
+  return periodView(leads, target, `FY ${y}–${String(y + 1).slice(2)}`, `${months[0]}-01`, to, (l) => (l.week ?? "").startsWith(tag), zohoLabels, newLabel);
+}
+
+function periodView(leads: SheetLead[], target: number, name: string, from: string, to: string, inMonth: (l: SheetLead) => boolean, zohoLabels: string[], newLabel: string) {
   const given = (src: string) => leads.filter((l) => l.source === src && !!l.date && l.date >= from && l.date <= to);
   const split = (src: string) => {
     const ql = given(src), closed = ql.filter((l) => l.disp === CLOSED);
@@ -100,7 +115,7 @@ export function monthView(leads: SheetLead[], targets: Record<string, number>, m
   return {
     name,
     birdsEye: {
-      target: targets[month] ?? 0,
+      target,
       achieved: sum(leads.filter((l) => l.disp === CLOSED && inMonth(l))),
       psm, sm, total,
       conversion: { total: share(total.closures, total.ql), psm: share(psm.closures, psm.ql), sm: share(sm.closures, sm.ql) },

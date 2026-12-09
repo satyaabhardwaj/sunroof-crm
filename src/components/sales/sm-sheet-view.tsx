@@ -1,8 +1,9 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fyMonths, monthLabel, rupees, thisMonth, type SalesSheet } from "./sales-data";
-import { monthView, periodTable, type Part, type SheetLead } from "./sm-sheet";
+import { monthView, periodTable, yearView, type Part, type SheetLead } from "./sm-sheet";
 import { dispositionColour } from "./tones";
 
 /*
@@ -25,7 +26,13 @@ export function SmSheetView({ d, sm, month, onMonth }: { d: SalesSheet; sm: stri
   );
   const targets = useMemo(() => d.targets[sm] ?? {}, [d.targets, sm]);
   const periods = useMemo(() => periodTable(leads, targets, new Date(), d.config.fyStartMonth), [leads, targets, d.config.fyStartMonth]);
-  const m = useMemo(() => monthView(leads, targets, month, Object.values(labels)), [leads, targets, month, labels]);
+  // The bird's-eye view's own period: the page's month, or the whole financial year (owner, 10 Dec 2026).
+  const [wholeYear, setWholeYear] = useState(false);
+  const m = useMemo(
+    () => (wholeYear ? yearView(leads, targets, d.fyStart.slice(0, 7), Object.values(labels)) : monthView(leads, targets, month, Object.values(labels))),
+    [wholeYear, leads, targets, d.fyStart, month, labels],
+  );
+  const fyLabel = `Whole year · FY ${d.fyStart.slice(0, 4)}–${String(+d.fyStart.slice(0, 4) + 1).slice(2)}`;
   const b = m.birdsEye;
 
   return (
@@ -75,27 +82,31 @@ export function SmSheetView({ d, sm, month, onMonth }: { d: SalesSheet; sm: stri
         <Block
           title={
             // The sheet's own "Select month" (C11), on the block it drives (owner, 9 Dec 2026).
-            <label className="inline-flex items-baseline gap-1.5">
-              Bird&apos;s-eye view —
-              <select
-                value={month}
-                onChange={(e) => onMonth(e.target.value)}
-                aria-label="Month of the bird's-eye view"
-                className="cursor-pointer rounded-lg bg-surface-2 px-2 py-0.5 font-semibold text-foreground outline-none ring-brand focus-visible:ring-2"
-              >
-                {fyMonths(d.fyStart, thisMonth()).map((x) => (
-                  <option key={x} value={x}>
-                    {monthLabel(x)}
-                  </option>
-                ))}
-              </select>
+            <label className="inline-flex items-center gap-2">
+              Bird&apos;s-eye view
+              <span className="relative inline-flex">
+                <select
+                  value={wholeYear ? "year" : month}
+                  onChange={(e) => (e.target.value === "year" ? setWholeYear(true) : (setWholeYear(false), onMonth(e.target.value)))}
+                  aria-label="Period of the bird's-eye view"
+                  className="h-8 cursor-pointer appearance-none rounded-full border border-border bg-surface pl-3.5 pr-8 text-callout font-semibold text-foreground shadow-1 transition-colors hover:border-brand/40 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                >
+                  <option value="year">{fyLabel}</option>
+                  {fyMonths(d.fyStart, thisMonth()).map((x) => (
+                    <option key={x} value={x}>
+                      {monthLabel(x)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              </span>
             </label>
           }
         >
           <dl className="divide-y divide-border/50">
             {[
-              ["Month target", money(b.target)],
-              ["Month achieved (closed value)", money(b.achieved)],
+              [wholeYear ? "Year target" : "Month target", money(b.target)],
+              [wholeYear ? "Year achieved (closed value)" : "Month achieved (closed value)", money(b.achieved)],
               ["PSM QL", b.psm.ql], ["PSM closures", b.psm.closures], ["PSM closure value", money(b.psm.value)],
               ["SM QL", b.sm.ql], ["SM closures", b.sm.closures], ["SM closure value", money(b.sm.value)],
               ["Total QL", b.total.ql], ["Total closures", b.total.closures], ["Total QL closed value", money(b.total.value)],
