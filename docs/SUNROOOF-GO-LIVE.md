@@ -39,17 +39,35 @@
 
 Rafter dispatch gate (SM 100%, AVP 100%, Founder 95%); large site size (not set); minimum skill 4; one visit per executive; dispatch done by the Factory login; measurement checklist typed by staff; sessions end 12 hours after sign-in and after 20 idle minutes.
 
-## Sales go-live (9 Dec 2026)
+## Sales go-live (checked 9 Dec 2026, evening)
 
-Ready in the code, nothing live. Each step waits for the owner.
+The owner approved the designs (Sameer's pages, each sales manager's page, the artifacts). The artifacts are built from the CRM's own sales pages, so the CRM already has every approved design; there is nothing to copy back. Locally it runs on 4303 (frontend, production build) and 4301 (backend). Nothing below happens without the owner's yes.
+
+**Where things stand**
+
+| | State on 9 Dec 2026 |
+|---|---|
+| Sales pages | Master Sheet, Master data, Sales managers, Dashboard, Incentives, Recent changes, an SM's own page: all load with today's data |
+| Grip sheet → CRM | Pulled every 15 min (`GRIP_SYNC_MINUTES=15`): 1,495 rows, 883 matched to Zoho deals, 601 CRM-only leads (`crm-g…`), December openings |
+| CRM → Grip sheet | Preview only: needs `GRIP_PUSH=live` and a Google key (`GRIP_SHEET_CREDENTIALS`) |
+| Zoho → CRM | Read only, every 5 min (Calls, Leads, Deals, Tasks); the local copy has all 8,377 Zoho deals |
+| CRM → Zoho | Dry run (`ZOHO_PUSH=dry_run`); the link answers (`python -m backend.zoho_push check`: Deals, Notes, Orders V2, Payment Milestones reachable); 0 changes queued |
+| Closed on the sheet, not in Zoho | 255 leads (₹13 Cr): 170 not in Zoho at all, 33 open in Zoho, 52 with only a "POST-…" order. The owner: leave Zoho out; the sales managers fill the closure form in the CRM, which goes to Zoho only at S7 |
+| Logins | `.local/sales-logins.csv` has Sameer and 13 sales managers, **no emails yet** |
+| Sign-in | Off on this Mac (`CRM_LOCAL_NO_LOGIN=1`) |
+| Code | Sales work committed on `final-crm-sales-2026-12-08` (pushed, not merged). The PSM dashboard (migration `0019`, `backend/psm_dashboard.py`, `src/components/psm`) is still uncommitted from its own session: commit it before any hosted deploy, since migration `0020` follows `0019` |
+
+**Steps, in order**
 
 | # | Step | Command / where | Who | Done |
 |---|---|---|---|---|
-| S1 | Fill each person's email in `.local/sales-logins.csv` (Sameer and the 13 sales managers; made by `python -m backend.sales_logins template`) | the file, on this Mac | Owner | ☐ |
-| S2 | Create and link their logins; temporary passwords land in `.local/sales-logins-passwords.txt` (share each privately) | `python -m backend.sales_logins apply` (hosted: with exported configuration and `--confirm-target`) | Operator | ☐ |
-| S3 | Turn sign-in back on: remove `CRM_LOCAL_NO_LOGIN=1` from `.env.local`, restart the backend | `.env.local` | Operator | ☐ |
-| S4 | Check the Zoho connection (GETs only; shows the next batch) | `python -m backend.zoho_push check` | Operator | ☑ 9 Dec: Deals, Notes, Orders V2, Payment Milestones reachable |
-| S5 | A Zoho key with write permission (`ZohoCRM.modules.ALL`), replacing the read-only one in `.local/zoho.env` | Zoho API console | Owner | ☐ |
-| S6 | Confirm the stage map (`backend/zoho_push_map.json`) and try one batch on a Zoho sandbox | `ZOHO_PUSH=live` on the sandbox only | Owner + operator | ☐ |
-| S7 | Go live with Zoho writes: `ZOHO_PUSH=live` in `.env.local`, restart; batches every 3 hours, at once when a deal is closed, approved and finalised | `.env.local` | Owner's yes | ☐ |
-| S8 | Choose where it runs: this Mac with a private https link, or Vercel + Supabase (gates B and C in DEPLOYMENT.md) | — | Owner | ☐ |
+| S0 | Back up the database | `scripts/backup_postgres.py` ([OPERATIONS](OPERATIONS.md)) | Operator | ☐ |
+| S1 | Fill each person's email in `.local/sales-logins.csv` (Sameer + 13 sales managers; Ayush, Kaushika, Rishab, Vrinda, Mrinal, Bhanu, Prince have Grip tabs but no Master Sheet tab: add them only if they still sell) | the file, on this Mac | Owner | ☐ |
+| S2 | Create and link their logins; temporary passwords land in `.local/sales-logins-passwords.txt` (share each privately) | `python -m backend.sales_logins apply` | Operator | ☐ |
+| S3 | Choose where it runs: (A) this Mac with a private https link for the team, or (B) Vercel + Supabase (gates in [DEPLOYMENT](DEPLOYMENT.md)) | — | Owner | ☐ |
+| S4 | Turn sign-in on: remove `CRM_LOCAL_NO_LOGIN=1` from `.env.local`, restart the backend; each person signs in once on laptop and phone | `.env.local` | Operator | ☐ |
+| S5 | Grip sheet both ways: make a Google service account, share the sheet with it as editor, save its key file in `.local/`, set `GRIP_SHEET_CREDENTIALS=<file>`; preview with `python -m backend.grip_sync push`, then `GRIP_PUSH=live` | Google Cloud console, `.env.local` | Owner + operator | ☐ |
+| S6 | A Zoho key with write permission (`ZohoCRM.modules.ALL`) in `.local/zoho.env`; confirm the stage map (`backend/zoho_push_map.json`) and try one batch on a Zoho sandbox | Zoho API console | Owner + operator | ☐ |
+| S7 | Zoho writes on: `ZOHO_PUSH=live`, restart; batches every 3 hours, at once when a deal is closed, approved and finalised. Decide first whether the 601 CRM-only leads become Zoho deals (today: never sent) | `.env.local` | Owner's yes | ☐ |
+| S8 | Smoke test with real logins: Sameer sets a disposition, a sales manager moves a lead and fills a closure form, Accounts confirms a payment | — | One person per team | ☐ |
+| S9 | Refresh or retire the artifacts (they hold the 9 Dec 16:45 data) | `tools/sales-artifact` | Operator | ☐ |
