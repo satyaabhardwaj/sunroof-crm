@@ -306,5 +306,11 @@
    "label": "Open the design software",
    "url": "https://sunrooof-planner-snowy.vercel.app/"
   }
+ },
+ "ids": {
+  "_about": "Customer → Project → Order (owner, 9 Dec 2026). A customer is one client (matched by their Zoho contact, then mobile, then email); a project is one site = one Zoho Deal; an order is one room or area, the unit the factory makes and ships. Codes are built from these patterns: {n} the running number.",
+  "customer": "C-{n:04d}",
+  "project": "{customer}-P{n}",
+  "order": "{project}-O{n}"
  }
 }

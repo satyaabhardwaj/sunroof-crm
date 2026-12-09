@@ -19,9 +19,9 @@ from uuid import uuid4
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from . import sunroof_rules as R
+from . import sales_changes as changes, sales_ids, sunroof_rules as R
 from . import zoho_push
 from .models import state
 
@@ -215,6 +215,48 @@ def register(app, engine, who, access):
 
     def history(o, user, text):
         o.setdefault('history', []).append({'at': now(), 'by': user['id'], 'text': text})
+
+    class NewOrder(BaseModel):
+        model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+        room: str = Field(min_length=1, max_length=120)
+        value: int | None = Field(default=None, ge=0, le=100_000_000_000)  # paise
+        deliverTogether: bool = True
+
+    @app.get('/api/sales/ids/{deal_id}')
+    def ids(deal_id: str, request: Request):
+        """The lead's customer, all that customer's projects, and this project's orders (rooms)."""
+        access(request, deal=deal_id)
+        with engine.connect() as db:
+            payload = db.execute(select(state.c.payload).where(state.c.id == 1)).scalar() or {}
+            return sales_ids.view(db, deal_id, (payload.get('sunroof') or {}).get('orders') or [], R.journey)
+
+    @app.post('/api/sales/orders/{deal_id}/add')
+    def add_order(deal_id: str, body: NewOrder, request: Request):
+        """Sales "Add an order" (owner, 9 Dec 2026): another room or area for the same project, even after earlier orders
+        are in production: its own order and workflow under the project, the next order code, the Design Head told."""
+        user, _ = access(request, change=True, deal=deal_id, sm_may=True)
+        with engine.begin() as db:
+            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar() or {}
+            customer, project = sales_ids.codes_for(db, deal_id, deal)
+        added = {}
+
+        def op(data, root):
+            orders = data.setdefault('orders', [])
+            sales_ids.apply_codes(root, orders, customer, project)
+            try:
+                area = R.new_area(root, orders, body.room, [{'code': 'Sunrooof', 'quantity': 1}], body.value, body.deliverTogether, now(),
+                                  sales_ids.next_order_code(root, orders))
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from None
+            orders.append(area)
+            history(area, user, 'Order added by Sales under %s: %s' % (project, body.room))
+            history(root, user, 'Order added: %s %s' % (area['orderCode'], body.room))
+            data.setdefault('notifications', []).append({'id': str(uuid4()), 'to': 'dept:design-head', 'orderId': area['id'], 'reference': area['reference'],
+                                                        'text': 'New order for %s: %s (%s)' % (root.get('client'), body.room, area['orderCode']), 'at': now(), 'read': False})
+            added.update(area)
+
+        write(deal_id, user, op, after=lambda db, o: changes.log(db, user['id'], 'Order added', '%s %s' % (added['orderCode'], body.room), None, deal_id))
+        return {'ok': True, 'order': added['orderCode']}
 
     @app.get('/api/sales/zoho-sync/{deal_id}')
     def zoho_sync(deal_id: str, request: Request):

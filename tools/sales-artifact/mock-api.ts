@@ -167,6 +167,7 @@ export function mockAdapter(snap: any, who: Persona): AxiosAdapter {
       return ok({ ok: true, queued: false });
     }
     if (method === "get" && p === "/api/sales/changes") return ok({ changes: st.changes });
+    if (method === "get" && p.startsWith("/api/sales/ids/")) return ok({ customer: null, projects: [], orders: [] }); // customer / project codes live in the CRM only
     if (method === "post" && p === "/api/sales/sheet/disposition") {
       const x = lead(body.dealId);
       if (!x) return fail(404, "Unknown lead.");

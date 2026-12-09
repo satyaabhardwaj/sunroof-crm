@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 from .models import state, users
 from .repository import event
 from .storage import Attachments
-from . import sunroof_rules as R
+from . import sales_ids, sunroof_rules as R
 from .sunroof_rules import FACTORY_STAGES
 from . import zoho_push
 
@@ -696,15 +696,10 @@ def register(app, engine, who, settings=None):
         # Designers add an area/sub-order under an existing project (confirmed 13 Nov). It runs its own workflow.
         def op(data, user, parent, db):
             root = next((o for o in data['orders'] if o['id'] == parent.get('parentId')), parent)
-            if root.get('stage') in ('dispatched', 'cleared'): raise HTTPException(422, 'This project has been dispatched; areas can no longer be added.')
-            siblings = [o for o in data['orders'] if o.get('parentId') == root['id']]
-            area = {k: root.get(k) for k in ('client', 'location', 'city', 'state', 'country', 'phone', 'email', 'shippingAddress', 'designerId',
-                                             'plan', 'celebrity', 'projectType', 'architect', 'poc', 'pocPhone', 'billingName', 'customerId', 'projectId') if root.get(k) is not None}
-            area.update({'id': str(uuid4()), 'reference': f"{root['reference']}/{len(siblings) + 2}", 'parentId': root['id'], 'area': body.name,
-                         'models': [m.model_dump() for m in body.models], 'value': body.value, 'shipWithParent': body.shipWithParent, 'squareFeet': 0,
-                         'stage': 'measurement' if root.get('designerId') else 'assignment', 'createdAt': now(), 'history': [],
-                         'assignedAt': now()})
-            if body.value is None: area.pop('value')
+            try:
+                area = R.new_area(root, data['orders'], body.name, [m.model_dump() for m in body.models], body.value, body.shipWithParent, now(),
+                                  sales_ids.next_order_code(root, data['orders']))
+            except ValueError as error: raise HTTPException(422, str(error)) from None
             data['orders'].append(area)
             record(area, user, f"Area added under {root['reference']}: {body.name}" + (' · ships with the main order' if body.shipWithParent else ''))
             record(root, user, f"Area added: {area['reference']} {body.name}")

@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
 from .models import state
-from . import crm_bin, sales_changes as changes, sales_history, stage_form, zoho_push
+from . import crm_bin, sales_changes as changes, sales_history, sales_ids, stage_form, zoho_push
 from .sales_quote import config as quote_config
 from .places import places as load_places
 
@@ -956,6 +956,7 @@ def open_order(db, deal_id, deal, fields, by, receipt_files=()):
         notes.append({'id': str(uuid4()), 'to': 'dept:design-head', 'orderId': oid, 'reference': o['reference'],
                       'text': 'New order closed by Sales: %s (%s). Assign a designer' % (o['client'], city or 'city not given'), 'at': at, 'read': False})
         del notes[:-1000]
+    sales_ids.apply_codes(o, orders, *sales_ids.codes_for(db, deal_id, deal), rev=rev + 1)  # customer → project → order
     o['rev'] = rev + 1
     data['sharedRev'] = data.get('sharedRev', rev)
     moved = db.execute(state.update().where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))

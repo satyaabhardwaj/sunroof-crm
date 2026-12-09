@@ -436,3 +436,27 @@ def suggest_visit(orders, workers, order, first_day=None, days=14):
 
 def parse_day(value):
     return Date.fromisoformat(value) if isinstance(value, str) else value
+
+
+# ---------------------------------------------------------------- an order (room / area) added to a project
+
+AREA_COPIES = ('client', 'location', 'city', 'state', 'country', 'phone', 'email', 'shippingAddress', 'designerId', 'plan', 'celebrity',
+               'projectType', 'architect', 'poc', 'pocPhone', 'billingName', 'customerId', 'projectId', 'dealId')
+
+
+def new_area(root, orders, name, models, value, ship_with_parent, at, order_code=None):
+    """A room or area added to a project after it was opened (Design, or Sales "Add an order"): its own order with its
+    own workflow, the project's client, site and IDs, the next reference (SR-0012/3). Raises ValueError once the project
+    has been dispatched."""
+    if root.get('stage') in ('dispatched', 'cleared'):
+        raise ValueError('This project has been dispatched; areas can no longer be added.')
+    siblings = [o for o in orders if o.get('parentId') == root['id']]
+    area = {k: root.get(k) for k in AREA_COPIES if root.get(k) is not None}
+    area.update({'id': str(__import__('uuid').uuid4()), 'reference': f"{root['reference']}/{len(siblings) + 2}", 'parentId': root['id'], 'area': name,
+                 'models': models, 'shipWithParent': ship_with_parent, 'squareFeet': 0,
+                 'stage': 'measurement' if root.get('designerId') else 'assignment', 'createdAt': at, 'history': [], 'assignedAt': at})
+    if value is not None:
+        area['value'] = value
+    if order_code:
+        area['orderCode'] = order_code
+    return area
