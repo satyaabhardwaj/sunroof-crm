@@ -29,4 +29,4 @@ def test_the_hosted_schedule_names_only_jobs_that_exist():
     import json
     from pathlib import Path
     cfg = json.loads((Path(__file__).resolve().parents[2] / 'vercel.backend.json').read_text())
-    assert {c['path'].rsplit('/', 1)[1] for c in cfg['crons']} == {'zoho-pull', 'grip-pull', 'zoho-push', 'openings'}
+    assert {c['path'].rsplit('/', 1)[1] for c in cfg['crons']} == {'zoho-pull', 'zoho-push', 'openings'}  # the Grip sheet is no longer pulled (owner, 10 Dec 2026)

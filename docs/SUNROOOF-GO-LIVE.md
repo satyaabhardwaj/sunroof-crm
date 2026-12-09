@@ -48,8 +48,8 @@ The owner approved the designs (Sameer's pages, each sales manager's page, the a
 | | State on 9 Dec 2026 |
 |---|---|
 | Sales pages | Master Sheet, Master data, Sales managers, Dashboard, Incentives, Recent changes, an SM's own page: all load with today's data |
-| Grip sheet → CRM | Pulled every 15 min (`GRIP_SYNC_MINUTES=15`): 1,495 rows, 883 matched to Zoho deals, 601 CRM-only leads (`crm-g…`), December openings |
-| CRM → Grip sheet | Preview only: needs `GRIP_PUSH=live` and a Google key (`GRIP_SHEET_CREDENTIALS`) |
+| Grip sheet → CRM | Imported once on 9 Dec (1,495 rows, 883 matched to Zoho deals, 601 CRM-only leads, December openings); **pull switched off 10 Dec** (owner: everyone works in the CRM, only the CRM pushes to Zoho) |
+| CRM → Grip sheet | Not needed (owner, 10 Dec) |
 | Zoho → CRM | Read only, every 5 min (Calls, Leads, Deals, Tasks); the local copy has all 8,377 Zoho deals |
 | CRM → Zoho | Dry run (`ZOHO_PUSH=dry_run`); the link answers (`python -m backend.zoho_push check`: Deals, Notes, Orders V2, Payment Milestones reachable); 0 changes queued |
 | Closed on the sheet, not in Zoho | 255 leads (₹13 Cr): 170 not in Zoho at all, 33 open in Zoho, 52 with only a "POST-…" order. The owner: leave Zoho out; the sales managers fill the closure form in the CRM, which goes to Zoho only at S7 |
@@ -66,7 +66,7 @@ The owner approved the designs (Sameer's pages, each sales manager's page, the a
 | S2 | Create and link their logins; temporary passwords land in `.local/sales-logins-passwords.txt` (share each privately) | `python -m backend.sales_logins apply` | Operator | ☐ |
 | S3 | Choose where it runs: (A) this Mac with a private https link for the team, or (B) Vercel + Supabase (gates in [DEPLOYMENT](DEPLOYMENT.md)) | — | Owner | ☐ |
 | S4 | Turn sign-in on: remove `CRM_LOCAL_NO_LOGIN=1` from `.env.local`, restart the backend; each person signs in once on laptop and phone | `.env.local` | Operator | ☐ |
-| S5 | Grip sheet both ways: make a Google service account, share the sheet with it as editor, save its key file in `.local/`, set `GRIP_SHEET_CREDENTIALS=<file>`; preview with `python -m backend.grip_sync push`, then `GRIP_PUSH=live` | Google Cloud console, `.env.local` | Owner + operator | ☐ |
+| S5 | ~~Grip sheet both ways~~: dropped 10 Dec (owner: the team works only in the CRM) | — | — | — |
 | S6 | A Zoho key with write permission (`ZohoCRM.modules.ALL`) in `.local/zoho.env`; confirm the stage map (`backend/zoho_push_map.json`) and try one batch on a Zoho sandbox | Zoho API console | Owner + operator | ☐ |
 | S7 | Zoho writes on: `ZOHO_PUSH=live`, restart; batches every 3 hours, at once when a deal is closed, approved and finalised. Decide first whether the 601 CRM-only leads become Zoho deals (today: never sent) | `.env.local` | Owner's yes | ☐ |
 | S8 | Smoke test with real logins: Sameer sets a disposition, a sales manager moves a lead and fills a closure form, Accounts confirms a payment | — | One person per team | ☐ |

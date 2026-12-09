@@ -10,12 +10,27 @@
       }
     }
   ],
-  "routes": [{ "src": "/(.*)", "dest": "backend/server.py" }],
-  "crons": [
-    { "path": "/api/jobs/zoho-pull", "schedule": "*/5 * * * *" },
-    { "path": "/api/jobs/grip-pull", "schedule": "*/15 * * * *" },
-    { "path": "/api/jobs/zoho-push", "schedule": "2 * * * *" },
-    { "path": "/api/jobs/openings", "schedule": "*/10 * * * *" }
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "backend/server.py"
+    }
   ],
-  "git": { "deploymentEnabled": false }
+  "crons": [
+    {
+      "path": "/api/jobs/zoho-pull",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/jobs/zoho-push",
+      "schedule": "2 * * * *"
+    },
+    {
+      "path": "/api/jobs/openings",
+      "schedule": "*/10 * * * *"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }

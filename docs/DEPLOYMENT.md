@@ -22,7 +22,6 @@ The owner chose Vercel + Supabase (9 Dec 2026). The CRM is now a Next.js fronten
 | Job | Schedule | Does | Clock it replaces |
 |---|---|---|---|
 | `zoho-pull` | every 5 min | Zoho Calls, Leads, Deals, Tasks changed since the last pull (GET only) | `PSM_PULL_MINUTES` |
-| `grip-pull` | every 15 min | The Grip sheet into the CRM (sheet wins; rows Zoho lacks become CRM-only leads) | `GRIP_SYNC_MINUTES` |
 | `zoho-push` | hourly at :02 | The Zoho send batch if a batch hour has passed (still a dry run unless `ZOHO_PUSH=live`) | `ZOHO_PUSH_CLOCK` |
 | `openings` | every 10 min | The month's opening on its last day from 23:00 IST | `OPENINGS_CLOCK` |
 
@@ -40,7 +39,7 @@ The owner chose Vercel + Supabase (9 Dec 2026). The CRM is now a Next.js fronten
 
 **Migrations:** `alembic upgrade head` goes to **`0025`** (checked on an empty database on 10 Dec 2026). Migration `0019` (PSM dashboard) is still uncommitted in its own session: commit it before deploying, or the chain breaks at `0020`.
 
-**Data at cutover:** the CRM's own tables (Pipeline disposition, values, weeks, targets, openings, sheet edits, closures, payments, files, history, workspace orders) are copied from this Mac with `scripts/backup_postgres.py` / `restore_postgres.py` (they hold real client data: the owner approves the copy). The Zoho copy (`zoho_records`) can be copied too or pulled fresh (`python -m backend.zoho_mirror pull --since 2025-01-01`, about an hour); the Grip sheet rows come back on the first `grip-pull`.
+**Data at cutover:** the CRM's own tables (Pipeline disposition, values, weeks, targets, openings, sheet edits, closures, payments, files, history, workspace orders) are copied from this Mac with `scripts/backup_postgres.py` / `restore_postgres.py` (they hold real client data: the owner approves the copy). The Zoho copy (`zoho_records`) can be copied too or pulled fresh (`python -m backend.zoho_mirror pull --since 2025-01-01`, about an hour); the Grip sheet is no longer pulled (owner, 10 Dec 2026: everyone works in the CRM), so its 9 Dec import travels with the CRM's tables.
 
 ## 1. Target
 
