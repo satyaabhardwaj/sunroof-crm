@@ -873,7 +873,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
         <FilterMenu
           key={cur.name + filterOpen.key}
           title={String(valueOf(headerRow, Sheet.col2n(Object.entries(sc.dataColumns).find(([, k]) => k === filterOpen.key)?.[0] ?? "A")) ?? filterOpen.key)}
-          options={filterOptions(Object.values(rows), filterOpen.key, labels)}
+          options={filterOptions(Object.values(rows), filterOpen.key, labels, filterOpen.key === "Pipeline_Disposition" ? sc.dispositions : filterOpen.key === "Zoho_Disposition" ? data.zohoChoices.map((z) => sc.zohoSheetLabels?.[z] ?? z) : [])}
           allowed={tabFilters[filterOpen.key]}
           x={filterOpen.x}
           y={filterOpen.y}
@@ -1135,13 +1135,20 @@ function FilterMenu({ title, options, allowed, x, y, onApply, onClose }: {
   const [on, setOn] = useState<Set<string>>(() => new Set(allowed ?? options.map((o) => o.value)));
   const [find, setFind] = useState("");
   const shown = options.filter((o) => o.label.toLowerCase().includes(find.trim().toLowerCase()));
+  const total = options.reduce((n, o) => n + o.n, 0);
+  const showing = options.reduce((n, o) => n + (on.has(o.value) ? o.n : 0), 0);
   const toggle = (v: string) => setOn((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; });
   const left = Math.max(8, Math.min(x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 300));
+  // Kept on screen: near the bottom it moves up, as Google's does, so OK is always reachable.
+  // The sales pages are drawn at 75% (CSS zoom on the root), so the screen's height is counted in the page's own units.
+  const zoom = typeof window !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).zoom) || 1 : 1;
+  const tall = (typeof window !== "undefined" ? window.innerHeight : 800) / zoom;
+  const top = Math.max(8, Math.min(y, tall - 440));
   return (
-    <div className="gs-fmenu" role="dialog" aria-label={"Filter " + title} style={{ left, top: y }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div className="gs-fmenu" role="dialog" aria-label={"Filter " + title} style={{ left, top, maxHeight: tall - top - 8 }} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <b>Filter by values · {title}</b>
       <div className="gs-frow">
-        <button type="button" onClick={() => setOn(new Set(options.map((o) => o.value)))}>Select all {options.length}</button>
+        <button type="button" onClick={() => setOn(new Set(options.map((o) => o.value)))}>Select all · {total}</button>
         <button type="button" onClick={() => setOn(new Set())}>Clear</button>
       </div>
       <input autoFocus placeholder="Search the values" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search the values" />
@@ -1156,6 +1163,7 @@ function FilterMenu({ title, options, allowed, x, y, onApply, onClose }: {
           </li>
         ))}
       </ul>
+      <small className="gs-fcount">Showing {showing} of {total} leads</small>
       <div className="gs-frow">
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="button" className="gs-fok" onClick={() => onApply(on.size === options.length ? null : [...on])}>OK</button>

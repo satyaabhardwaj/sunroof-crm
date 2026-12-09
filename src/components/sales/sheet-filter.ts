@@ -29,16 +29,19 @@ function label(key: string, value: string): string {
 }
 
 /** A column's values with how many leads have each: months newest first, amounts high to low, the rest A → Z; blanks last. */
-export function filterOptions(leads: FilterLead[], key: string, labels: Record<string, string> = {}): FilterOption[] {
+export function filterOptions(leads: FilterLead[], key: string, labels: Record<string, string> = {}, choices: string[] = []): FilterOption[] {
   const count = new Map<string, number>();
+  // A column with a dropdown lists every choice, even one no lead has yet (0), as the dropdown does.
+  for (const c of choices) count.set(c, 0);
   for (const lead of leads) {
     const v = filterValue(lead, key, labels);
     count.set(v, (count.get(v) ?? 0) + 1);
   }
   const order = (a: string, b: string) =>
     key === "Date_Given" ? b.localeCompare(a) : key === "Value" ? Number(b) - Number(a) : a.localeCompare(b, "en", { numeric: true });
+  const listed = (v: string) => (choices.includes(v) ? choices.indexOf(v) : choices.length);
   return [...count]
-    .sort(([a], [b]) => (a === BLANK ? 1 : b === BLANK ? -1 : order(a, b)))
+    .sort(([a], [b]) => (a === BLANK ? 1 : b === BLANK ? -1 : listed(a) - listed(b) || order(a, b)))
     .map(([value, n]) => ({ value, label: label(key, value), n }));
 }
 

@@ -27,3 +27,11 @@ describe("the Master Sheet's column filters", () => {
     expect(leads.filter((l) => passes(l, {})).length).toBe(3);
   });
 });
+
+describe("a column with a dropdown", () => {
+  it("lists every choice in the dropdown's order, a choice no lead has at 0, blanks last", () => {
+    const leads = [{ Pipeline_Disposition: "Lost" }, { Pipeline_Disposition: null }, { Pipeline_Disposition: "Lost" }];
+    const o = filterOptions(leads, "Pipeline_Disposition", {}, ["New - Not Contacted", "Confirmed", "Closed", "Lost"]);
+    expect(o.map((x) => [x.value, x.n])).toEqual([["New - Not Contacted", 0], ["Confirmed", 0], ["Closed", 0], ["Lost", 2], [BLANK, 1]]);
+  });
+});

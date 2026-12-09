@@ -136,6 +136,7 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
 .gs-fmenu ul { overflow: auto; flex: 1; min-height: 60px; margin: 0; padding: 0; list-style: none; }
 .gs-fmenu li label { display: flex; align-items: center; gap: 8px; padding: 4px 2px; cursor: pointer; }
 .gs-fmenu li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-fmenu .gs-fcount { color: #5f6368; font-size: 12px; }
 .gs-fmenu li small { color: #667085; font-variant-numeric: tabular-nums; }
 .gs-frow { display: flex; justify-content: space-between; gap: 8px; }
 .gs-frow button { border-radius: 999px; padding: 4px 10px; color: #0f1733; }
