@@ -97,3 +97,41 @@ def test_a_stage_changed_in_zoho_moves_the_disposition_and_queues_nothing():
     finally:
         conn.rollback()
         conn.close()
+
+
+def test_a_crm_stage_zoho_has_not_received_is_not_taken_for_a_change_in_zoho():
+    """The CRM moved a deal to Closed (dry run: Zoho never got it); Zoho's record is then edited for something else.
+    The pull sees Zoho's old stage again: that is not a change made in Zoho, so the Pipeline disposition stays."""
+    import json
+    import psycopg
+    from backend import zoho_mirror as M
+    try:
+        conn = psycopg.connect(M.database_url())
+    except Exception:
+        pytest.skip('needs the local database')
+    deal = 'pdpend' + uuid.uuid4().hex[:8]
+    try:
+        conn.execute("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                        values ('Deals', %s, now() - interval '2 days', now(), 'T', 'T', %s, now())""", (deal, json.dumps({'id': deal, 'Stage': 'Price Discussion'})))
+        # The CRM's move, as sales_sheet saves it: the mirror's Stage, Zoho's own kept aside, the mark, the queued change.
+        conn.execute("update zoho_records set data = data || %s::jsonb || " + M.KEEP_ZOHO_STAGE + " where module = 'Deals' and id = %s",
+                     (json.dumps({'Stage': 'Closed'}), deal))
+        conn.execute("insert into sales_marks (deal_id, pipeline_disposition) values (%s, 'Closed')", (deal,))
+        conn.execute("""insert into zoho_outbox (module, zoho_id, crm_ref, action, payload, reason, status, queued_at)
+                        values ('Deals', %s, %s, 'update', '{"Stage": "Closed"}', 'test', 'dry_run', now() - interval '1 day')""", (deal, deal))
+        M.upsert(conn, 'Deals', [{'id': deal, 'Stage': 'Price Discussion', 'Modified_Time': '2099-01-01T00:00:00+05:30', 'Deal_Name': 'T'}])
+        assert conn.execute('select pipeline_disposition from sales_marks where deal_id = %s', (deal,)).fetchone()[0] == 'Closed'
+        assert conn.execute("select count(*) from sales_changes where deal_id = %s", (deal,)).fetchone()[0] == 0
+        # Zoho itself then moves it: that is followed.
+        M.upsert(conn, 'Deals', [{'id': deal, 'Stage': 'Lost', 'Modified_Time': '2099-01-02T00:00:00+05:30', 'Deal_Name': 'T'}])
+        assert conn.execute('select pipeline_disposition from sales_marks where deal_id = %s', (deal,)).fetchone()[0] == 'Lost'
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_saving_a_stage_form_at_the_same_stage_keeps_a_hand_set_disposition(db):
+    deal = 'pdsame' + uuid.uuid4().hex[:8]
+    db.execute(text("insert into sales_marks (deal_id, pipeline_disposition) values (:d, 'Confirmed')"), {'d': deal})
+    S.stage_moved(db, deal, 'Price Discussion', 'Price Discussion', 'tester')  # the same stage, saved again
+    assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :d'), {'d': deal}).scalar() == 'Confirmed'

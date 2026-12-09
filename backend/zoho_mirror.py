@@ -161,10 +161,15 @@ def title_of(r):
     return name or str(r.get('id'))
 
 
+# The CRM's stage writes keep the stage Zoho last reported in _zoho_stage (until the next pull), so a pull can tell a
+# change made in Zoho from a CRM change Zoho has not received yet.
+KEEP_ZOHO_STAGE = "(case when data ? '_zoho_stage' then '{}'::jsonb else jsonb_build_object('_zoho_stage', data->'Stage') end)"
+
+
 def upsert(db, module, rows):
     ids = [str(r['id']) for r in rows]
-    stage_sql = "select id, data->>'Stage' from zoho_records where module = 'Deals' and id = any(%s)"
-    before = dict(db.execute(stage_sql, (ids,)).fetchall()) if module == 'Deals' and rows else {}
+    before = dict(db.execute("select id, coalesce(data->>'_zoho_stage', data->>'Stage') from zoho_records where module = 'Deals' and id = any(%s)",
+                             (ids,)).fetchall()) if module == 'Deals' and rows else {}
     with db.cursor() as cur:
         cur.executemany(
             """insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
@@ -177,7 +182,7 @@ def upsert(db, module, rows):
             # A stage set in the CRM (sheet disposition, Closed) that Zoho has not received yet (queued, or dry run) stays:
             # a pull must not quietly undo it. Zoho wins only when its record changed after the CRM's change.
             cur.execute(
-                """update zoho_records r set data = jsonb_set(r.data, '{Stage}', o.stage)
+                """update zoho_records r set data = jsonb_set(r.data, '{Stage}', o.stage) || jsonb_build_object('_zoho_stage', r.data->'Stage')
                    from (select distinct on (zoho_id) zoho_id, payload->'Stage' as stage, queued_at from zoho_outbox
                          where module = 'Deals' and action = 'update' and status in ('queued', 'dry_run') and payload ? 'Stage'
                          order by zoho_id, queued_at desc) o
@@ -187,7 +192,7 @@ def upsert(db, module, rows):
     if before:
         # A deal whose stage changed in Zoho: its Pipeline disposition follows (owner's flow, 9 Dec 2026). Only deals the
         # mirror already had; nothing is queued for Zoho, so nothing echoes back.
-        moved = {i: s for i, s in db.execute(stage_sql, (ids,)).fetchall() if i in before and s and s != before[i]}
+        moved = {i: s for i, s in ((str(r['id']), r.get('Stage')) for r in rows) if i in before and s and s != before[i]}  # what Zoho itself says
         if moved:
             from .sales_sheet import disposition_of_zoho
             from .sales_sheet import page_stage

@@ -23,6 +23,7 @@ from sqlalchemy import select, text
 from .models import state
 from . import crm_bin, sales_changes as changes, sales_history, sales_ids, stage_form, zoho_push
 from .sales_quote import config as quote_config
+from .zoho_mirror import KEEP_ZOHO_STAGE
 from .places import places as load_places
 
 PLACES = load_places()
@@ -143,7 +144,10 @@ def follow_stage(db, deal_id, page, by):
 def stage_moved(db, deal_id, before_stage, page, by):
     """A Zoho disposition changed in the CRM (before_stage = Zoho's stage before it): kept in the recent changes, and the
     Pipeline disposition follows."""
-    changes.log(db, by, 'Zoho disposition', page, page_stage(before_stage) if before_stage else None, deal_id)
+    before = page_stage(before_stage) if before_stage else None
+    if before == page:
+        return  # the same stage saved again (a form revisited): a disposition set by hand stays
+    changes.log(db, by, 'Zoho disposition', page, before, deal_id)
     follow_stage(db, deal_id, page, by)
 
 
@@ -455,7 +459,7 @@ def register(app, engine, who, settings=None):
                 answers, note = stage_form.check(stage, body.fields, deal.data)  # Zoho's questions, the owner's rules
                 change = dict(answers) if body.stay else dict(answers, Stage=stage)
                 # The mirror shows the new stage and answers at once; Zoho gets them in the next batch (dry run until approved).
-                db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"),
+                db.execute(text("update zoho_records set data = data || cast(:p as jsonb) || " + KEEP_ZOHO_STAGE + " where module = 'Deals' and id = :i"),
                            {'p': json.dumps(change), 'i': body.dealId})
                 why = ('%s revisited by %s' if body.stay else 'Zoho disposition on the sheet → %s by %s') % (v, user['id'])
                 if not body.stay:
@@ -834,7 +838,7 @@ def register_closure(app, engine, who, access):
             if in_zoho:
                 db.execute(text('update sales_closures set zoho_order_id = :z, linked_at = coalesce(linked_at, now()) where deal_id = :i and zoho_order_id is null'),
                            {'z': in_zoho, 'i': body.dealId})
-            db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) where module = 'Deals' and id = :i"""),
+            db.execute(text("""update zoho_records set data = jsonb_set(data, '{Stage}', to_jsonb(cast(:s as text))) || """ + KEEP_ZOHO_STAGE + """ where module = 'Deals' and id = :i"""),
                        {'s': CLOSURE['dealStage'], 'i': body.dealId})
             owner = (deal.data.get('Owner') or {}).get('id')
             lookups = {k: {'id': v} for k, v in order_part.items() if closure_fields()[k]['type'] == 'architect'}  # Zoho lookups take {id}

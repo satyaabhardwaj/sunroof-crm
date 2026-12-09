@@ -23,6 +23,8 @@ def test_orders_are_numbered_in_their_project_and_keep_their_codes():
     orders.append(room)
     assert (room['orderCode'], room['reference'], room['projectId'], room['customerId'], room['parentId']) == ('C-0012-P1-O2', 'SR-0001/2', 'C-0012-P1', 'C-0012', 'r')
     assert not I.apply_codes(root, orders, 'C-0012', 'C-0012-P1')  # nothing left to number: codes are kept
+    assert not I.apply_codes(root, orders, 'C-0012', 'C-0012-P9')  # an order with its code keeps its project too
+    assert root['projectId'] == room['projectId'] == 'C-0012-P1'
     root['stage'] = 'dispatched'
     with pytest.raises(ValueError):
         R.new_area(root, orders, 'Kitchen', [], None, True, 'now')

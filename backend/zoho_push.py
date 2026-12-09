@@ -330,7 +330,7 @@ def link_deal(db, crm_id, zoho_id):
     else:
         db.execute(text("""update zoho_records set id = :z, data = jsonb_set(data, '{id}', to_jsonb(cast(:z as text)))
                            where module = 'Deals' and id = :c"""), p)
-    for table in ('sales_marks', 'sales_closures', 'sales_deal_forms', 'sales_events', 'sales_deal_files'):  # files keep their stored path
+    for table in ('sales_marks', 'sales_closures', 'sales_deal_forms', 'sales_events', 'sales_deal_files', 'crm_projects', 'sales_changes'):  # files keep their stored path
         db.execute(text('update %s set deal_id = :z where deal_id = :c' % table), p)
     db.execute(text("update zoho_outbox set zoho_id = :z where zoho_id = :c"), p)
     db.execute(text("update zoho_outbox set crm_ref = :z where crm_ref = :c"), p)

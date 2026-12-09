@@ -86,13 +86,16 @@ def compute(db, sms, month, count):
                 x['received'] += owed
             x['source'] = 'Zoho payment milestones'
         row = db.execute(select(state.c.payload).where(state.c.id == 1)).first()
+        crm = {}  # a deal's CRM orders together: the project's root order and every room added to it
         for o in (((row[0] or {}).get('sunroof') or {}).get('orders') or []) if row else []:
-            x = deals.get(o.get('dealId'))
-            if not x or not o.get('value'):
-                continue
-            got = ((o.get('receivedBeforeDesign') or 0) + sum(r['amount'] for r in o.get('receipts', []) if r['status'] == 'confirmed')) / 100
-            if not x['owed'] or got / (o['value'] / 100) > x['received'] / x['owed']:
-                x.update(owed=o['value'] / 100, received=got, source='CRM receipts')
+            if o.get('dealId') in deals and o.get('value'):
+                owed, got = crm.get(o['dealId'], (0, 0))
+                crm[o['dealId']] = (owed + o['value'] / 100, got + ((o.get('receivedBeforeDesign') or 0)
+                                                                    + sum(r['amount'] for r in o.get('receipts', []) if r['status'] == 'confirmed')) / 100)
+        for deal_id, (owed, got) in crm.items():
+            x = deals[deal_id]
+            if not x['owed'] or got / owed > x['received'] / x['owed']:
+                x.update(owed=owed, received=got, source='CRM receipts')
     for x in deals.values():
         x['owed'] = x['owed'] or x['value']
         x['collectedPct'] = round(min(100.0, 100 * x['received'] / x['owed']), 1) if x['owed'] else 0.0

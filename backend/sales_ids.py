@@ -92,8 +92,8 @@ def apply_codes(root, orders, customer, project, rev=None):
     family = [root] + [o for o in orders if o.get('parentId') == root['id']]
     changed = []
     for o in family:
-        if o.get('projectId') != project or o.get('customerId') != customer:
-            o['projectId'], o['customerId'] = project, customer
+        if not o.get('orderCode') and (o.get('projectId') != project or o.get('customerId') != customer):
+            o['projectId'], o['customerId'] = project, customer  # an order that has its code keeps it, and its project
             changed.append(o)
     for o in family:
         if not o.get('orderCode'):
@@ -105,13 +105,18 @@ def apply_codes(root, orders, customer, project, rev=None):
     return bool(changed)
 
 
-def view(db, deal_id, orders, journey):
-    """The customer, all their projects and this project's orders, for the lead panel."""
+def view(db, deal_id, orders, journey, own_only=False):
+    """The customer, their projects and this project's orders, for the lead panel. own_only (a sales manager): only the
+    projects on leads owned by the same sales manager, so nobody learns of another's lead."""
     project = db.execute(text('select p.code, p.customer, p.name, p.site from crm_projects p where p.deal_id = :d'), {'d': deal_id}).first()
     if not project:
         return {'customer': None, 'projects': [], 'orders': []}
     customer = db.execute(text('select code, name, mobile, email from crm_customers where code = :c'), {'c': project.customer}).first()
-    projects = db.execute(text('select code, deal_id, name, site from crm_projects where customer = :c order by n'), {'c': project.customer}).all()
+    projects = db.execute(text('''select p.code, p.deal_id, p.name, p.site from crm_projects p
+                                   left join zoho_records d on d.module = 'Deals' and d.id = p.deal_id
+                                   where p.customer = :c and (not :own or p.deal_id = :deal or d.data->'Owner'->>'id' =
+                                         (select data->'Owner'->>'id' from zoho_records where module = 'Deals' and id = :deal))
+                                   order by p.n'''), {'c': project.customer, 'own': own_only, 'deal': deal_id}).all()
     mine = sorted((o for o in orders if o.get('projectId') == project.code), key=lambda o: order_n(o.get('orderCode')))
     return {
         'customer': dict(customer._mapping),

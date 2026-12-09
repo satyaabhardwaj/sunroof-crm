@@ -193,8 +193,9 @@ def register(app, engine, who, access):
         return find(((row[0] if row else None) or {}).get('sunroof') or {}, deal_id)
 
     def write(deal_id, user, op, after=None):
-        """Change one order under the workspace's revision lock (as sales_sheet.open_order does). `after(db, order)` runs in
-        the same transaction once the save has gone through (a save that loses the race raises, and nothing is kept)."""
+        """Change one order under the workspace's revision lock (as sales_sheet.open_order does): `op(data, order, db)`, in
+        the save's transaction. `after(db, order)` runs in the same transaction once the save has gone through (a save that
+        loses the race raises, and nothing is kept)."""
         deal_ok(deal_id)
         with engine.begin() as db:
             row = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1)).first()
@@ -203,7 +204,7 @@ def register(app, engine, who, access):
             rev, payload = row
             data = payload.setdefault('sunroof', {})
             o = find(data, deal_id)
-            op(data, o)
+            op(data, o, db)
             o['rev'] = rev + 1
             data['sharedRev'] = data.get('sharedRev', rev)
             moved = db.execute(state.update().where(state.c.id == 1, state.c.rev == rev).values(rev=rev + 1, payload=payload))
@@ -225,22 +226,24 @@ def register(app, engine, who, access):
     @app.get('/api/sales/ids/{deal_id}')
     def ids(deal_id: str, request: Request):
         """The lead's customer, all that customer's projects, and this project's orders (rooms)."""
-        access(request, deal=deal_id)
+        user, _ = access(request, deal=deal_id)
         with engine.connect() as db:
             payload = db.execute(select(state.c.payload).where(state.c.id == 1)).scalar() or {}
-            return sales_ids.view(db, deal_id, (payload.get('sunroof') or {}).get('orders') or [], R.journey)
+            return sales_ids.view(db, deal_id, (payload.get('sunroof') or {}).get('orders') or [], R.journey, own_only=bool(user.get('sm')))
 
     @app.post('/api/sales/orders/{deal_id}/add')
     def add_order(deal_id: str, body: NewOrder, request: Request):
         """Sales "Add an order" (owner, 9 Dec 2026): another room or area for the same project, even after earlier orders
         are in production: its own order and workflow under the project, the next order code, the Design Head told."""
         user, _ = access(request, change=True, deal=deal_id, sm_may=True)
-        with engine.begin() as db:
-            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar() or {}
-            customer, project = sales_ids.codes_for(db, deal_id, deal)
         added = {}
 
-        def op(data, root):
+        def op(data, root, db):
+            # The codes are made in the save's own transaction (a refused save leaves nothing behind); a deal missing from
+            # the mirror is known by its order's client, as in the backfill.
+            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': deal_id}).scalar() \
+                or {'Deal_Name': root.get('client'), 'Mobile': root.get('phone'), 'Email': root.get('email')}
+            customer, project = sales_ids.codes_for(db, deal_id, deal)
             orders = data.setdefault('orders', [])
             sales_ids.apply_codes(root, orders, customer, project)
             try:
@@ -275,7 +278,7 @@ def register(app, engine, who, access):
     def set_money(deal_id: str, body: Money, request: Request):
         user, _ = access(request, change=True)
 
-        def op(data, o):
+        def op(data, o, _db):
             locked = split_lock(o)
             if locked:
                 raise HTTPException(422, locked)
@@ -301,7 +304,7 @@ def register(app, engine, who, access):
     def add_payment(deal_id: str, body: Payment, request: Request):
         user, _ = access(request, change=True, deal=deal_id, sm_may=True)
 
-        def op(data, o):
+        def op(data, o, _db):
             problem = check_payment(o, body.model_dump())
             if problem:
                 raise HTTPException(422, problem)
@@ -322,7 +325,7 @@ def register(app, engine, who, access):
     def approve(deal_id: str, receipt_id: str, body: Approval, request: Request):
         user, _ = access(request, change=True)
 
-        def op(data, o):
+        def op(data, o, _db):
             r = next((x for x in o.get('receipts', []) if x.get('id') == receipt_id), None)
             if not r or r.get('source') != 'sales':
                 raise HTTPException(404, 'No such payment from Sales on this order.')  # Design's payments go straight to Accounts

@@ -90,7 +90,7 @@ export function SameerShell({
       <header ref={header} className="sticky top-0 z-30 print:hidden">
         {/* A translucent material the page scrolls under (Apple's floating chrome); solid when less transparency is asked for. */}
         <div className="glass-bar relative text-white">
-          <div className="relative mx-auto flex h-14 max-w-[1800px] items-center gap-4 px-4 lg:px-6">
+          <div className="relative mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
             <Link
               href={home}
               className="flex shrink-0 items-center gap-3 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e3b04b]"
@@ -107,9 +107,10 @@ export function SameerShell({
             </Link>
             {/* A page's own header (a sales manager's name and month) sits here, in the bar (top-slot.tsx). */}
             <div id="topbar-page" className="flex min-w-0 shrink items-center gap-3 empty:hidden" />
+            <span aria-hidden className="flex-1 sm:hidden" />
             <nav
               aria-label="Sales"
-              className={cn("flex min-w-0 flex-1 items-center gap-1 overflow-x-auto", sm && "hidden")}
+              className={cn("order-last flex min-w-0 basis-full items-center gap-1 overflow-x-auto sm:order-none sm:flex-1 sm:basis-auto", sm && "hidden")}
             >
               {tabs.map((t) => {
                 const on =
@@ -147,14 +148,15 @@ export function SameerShell({
               {today.format(new Date())}
             </span>
             {/* The page's search, at the top (each page puts its own here: bottom-search.tsx). */}
-            <div id="topbar-search" className={cn("flex min-w-0 justify-center empty:hidden", sm ? "flex-1" : "w-[min(420px,32vw)] shrink")} />
+            <div id="topbar-search" className={cn("order-[90] flex min-w-0 basis-full justify-center empty:hidden sm:order-none sm:basis-auto", sm ? "sm:flex-1" : "sm:w-[min(420px,32vw)] sm:flex-none sm:shrink")} />
             {me.data?.canEdit && (
               <button
                 type="button"
                 onClick={() => setNewOrder(true)}
-                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#f2c66d] px-4 text-callout font-semibold text-[#1b1a14] hover:bg-[#f5d184] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                aria-label="New order"
+                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#f2c66d] px-3 text-callout sm:px-4 font-semibold text-[#1b1a14] hover:bg-[#f5d184] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
               >
-                <Plus aria-hidden className="size-4" /> New order
+                <Plus aria-hidden className="size-4" /> <span className="hidden sm:inline">New order</span>
               </button>
             )}
             <div className="flex shrink-0 items-center gap-1 [&_button]:text-white">

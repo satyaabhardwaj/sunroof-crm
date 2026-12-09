@@ -44,33 +44,41 @@ def template():
     return len(rows)
 
 
-def apply(engine, realm=''):
-    """Returns (created, linked, skipped) counts. Each created login's temporary password goes to PASSWORDS."""
+def rows():
+    """The list's rows with an email, each checked before anything is created (a bad row stops the run at once)."""
     from .sales_sheet import sm_tabs
-    tabs = set(sm_tabs())
-    created = linked = skipped = 0
-    new_passwords = []
+    tabs, out, skipped = set(sm_tabs()), [], 0
     with LIST.open(encoding='utf-8') as f:
         for row in csv.DictReader(f):
             email, dept, name = (row.get('email') or '').strip().lower(), (row.get('department') or '').strip(), (row.get('name') or '').strip()
             if not email:
                 skipped += 1
                 continue
+            if email.count('@') != 1 or any(c.isspace() for c in email):
+                raise SystemExit('Row for %r: %r is not an email address.' % (name, email))
             if dept not in ('sales-head', 'sales-manager') or (dept == 'sales-manager' and name not in tabs):
                 raise SystemExit('Row for %r: department must be sales-head or sales-manager, and a sales manager\'s name must be their sheet tab.' % name)
-            with engine.connect() as db:
-                exists = db.scalar(select(credentials.c.user_id).where(credentials.c.email == email))
-            if not exists:
-                password = secrets.token_urlsafe(12)
-                provision(engine, email, password, 'assigned', realm)
-                new_passwords.append('%s\t%s\t%s' % (name, email, password))
-                created += 1
-            link(engine, email, dept, name if dept == 'sales-manager' else '')
-            linked += 1
-    if new_passwords:
-        with PASSWORDS.open('a', encoding='utf-8') as f:
-            f.write('\n'.join(new_passwords) + '\n')
-        os.chmod(PASSWORDS, 0o600)
+            out.append((name, dept, email))
+    return out, skipped
+
+
+def apply(engine, realm=''):
+    """Returns (created, linked, skipped) counts. Each created login's temporary password is added to PASSWORDS (this
+    Mac only, readable by its owner alone) the moment the login exists, so a later failure loses none."""
+    people, skipped = rows()
+    created = linked = 0
+    for name, dept, email in people:
+        with engine.connect() as db:
+            exists = db.scalar(select(credentials.c.user_id).where(credentials.c.email == email))
+        if not exists:
+            password = secrets.token_urlsafe(12)
+            provision(engine, email, password, 'assigned', realm)
+            fd = os.open(PASSWORDS, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, 'a', encoding='utf-8') as f:
+                f.write('%s\t%s\t%s\n' % (name, email, password))
+            created += 1
+        link(engine, email, dept, name if dept == 'sales-manager' else '')
+        linked += 1
     return created, linked, skipped
 
 
