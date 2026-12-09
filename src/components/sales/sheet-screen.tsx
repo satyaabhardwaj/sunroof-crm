@@ -41,6 +41,7 @@ type Data = {
 const api = createApiClient();
 /** Inside a claude.ai artifact (tools/sales-artifact) the frame refuses downloads and printing: those buttons are left out. */
 const IN_ARTIFACT = typeof window !== "undefined" && !!(window as unknown as { __CRM_ARTIFACT__?: boolean }).__CRM_ARTIFACT__;
+const SHEET_ROWS = 1000; // a Google sheet's rows: the grid goes on to here even past the data
 const PX_PER_W = 100 / 12.63, PX_PER_PT = 4 / 3;
 const LEAD_EDITABLE = ["Pipeline_Disposition", "Closure_Week", "Value", "Zoho_Disposition"];
 const FROM_ZOHO: Record<string, string> = { Client_Name: "the client's name", Date_Given: "the date given", Lead_Source: "the lead source" };
@@ -320,6 +321,12 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
     });
     return { maxR: maxR + 6, maxC: Math.min(maxC + 1, 40), merges, covered };
   }, [T, cur]);
+  // As in Google Sheets the grid goes on past the data (1,000 rows, like a new Google sheet), so a column or ⌘A selects
+  // down to the bottom. Only the rows near what is on screen are drawn; more appear as the grid is scrolled down.
+  const sheetRows = Math.max(SHEET_ROWS, maxR);
+  const [extra, setExtra] = useState(60);
+  useEffect(() => setExtra(60), [cur.name]);
+  const shownR = Math.min(sheetRows, maxR + extra);
   const vals = useMemo(() => (cur.validations || []).map((v: any) => ({ rg: rangeOf(v.sqref), list: v.list })), [cur]);
   const cfs = useMemo(() => (cur.cf || []).map((x: any) => ({ rg: rangeOf(x.sqref), ...x })), [cur]);
   const frozen = cur.frozenRows || 0;
@@ -468,23 +475,28 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
     return () => window.removeEventListener("mouseup", up);
   }, []);
   useEffect(() => setFxText(rawOf(sel.r, sel.c)), [sel, wb]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Moving the cursor below what is drawn (arrows, Page Down) draws the rows down to it.
+  useEffect(() => {
+    if (sel.r > shownR - 5 && shownR < sheetRows) setExtra(sel.r - maxR + 60);
+  }, [sel.r]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     gridRef.current?.querySelector(`td[data-r="${sel.r}"][data-c="${sel.c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [sel]);
 
   const select = (r: number, c: number, extend = false) => {
-    const at = { r: Math.max(1, Math.min(maxR, r)), c: Math.max(1, Math.min(maxC, c)) };
+    const at = { r: Math.max(1, Math.min(sheetRows, r)), c: Math.max(1, Math.min(maxC, c)) };
     setSel(at);
     if (!extend) setAnchor(at);
   };
   const move = (dr: number, dc: number, extend = false) => {
     let r = sel.r + dr, c = sel.c + dc;
-    while (covered[r + "," + c] && r >= 1 && c >= 1 && r <= maxR && c <= maxC) {
+    while (covered[r + "," + c] && r >= 1 && c >= 1 && r <= sheetRows && c <= maxC) {
       r += dr;
       c += dc;
     }
     select(r, c, extend);
   };
+  /** Select a block: a = the far corner, b = the active cell (shown in the name box and kept in view), as Google does. */
   const selectBlock = (a: { r: number; c: number }, b: { r: number; c: number }) => {
     setAnchor(a);
     setSel(b);
@@ -587,7 +599,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
     }
     if (mod && k.toLowerCase() === "a") {
       e.preventDefault();
-      selectBlock({ r: 1, c: 1 }, { r: maxR, c: maxC });
+      selectBlock({ r: sheetRows, c: maxC }, { r: 1, c: 1 });
       return;
     }
     if (mod && k.toLowerCase() === "f") {
@@ -649,7 +661,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
   }
   const width = 46 + Array.from({ length: maxC }, (_, i) => colW(i + 1)).reduce((a, b) => a + b, 0);
   const body: React.ReactNode[] = [];
-  for (let r = 1; r <= maxR; r++) {
+  for (let r = 1; r <= shownR; r++) {
     if (hidden(r)) continue;
     const lead = rows[r];
     const tds: React.ReactNode[] = [
@@ -658,7 +670,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
         className={"gs-rownum" + (sel.r === r || (multi && r >= rg.r1 && r <= rg.r2) ? " gs-hl" : "") + (lead ? " gs-open" : "")}
         data-r={r}
         title={lead ? `Open ${lead.Client_Name ?? "the lead"}: Zoho journey, payments, closure form` : undefined}
-        onMouseDown={(e) => !lead && !(e.target as HTMLElement).classList.contains("gs-rres") && (e.shiftKey ? selectBlock(anchor, { r, c: maxC }) : selectBlock({ r, c: 1 }, { r, c: maxC }))}
+        onMouseDown={(e) => !lead && !(e.target as HTMLElement).classList.contains("gs-rres") && (e.shiftKey ? selectBlock({ r: anchor.r, c: maxC }, { r, c: 1 }) : selectBlock({ r, c: maxC }, { r, c: 1 }))}
       >
         <span className="gs-rres" role="separator" aria-orientation="horizontal" aria-label={`Height of row ${r}: drag`} onPointerDown={(e) => startResize(e, "r", r)} />
         {lead ? (
@@ -928,6 +940,11 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
         className="gs-scroll"
         tabIndex={0}
         aria-label={"Sheet " + cur.name}
+        onScroll={(e) => {
+          // Near the bottom of what is drawn: draw the next rows, up to the sheet's 1,000.
+          const el = e.currentTarget;
+          if (shownR < sheetRows && el.scrollTop + el.clientHeight > el.scrollHeight - 600) setExtra((x) => x + 100);
+        }}
         onKeyDown={onKey}
         onPaste={onPaste}
         onMouseDown={(e) => {
@@ -962,9 +979,9 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
           </colgroup>
           <thead>
             <tr className="gs-colhead">
-              <th className="gs-corner" title="Select all" onMouseDown={() => selectBlock({ r: 1, c: 1 }, { r: maxR, c: maxC })} />
+              <th className="gs-corner" title="Select all" onMouseDown={() => selectBlock({ r: sheetRows, c: maxC }, { r: 1, c: 1 })} />
               {Array.from({ length: maxC }, (_, i) => (
-                <th key={i} className={(sel.c === i + 1 || (multi && i + 1 >= rg.c1 && i + 1 <= rg.c2) ? "gs-hl" : "") || undefined} onMouseDown={(e) => !(e.target as HTMLElement).classList.contains("gs-cres") && (e.shiftKey ? selectBlock(anchor, { r: maxR, c: i + 1 }) : selectBlock({ r: 1, c: i + 1 }, { r: maxR, c: i + 1 }))}>
+                <th key={i} className={(sel.c === i + 1 || (multi && i + 1 >= rg.c1 && i + 1 <= rg.c2) ? "gs-hl" : "") || undefined} onMouseDown={(e) => !(e.target as HTMLElement).classList.contains("gs-cres") && (e.shiftKey ? selectBlock({ r: sheetRows, c: anchor.c }, { r: 1, c: i + 1 }) : selectBlock({ r: sheetRows, c: i + 1 }, { r: 1, c: i + 1 }))}>
                   {Sheet.n2col(i + 1)}
                   <span
                     className="gs-cres"

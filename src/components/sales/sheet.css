@@ -122,3 +122,6 @@ table.gs-grid { border-collapse: separate; border-spacing: 0; table-layout: fixe
 .gs-days button[aria-selected="true"] { background: #0f1733; border-color: #0f1733; color: #fff; } .gs-days button[aria-selected="true"] small { color: #ffffffb3; }
 /* The day's sheet sits inside the history frame, not over the whole screen. */
 .gs .gs { position: static; flex: 1 1 auto; min-height: 0; }
+
+/* Frozen rows are solid, as in Google Sheets: rows scrolling up underneath never show through (a cell's own fill still wins). */
+.gs-grid tr.gs-frozen > td { background-color: #fff; }
