@@ -8,7 +8,7 @@ import { useSalesSearch } from "@/hooks/use-sales-search";
 import { BottomSearch } from "./bottom-search";
 import { LeadsBoard } from "./lead-board";
 import { applyFilters, FilterBar, NO_FILTERS, useView, ViewSwitch, type Filters } from "./lead-filters";
-import { LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { DispositionPills, LeadsTable, StagePills, useLeadChange } from "./lead-table";
 import { LeadSheet } from "./lead-sheet";
 import { SalesCalendar } from "./sales-calendar";
 import { allRows, lakh, stageOf, useSalesSheet, type Row } from "./sales-data";
@@ -28,7 +28,7 @@ export function MasterData() {
   const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
   const [view, setView] = useView("master-data");
   const [open, setOpen] = useState<Row | null>(null);
-  const edit = useLeadChange(q.reload);
+  const edit = useLeadChange(q.reload, q.data);
 
   const rows = useMemo(() => allRows(q.data).sort((a, b) => (b.Date_Given ?? "").localeCompare(a.Date_Given ?? "")), [q.data]);
   if (q.isError) return <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} />;
@@ -51,7 +51,8 @@ export function MasterData() {
         <ViewSwitch view={view} onChange={setView} />
       </header>
       {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
-      <FilterBar sheet={d} rows={rows} f={filters} set={setFilters} head={head} showSm>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>
+      {view !== "calendar" && <DispositionPills sheet={d} rows={applyFilters(rows, { ...filters, disp: "" }, query).filter((r) => !stage || stageOf(r) === stage)} value={filters.disp} onChange={(disp) => setFilters({ ...filters, disp })} />}
+      <FilterBar sheet={d} rows={rows} f={filters} set={setFilters} showSm>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>
       {view === "sheet" && <LeadsTable viewKey="master-data" columnsSlot={columnsSlot} sheet={d} rows={list} head={head} showSm saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
       {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
       {view === "calendar" &&

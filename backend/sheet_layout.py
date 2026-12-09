@@ -215,6 +215,14 @@ def main(path):
         tabs.append(tab)
     out = {"_about": "Layout of the Pipeline Grip Tracker Google Sheet, built by python -m backend.sheet_layout from " + os.path.basename(path) + ". Do not edit by hand; re-run the builder.",
            "styles": styles, "dxfs": dxfs, "tabs": tabs}
+    if os.environ.get("SHEET_LAYOUT_ALL_ROWS") == "1":
+        # The test fixture (sheet-google.test.ts): Google worked each formula out on the export day, so the test runs on it.
+        # SHEET_LAYOUT_EXPORTED=YYYY-MM-DD when the export is from an earlier day; India's date otherwise.
+        from datetime import datetime, timedelta, timezone
+        out["exported"] = os.environ.get("SHEET_LAYOUT_EXPORTED") or datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat()
+        out["_about"] = ("The owner's Pipeline Grip Google Sheet as exported on " + out["exported"] + " (python -m backend.sheet_layout with "
+                         "SHEET_LAYOUT_ALL_ROWS=1): every cell holding a value or a formula, with Google's own computed value (v) beside each "
+                         "formula (f). Client names are replaced by \"Client <row>\". Used by sheet-google.test.ts.")
     dst = os.environ.get("SHEET_LAYOUT_OUT") or os.path.join(ROOT, "sheet", "pipeline-grip.json")
     json.dump(out, open(dst, "w"), ensure_ascii=False, separators=(",", ":"))
     print("wrote", os.path.relpath(dst, ROOT), os.path.getsize(dst) // 1024, "KB,", len(tabs), "tabs,", sum(len(t["cells"]) for t in tabs), "cells")

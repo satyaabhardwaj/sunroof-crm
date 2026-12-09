@@ -5,7 +5,7 @@ import { Sheet } from "../sheet-engine";
 
 /**
  * Formula for formula against Google (owner, 8 Dec 2026: "word to word, formula to formula"): the owner's Pipeline Grip
- * sheet as Google exported it holds, beside each of its 2,988 formulas, the value Google worked out. The CRM's engine
+ * sheet as Google exported it holds, beside each of its 2,996 formulas, the value Google worked out. The CRM's engine
  * works out the same formula on the same cells on the same day, and must give the same value, cell by cell.
  */
 type Cell = { v?: unknown; f?: string };
@@ -49,7 +49,7 @@ describe("every formula of the owner's Google Sheet, against Google's own value"
   });
   afterAll(() => vi.useRealTimers());
 
-  it("has every formula of the sheet", () => expect(formulas.length).toBe(2988));
+  it("has every formula of the sheet", () => expect(formulas.length).toBe(2996)); // the 9 Dec 2026 export
 
   it.each(formulas)("%s", (_name, tab, k, cell) => {
     const { r, c } = at(k);

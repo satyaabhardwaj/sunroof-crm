@@ -115,7 +115,7 @@ def register(app, engine, access, deal_row, page_stage):
                            on conflict (deal_id, form) do update set data = excluded.data, updated_by = excluded.updated_by, updated_at = now()"""),
                    {'d': deal_id, 'f': form, 'j': json.dumps(data), 'u': by})
 
-    def move(db, deal_id, stage, fields, note, why, stay=False):
+    def move(db, deal_id, stage, fields, note, why, stay=False, by=''):
         """The stage move itself, like any other on the sheet: mirror at once, Zoho in the next batch, the note as a Note.
         stay: a form revisited on a lead that is already past it (a closed lead's qualification form): its answers are
         saved and sent, the lead keeps its stage (owner, 9 Dec 2026: "revisit each and every stage")."""
@@ -124,6 +124,9 @@ def register(app, engine, access, deal_row, page_stage):
         zoho_push.enqueue(db, 'Deals', deal_id, deal_id, 'update', change, why)
         if note:
             zoho_push.queue_note(db, deal_id, note, why)
+        if not stay:
+            from .sales_sheet import follow_stage
+            follow_stage(db, deal_id, page_stage(stage), by)
 
     # ---- Lead Qualification Form (Zoho's Raw Quote) -------------------------------------------------------------------------------------------------------
 
@@ -221,7 +224,7 @@ def register(app, engine, access, deal_row, page_stage):
                 fields.update({f['exceptional']: 'Yes', f['discountPct']: '%d%%' % body.discountPct, f['discounted']: totals['total']})
             keep(db, body.dealId, 'quote', {'rooms': rooms, 'answers': answers, 'discountPct': body.discountPct, 'totals': totals, 'notes': body.notes}, user['id'])
             why = 'Lead qualification form %s by %s' % (('updated' if page_stage(d.get('Stage')) == page_stage(cfg['stage']) else 'filled'), user['id'])
-            move(db, body.dealId, cfg['stage'], fields, body.notes, ('Lead qualification form revisited by %s' % user['id']) if body.stay else why, body.stay)
+            move(db, body.dealId, cfg['stage'], fields, body.notes, ('Lead qualification form revisited by %s' % user['id']) if body.stay else why, body.stay, user['id'])
             # Each room as Zoho's own Qualification_Rooms record. A quote changed before the batch replaces its unsent rooms.
             db.execute(text("delete from zoho_outbox where status = 'queued' and module = :m and crm_ref = :d"), {'m': cfg['roomModule'], 'd': body.dealId})
             for n, r in enumerate(rooms, 1):
@@ -267,7 +270,7 @@ def register(app, engine, access, deal_row, page_stage):
             keep(db, body.dealId, 'plan', dict(out, plan=body.plan), user['id'])
             fields = {cfg['followUpField']: stage_form.zoho_datetime(body.followUp, 'Follow-up')} if body.followUp else {}
             # Only the stage, the follow-up and the note reach Zoho; the plan and the management discount stay here.
-            move(db, body.dealId, cfg['planStage'], fields, body.notes, 'Payment plan %s by %s' % (body.plan, user['id']), body.stay)
+            move(db, body.dealId, cfg['planStage'], fields, body.notes, 'Payment plan %s by %s' % (body.plan, user['id']), body.stay, user['id'])
         return {'ok': True, 'plan': out}
 
 

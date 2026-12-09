@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { BottomSearch } from "./bottom-search";
 import { LeadsBoard } from "./lead-board";
 import { applyFilters, FilterBar, NO_FILTERS, useView, ViewSwitch, type Filters } from "./lead-filters";
-import { FLAT, LeadsTable, StagePills, useLeadChange } from "./lead-table";
+import { DispositionPills, FLAT, LeadsTable, StagePills, useLeadChange } from "./lead-table";
 import { CalendarCard, Reminders, SalesCalendar } from "./sales-calendar";
 import { IncentiveCard } from "./incentive-card";
 import { LeadSheet } from "./lead-sheet";
@@ -39,14 +39,14 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
   const [view, setView] = useView("sm-page");
   const [open, setOpen] = useState<Row | null>(null);
-  const edit = useLeadChange(q.reload);
+  const edit = useLeadChange(q.reload, q.data);
 
   if (q.isError) return <ErrorState message={apiError(q.error)} onRetry={() => q.refetch()} />;
   if (!q.data) return <SkeletonList rows={8} label="Opening the sales manager's page" />;
   const d = q.data;
   const name = sm ?? d.me ?? Object.keys(d.rows)[0];
   if (!name || !d.rows[name]) return <EmptyState title="No sales manager here" description="This login is not linked to a sales manager's tab yet. Ask the admin." />;
-  const head = !d.me; // the Sales Head and admins see Pipeline disposition and the Conversion ratio
+  const head = !d.me; // the Sales Head and admins see the Conversion ratio
   // Opens on the latest month that has a target (this month's is often not set yet), as the test page did.
   const month = chosen ?? (fyMonths(d.fyStart, thisMonth()).filter((m) => d.targets[name]?.[m]).at(-1) || thisMonth());
 
@@ -125,7 +125,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
           <ViewSwitch view={view} onChange={setView} />
         </div>
         {view === "sheet" && <StagePills sheet={d} rows={filtered} stage={stage} onStage={setStage} />}
-        {view !== "calendar" && <FilterBar sheet={d} rows={all} f={filters} set={setFilters} head={head}>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>}
+        {view !== "calendar" && <DispositionPills sheet={d} rows={applyFilters(all, { ...filters, disp: "" }, query).filter((r) => !stage || stageOf(r) === stage)} value={filters.disp} onChange={(disp) => setFilters({ ...filters, disp })} />}
+        {view !== "calendar" && <FilterBar sheet={d} rows={all} f={filters} set={setFilters}>{view === "sheet" && <span ref={setColumnsSlot} className="contents" />}</FilterBar>}
         {view === "sheet" && <LeadsTable viewKey="sm-page" columnsSlot={columnsSlot} sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
         {view === "board" && <LeadsBoard sheet={d} rows={filtered} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
         {view === "calendar" && <SalesCalendar sm={name} leads={all} onOpenLead={setOpen} />}

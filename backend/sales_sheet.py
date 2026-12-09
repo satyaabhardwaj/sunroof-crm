@@ -36,7 +36,9 @@ SM_DEPARTMENT = 'sales-manager'  # a sales manager's own login: their tab only, 
 
 
 @lru_cache(maxsize=1)
+@lru_cache(maxsize=1)
 def layout():
+    """The Google Sheet's layout (backend/sheet/pipeline-grip.json). Read once; treat as read-only."""
     return json.loads((HERE / 'sheet' / 'pipeline-grip.json').read_text(encoding='utf-8'))
 
 
@@ -69,6 +71,36 @@ def public(d):
 # quote (sales_quote.py, Zoho's Raw Quote), the payment plan (sales_quote.py) and the order closure form. Keyed by the
 # Zoho stage, so the name the sales pages show (toZoho) can change freely.
 OWN_FORMS = {'Raw Quote': 'quote', 'Payment Awaited': 'plan', 'Closed': 'closure'}
+
+
+WEEK = re.compile(r'FY\d\d/\d\d Q\d Week \d+ \(\w+\)')
+
+
+@lru_cache(maxsize=1)
+def closure_weeks():
+    """The Week of Closure choices, in the Google Sheet's own order (its dropdown on the lead rows' week column)."""
+    col = next(c for c, name in CFG['dataColumns'].items() if name == 'Closure_Week')
+    for tab in layout()['tabs']:
+        for v in tab.get('validations') or []:
+            if v['sqref'].startswith(col + str(CFG['dataFirstRow'])):
+                return list(dict.fromkeys(WEEK.findall(v['list'].replace('"&"', ''))))
+    return []
+
+
+def disposition_of(page):
+    """The Pipeline disposition a stage stands for (dispositionStages), or None."""
+    return next((d for d, stages in public(CFG['dispositionStages']).items() if page in stages), None)
+
+
+def follow_stage(db, deal_id, page, by):
+    """A stage move made in the CRM sets the matching Pipeline disposition (owner, 9 Dec 2026); a disposition set by hand
+    never moves the stage. page = the sales pages' stage name. Closed is never set this way: a Pipeline Closed is a
+    deliberate mark (it counts as achieved, switches incentives to the sheet's marks and approves the Zoho writeback)."""
+    disp = disposition_of(page)
+    if disp and disp != zoho_push.CLOSED:
+        db.execute(text("""insert into sales_marks (deal_id, pipeline_disposition, updated_by) values (:i, :d, :u)
+                           on conflict (deal_id) do update set pipeline_disposition = excluded.pipeline_disposition,
+                           updated_by = excluded.updated_by, updated_at = now()"""), {'i': deal_id, 'd': disp, 'u': by})
 
 
 def page_stage(zoho_stage):
@@ -259,8 +291,7 @@ def register(app, engine, who, settings=None):
                     targets.setdefault(tab, {})[t.month] = float(t.amount)
             edits = {} if me else {r.tab + '!' + r.ref: r.value for r in db.execute(text('select tab, ref, value from sheet_edits'))}
             pending = [r[0] for r in db.execute(text("select distinct crm_ref from zoho_outbox where status = 'queued' and module = 'Deals'"))]
-        # Achieved = the value of leads the Sales Head marked Closed, in the month of their week of closure. Worked out here,
-        # so a sales manager sees their figure without seeing anyone's Pipeline disposition.
+        # Achieved = the value of leads marked Closed in Pipeline disposition, in the month of their week of closure.
         from .sales_incentive import week_month
         achieved = {}
         for tab, leads in rows.items():
@@ -268,12 +299,11 @@ def register(app, engine, who, settings=None):
                 month = week_month(x['Closure_Week']) if x['Pipeline_Disposition'] == 'Closed' else None
                 if month:
                     achieved.setdefault(tab, {})[month] = achieved.get(tab, {}).get(month, 0) + float(x['Value'] or 0)
-                if me:
-                    x['Pipeline_Disposition'] = None  # the Sales Head's own call: never sent to a sales manager
         config = {k: CFG[k] for k in ('masterTab', 'dataFirstRow', 'dataColumns', 'dateColumns', 'numberColumns', 'targets', 'fyStartMonth', 'dispositions', 'openStages', 'finalStages')}
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
                       zohoColours=stage_form.colours(),  # Zoho's own colour per region, lead source, disposition
-                      stageTools=public(CFG['stageTools']))
+                      stageTools=public(CFG['stageTools']), dispositionStages=public(CFG['dispositionStages']),
+                      zohoSheetLabels=public(CFG['zohoSheetLabels']), weeks=closure_weeks())
         out = {'config': config,
                'smIds': sms, 'rows': rows, 'targets': targets, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
@@ -305,13 +335,56 @@ def register(app, engine, who, settings=None):
         values = {f['api']: deal.get(f['api']) for f in spec['fields'] if stage_form.worth_prefilling(f, deal.get(f['api']))}
         return dict(spec, stage=stage, values=values, kind=OWN_FORMS.get(stage, 'questions'), tool=public(CFG['stageTools']).get(to))
 
+    class Mark(BaseModel):
+        model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+        dealId: str = Field(min_length=1, max_length=40)
+        disposition: str | None = Field(default=None, max_length=40)
+        value: float | None = None
+        week: str | None = Field(default=None, max_length=60)
+
+    @app.post('/api/sales/sheet/disposition')
+    def disposition(body: Mark, request: Request):
+        """Pipeline disposition from the sales pages (owner, 9 Dec 2026): the Sales Head or the lead's own sales manager,
+        any choice, any time; it never moves the Zoho stage. A choice needs the lead's value and week of closure (they
+        decide achieved and incentives); clearing it needs nothing."""
+        user, _ = access(request, change=True, deal=body.dealId, sm_may=True)
+        d = body.disposition or None
+        if d and d not in CFG['dispositions']:
+            raise HTTPException(422, 'Choose one of: ' + ', '.join(CFG['dispositions']))
+        if not d:
+            body.value = body.week = None  # clearing touches only the disposition
+        else:
+            if not body.week or body.week not in closure_weeks():
+                raise HTTPException(422, 'Week of closure: choose one of the weeks.')
+            body.value = sheet_amount(str(body.value)) if body.value is not None else None
+            if not body.value:
+                raise HTTPException(422, 'Value: the order value is needed.')
+        with engine.begin() as db:
+            deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': body.dealId}).scalar()
+            if deal is None:
+                raise HTTPException(404, 'That lead is not in the Zoho mirror.')
+            if d:  # kept only where they differ from Zoho's own, so the row keeps following Zoho otherwise
+                z = CFG['zoho']['fields']
+                zoho_value, closed_on = first(deal, z['Value']), first(deal, z['Closure_Date'])
+                if zoho_value is not None and abs(float(zoho_value) - body.value) < 0.005:
+                    body.value = None
+                if closed_on and fy_week(str(closed_on)[:10]) == body.week:
+                    body.week = None
+            db.execute(text("""insert into sales_marks (deal_id, pipeline_disposition, value, closure_week, updated_by) values (:i, :d, :v, :w, :u)
+                               on conflict (deal_id) do update set pipeline_disposition = excluded.pipeline_disposition,
+                               value = coalesce(excluded.value, sales_marks.value), closure_week = coalesce(excluded.closure_week, sales_marks.closure_week),
+                               updated_by = excluded.updated_by, updated_at = now()"""),
+                       {'i': body.dealId, 'd': d, 'v': body.value, 'w': body.week, 'u': user['id']})
+        zoho_push.kick(engine, body.dealId)  # Closed approves the amount: the writeback may go now
+        return {'ok': True}
+
     @app.post('/api/sales/sheet/lead')
     def lead(body: Lead, request: Request):
-        # A sales manager may move their own leads along (the stage). Value, week of closure and Pipeline disposition decide
-        # achieved and incentives, so they stay with the Sales Head.
+        # The Master Sheet's own cells. A sales manager may move their own leads along (the stage); their Pipeline
+        # disposition, value and week go through /sheet/disposition, which asks for all three.
         user, _ = access(request, change=True, deal=body.dealId, sm_may=True)
         if user.get('sm') and body.column != 'Zoho_Disposition':
-            raise HTTPException(403, 'Only the Sales Head changes this.')
+            raise HTTPException(403, 'Set it with the Pipeline disposition, with its value and week of closure.')
         v = body.value or None
         with engine.begin() as db:
             deal = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': body.dealId}).first()
@@ -330,6 +403,8 @@ def register(app, engine, who, settings=None):
                 db.execute(text("update zoho_records set data = data || cast(:p as jsonb) where module = 'Deals' and id = :i"),
                            {'p': json.dumps(change), 'i': body.dealId})
                 why = ('%s revisited by %s' if body.stay else 'Zoho disposition on the sheet → %s by %s') % (v, user['id'])
+                if not body.stay:
+                    follow_stage(db, body.dealId, v, user['id'])
                 if change:
                     zoho_push.enqueue(db, 'Deals', body.dealId, body.dealId, 'update', change, why)
                 if note:

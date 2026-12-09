@@ -4,11 +4,12 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Columns3 } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
-import { apiError, createApiClient } from "@/lib/api-client";
+import { apiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useStageMove } from "./stage-dialog";
 import { monthLabel, rupees, shortWeek, stageOf, weekMonth, type Row, type SalesSheet } from "./sales-data";
 import { tone, zohoChip } from "./tones";
+import { clearDisposition, DispositionDialog, dispositionLabel, type DispositionAsk } from "./disposition-dialog";
 import { ColumnsPanel, isZoho, useColumns, useZohoCatalog, useZohoValues, zohoApi, ZohoCell, type BuiltIn } from "./lead-columns";
 
 /*
@@ -20,34 +21,66 @@ import { ColumnsPanel, isZoho, useColumns, useZohoCatalog, useZohoValues, zohoAp
 
 export type Column = "Zoho_Disposition" | "Pipeline_Disposition";
 
-const api = createApiClient();
 
 /**
  * Changing a lead from its row: saved at once through the sheet's own rule (/api/sales/sheet/lead); Closed goes through
  * the order closure form instead. Returns the handler for LeadsTable and the closure dialog to render once.
  */
-export function useLeadChange(reload: () => Promise<unknown> | void) {
+export function useLeadChange(reload: () => Promise<unknown> | void, sheet: SalesSheet | undefined) {
   const [saving, setSaving] = useState<string | null>(null);
+  const [asking, setAsking] = useState<DispositionAsk | null>(null);
   const stage = useStageMove(reload);
   async function change(r: Row, column: Column, value: string) {
     if (saving) return; // one change at a time: a second pick waits for the first to land
+    if (column === "Pipeline_Disposition" && value) return setAsking({ row: r, disposition: value }); // asks the value and week first
     setSaving(r.dealId);
     try {
       if (column === "Zoho_Disposition") {
         await stage.move({ dealId: r.dealId, name: r.Client_Name ?? "Lead", value }); // asks what Zoho asks on that move (Closed: the closure form)
         return;
       }
-      await api.post("/api/sales/sheet/lead", { dealId: r.dealId, column, value: value || null });
+      await clearDisposition(r.dealId);
       await reload();
-      toast.success(`${r.Client_Name ?? "Lead"}: ${value || "cleared"}`);
+      toast.success(`${r.Client_Name ?? "Lead"}: Pipeline disposition cleared`);
     } catch (e) {
       toast.error(apiError(e));
     } finally {
       setSaving(null);
     }
   }
-  const dialog = stage.dialog;
+  const dialog = (
+    <>
+      {stage.dialog}
+      {sheet && (
+        <DispositionDialog
+          sheet={sheet}
+          ask={asking}
+          onClose={() => setAsking(null)}
+          onSaved={async () => {
+            const a = asking;
+            setAsking(null);
+            await reload();
+            if (a) toast.success(`${a.row.Client_Name ?? "Lead"}: ${a.disposition}`);
+          }}
+        />
+      )}
+    </>
+  );
   return { change, dialog, saving };
+}
+
+/** All, then each Pipeline disposition (with the Zoho stages it stands for) and the leads not marked yet. */
+export function DispositionPills({ sheet, rows, value, onChange }: { sheet: SalesSheet; rows: Row[]; value: string; onChange: (d: string) => void }) {
+  const tones = sheet.config.dispositionTones;
+  return (
+    <div role="tablist" aria-label="Pipeline disposition" className="flex flex-wrap gap-1.5 rounded-2xl bg-surface/70 p-1.5 shadow-1">
+      <Pill on={!value} onClick={() => onChange("")} label="All dispositions" n={rows.length} />
+      {sheet.config.dispositions.map((d) => (
+        <Pill key={d} on={value === d} onClick={() => onChange(value === d ? "" : d)} label={dispositionLabel(sheet, d)} n={rows.filter((r) => r.Pipeline_Disposition === d).length} dot={tone(tones[d]).dot} />
+      ))}
+      <Pill on={value === "—"} onClick={() => onChange(value === "—" ? "" : "—")} label="Not marked" n={rows.filter((r) => !r.Pipeline_Disposition).length} />
+    </div>
+  );
 }
 
 /** All, then each stage with how many leads are in it now. */
@@ -79,7 +112,8 @@ export function FilterPill({ label, value, onChange, options }: { label: string;
   );
 }
 
-/** The leads table. `showSm` adds the sales manager (Master data); `head` shows and edits Pipeline disposition.
+/** The leads table. `showSm` adds the sales manager (Master data). Pipeline disposition is shown and changed by the Sales
+ *  Head and by the lead's own sales manager (owner, 9 Dec 2026); `head` keeps their column arrangements apart.
  *  Its columns are the person's own (lead-columns.tsx): the table's own and any of Zoho's sales fields, in their order. */
 export function LeadsTable({
   sheet, rows, head, showSm = false, saving = null, onOpen, onChange, viewKey = "leads", columnsSlot,
@@ -98,10 +132,10 @@ export function LeadsTable({
   const builtIns = useMemo<BuiltIn[]>(
     () => [
       { id: "sno", label: "S.No" }, { id: "client", label: "Client Name" }, ...(showSm ? [{ id: "sm", label: "Sales manager" }] : []),
-      { id: "qualified", label: "Month of Qualification" }, ...(head ? [{ id: "pipeline", label: "Pipeline Disposition" }] : []),
+      { id: "qualified", label: "Month of Qualification" }, { id: "pipeline", label: "Pipeline Disposition" },
       { id: "stage", label: "Stage" }, { id: "value", label: "Value (₹)" }, { id: "week", label: "Week of Closure" }, { id: "source", label: "Lead Source" },
     ],
-    [showSm, head],
+    [showSm],
   );
   const cols = useColumns(viewKey + (head ? "" : ":sm"), builtIns);
   const catalog = useZohoCatalog();
@@ -161,7 +195,7 @@ export function LeadsTable({
       case "pipeline":
         return (
           <td key={id} className="px-3 py-2.5" onClick={stop}>
-            <InlineSelect disabled={saving === r.dealId} label={`Pipeline disposition of ${who}`} value={r.Pipeline_Disposition ?? ""} options={["", ...dispositions]} tone={tone(dispositionTones[r.Pipeline_Disposition ?? ""]).pill} onChange={(v) => onChange(r, "Pipeline_Disposition", v)} />
+            <InlineSelect disabled={saving === r.dealId || !(sheet.canEdit || sheet.me)} label={`Pipeline disposition of ${who}`} value={r.Pipeline_Disposition ?? ""} options={["", ...dispositions]} labels={(d) => dispositionLabel(sheet, d)} tone={tone(dispositionTones[r.Pipeline_Disposition ?? ""]).pill} onChange={(v) => onChange(r, "Pipeline_Disposition", v)} />
           </td>
         );
       case "stage":
@@ -256,14 +290,14 @@ export function LeadsTable({
 export const FLAT = "appearance-none border-0 bg-transparent bg-none p-0 shadow-none outline-none ring-0 focus:ring-0";
 
 /** A pill that is a dropdown: the row's value in its colour; picking another saves it at once. */
-function InlineSelect({ label, value, options, tone: cls, disabled, onChange }: { label: string; value: string; options: string[]; tone: string; disabled?: boolean; onChange: (v: string) => void }) {
+function InlineSelect({ label, value, options, labels, tone: cls, disabled, onChange }: { label: string; value: string; options: string[]; labels?: (o: string) => string; tone: string; disabled?: boolean; onChange: (v: string) => void }) {
   return (
     <label className={cn("relative inline-flex h-8 items-center rounded-full pl-3 pr-7 text-footnote font-medium", cls, disabled && "opacity-60")}>
       <span className="sr-only">{label}</span>
       <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(FLAT, "max-w-[150px] cursor-pointer truncate disabled:cursor-wait")}>
         {options.map((o) => (
           <option key={o || "none"} value={o}>
-            {o || "—"}
+            {o ? (labels && o !== value ? labels(o) : o) : "—"}
           </option>
         ))}
       </select>

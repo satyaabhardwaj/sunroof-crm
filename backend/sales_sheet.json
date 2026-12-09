@@ -108,12 +108,46 @@
   "Closed": "Closed"
  },
  "dispositions": [
+  "New - Not Contacted",
   "Confirmed",
   "Closed",
   "Maybe",
   "Uncertain",
   "Lost"
  ],
+ "dispositionStages": {
+  "_about": "Owner's meeting, 9 Dec 2026: each Pipeline disposition and the stages it stands for (the sales pages' names; New and the Lead Qualification Form are both 'New - Not Contacted', untouched). A stage move made in the CRM sets the matching disposition; a disposition set by hand never moves the Zoho stage.",
+  "New - Not Contacted": [
+   "New",
+   "Lead Qualification Form"
+  ],
+  "Confirmed": [
+   "Payment Awaited"
+  ],
+  "Closed": [
+   "Closed"
+  ],
+  "Maybe": [
+   "Design Discussion",
+   "Price Discussion"
+  ],
+  "Uncertain": [
+   "Stalled"
+  ],
+  "Lost": [
+   "Lost"
+  ]
+ },
+ "zohoSheetLabels": {
+  "_about": "The Google Sheet's Zoho Disposition column (E) names each stage with its Pipeline disposition (its dropdown and the Master tab's counts use these, 9 Dec 2026): the sheet's stage name → the label shown in E.",
+  "New": "New - Not Contacted",
+  "Design Discussion": "Design Discussion - Maybe",
+  "Price Discussion": "Price Discussion - Maybe",
+  "Payment Awaited": "Payment Awaited - Confirmed",
+  "Closed": "Closed - Closed",
+  "Stalled": "Stalled - Uncertain",
+  "Lost": "Lost - Lost"
+ },
  "incentive": {
   "_about": "SM monthly incentive (sheet 'SM Monthly Incentive Earning opportunity as of 1st Oct 2026'). Rate by achievement % of the month's target, paid on the achieved value; half is paid once half the money of those closures is collected, the rest once all of it is.",
   "asOf": "2026-10-01",
@@ -177,6 +211,7 @@
  },
  "dispositionTones": {
   "_about": "Colours of Sameer's Pipeline disposition pills.",
+  "New - Not Contacted": "sky",
   "Confirmed": "blue",
   "Closed": "green",
   "Maybe": "amber",

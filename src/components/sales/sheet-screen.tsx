@@ -27,7 +27,7 @@ type Cell = { v?: any; f?: string; s?: number; input?: boolean; edited?: string;
 type Lead = Record<string, any> & { dealId: string };
 type Data = {
   layout: { styles: any[]; dxfs: any[]; tabs: any[] };
-  config: { masterTab: string; dataFirstRow: number; dataColumns: Record<string, string>; dateColumns: string[]; numberColumns: string[]; targets: { names: string; months: string }; fyStartMonth: number; dispositions: string[] };
+  config: { masterTab: string; dataFirstRow: number; dataColumns: Record<string, string>; dateColumns: string[]; numberColumns: string[]; targets: { names: string; months: string }; fyStartMonth: number; dispositions: string[]; zohoSheetLabels?: Record<string, string> };
   smIds: Record<string, string>;
   rows: Record<string, Lead[]>;
   targets: Record<string, Record<string, number>>;
@@ -236,6 +236,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
           leadRows[t.name][row] = lead;
           Object.entries(sc.dataColumns).forEach(([col, key]) => {
             let v: any = key === "#" ? n + 1 : lead[key];
+            if (key === "Zoho_Disposition") v = sc.zohoSheetLabels?.[v] ?? v; // the sheet's own name: "Design Discussion - Maybe"
             if (sc.dateColumns.includes(col)) v = isoToSerial(v);
             else if (sc.numberColumns.includes(col)) v = v == null || v === "" ? null : Number(v);
             cells[col + row] = { v: v ?? null, s: (t.dataStyle || {})[col], input: true };
@@ -434,7 +435,7 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
   const leadChoices = (r: number, c: number): string[] | null => {
     const key = keyOf(r, c);
     if (key === "Pipeline_Disposition") return sc.dispositions;
-    if (key === "Zoho_Disposition") return data.zohoChoices;
+    if (key === "Zoho_Disposition") return data.zohoChoices.map((z) => sc.zohoSheetLabels?.[z] ?? z);
     return null;
   };
   /** The text in the formula bar and the editor: the formula, or the value as typed. */
@@ -516,7 +517,8 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
         if (!LEAD_EDITABLE.includes(key)) throw new Error("This column comes from Zoho");
         if (key === "Zoho_Disposition" && raw.trim()) {
           // A stage move asks what Zoho's flow asks on it (follow-up, dead reason…; Closed is the order closure form); cancelled = nothing changes.
-          if (!(await stage.move({ dealId: lead.dealId, name: String(lead.Client_Name ?? "Lead"), value: raw.trim() }))) return;
+          const to = Object.entries(sc.zohoSheetLabels ?? {}).find(([, label]) => label === raw.trim())?.[0] ?? raw.trim(); // back to the stage's own name
+          if (!(await stage.move({ dealId: lead.dealId, name: String(lead.Client_Name ?? "Lead"), value: to }))) return;
         } else {
           const r2 = await api.post<{ queued?: boolean }>("/api/sales/sheet/lead", { dealId: lead.dealId, column: key, value: raw.trim() || null });
           if (r2.data.queued) toast(`Queued for Zoho (${data.pushMode === "live" ? "next batch" : "dry run: nothing is sent yet"})`);
