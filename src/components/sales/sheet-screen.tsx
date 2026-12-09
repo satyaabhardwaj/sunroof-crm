@@ -28,7 +28,8 @@ type Cell = { v?: any; f?: string; s?: number; input?: boolean; edited?: string;
 type Lead = Record<string, any> & { dealId: string };
 type Data = {
   layout: { styles: any[]; dxfs: any[]; tabs: any[] };
-  config: { masterTab: string; dataFirstRow: number; dataColumns: Record<string, string>; dateColumns: string[]; numberColumns: string[]; targets: { names: string; months: string }; fyStartMonth: number; dispositions: string[]; zohoSheetLabels?: Record<string, string>; colourOverrides?: Record<string, { bg?: string; fg?: string }> };
+  config: { masterTab: string; dataFirstRow: number; dataColumns: Record<string, string>; dateColumns: string[]; numberColumns: string[]; targets: { names: string; months: string }; fyStartMonth: number; dispositions: string[]; zohoSheetLabels?: Record<string, string>; colourOverrides?: Record<string, { bg?: string; fg?: string }>;
+    openingRow?: { row: number; names: number; from: string; to: string; total: string; monthCell: string; styleRow: number; label: string } };
   smIds: Record<string, string>;
   rows: Record<string, Lead[]>;
   targets: Record<string, Record<string, number>>;
@@ -36,6 +37,7 @@ type Data = {
   canEdit: boolean;
   fyStart: string;
   zohoChoices: string[];
+  openings?: Record<string, Record<string, { value: number }>>;
   pushMode: string;
 };
 
@@ -267,6 +269,20 @@ function SheetView({ data, tabName, setTabName, picks, setPicks, reload, readOnl
             const ref = Sheet.n2col(c) + r, v = data.targets[name]?.[month.key];
             cells[ref] = { ...cells[ref], v: v ?? null, input: true, target: { smId, month: month.key } };
           }
+        }
+        // The opening confirmed bucket of the selected month (owner, 9 Dec 2026: "replicate it" from the pipeline sheet),
+        // in the month view's free row: one figure per salesperson, the total, the sheet's own look.
+        const o = sc.openingRow;
+        if (o) {
+          const mname = String(picks[t.name + "!" + o.monthCell] ?? (cells[o.monthCell] || {}).v ?? ""), month = fyMonths.find((m) => m.name === mname);
+          const style = (col: string) => (cells[col + o.styleRow] || {}).s;
+          const y = (month?.key ?? "").split("-")[0];
+          cells["B" + o.row] = { s: style("B"), v: o.label.replace("{mon}", mname.slice(0, 3)).replace("{year}", y ?? "") };
+          for (let c = Sheet.col2n(o.from); c <= Sheet.col2n(o.to); c++) {
+            const col = Sheet.n2col(c), name = (cells[col + o.names] || {}).v as string;
+            cells[col + o.row] = { s: style(col), v: name && month ? (data.openings?.[name]?.[month.key]?.value ?? 0) : null };
+          }
+          cells[o.total + o.row] = { s: style(o.total), f: `SUM(${o.from}${o.row}:${o.to}${o.row})` };
         }
       }
       Object.entries(data.edits).forEach(([k, raw]) => {

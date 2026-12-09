@@ -324,7 +324,18 @@
   "_about": "The opening bucket (owner, 9 Dec 2026): on the last day of each month at captureHour (IST), each sales manager's leads marked with this Pipeline disposition whose week of closure falls in the next month are registered as that month's opening, once and for good. If the server was off then, it is captured within catchUpDays of the new month, marked late.",
   "disposition": "Confirmed",
   "captureHour": 23,
-  "catchUpDays": 3
+  "catchUpDays": 3,
+  "sheetRow": {
+   "_about": "Where the Master Sheet shows the opening (owner, 9 Dec 2026: \"add this opening confirmed bucket from the grip sheet, replicate it\"): the month view's free row under Maybe, one figure per salesperson (names row), the total, following the selected month.",
+   "row": 13,
+   "names": 5,
+   "from": "C",
+   "to": "O",
+   "total": "P",
+   "monthCell": "C2",
+   "styleRow": 12,
+   "label": "Opening Confirmed Bucket as of 1st {mon} {year}"
+  }
  },
  "gripSync": {
   "_about": "The sales managers' own pipeline sheet (owner, 9 Dec 2026: \"pull all the data from here and push all the data here\"; \"sheet wins\"). Each SM tab's rows from firstRow: the client (with Zoho's Opportunity Number, e.g. 4298 = SUN-4298), order value, the week of its 12 Week Year, Probability, 12 Week Year, FY, month. A pull sets the matched lead's Pipeline disposition, value and week of closure; the push writes the CRM's own changes back (off until a Google login is given).",
@@ -374,6 +385,11 @@
    "Maybe",
    "Uncertain",
    "Lost"
-  ]
+  ],
+  "opening": {
+   "_about": "The pipeline sheet's own opening row (\"Opening Confirmed Bucket as of 1st Dec 2026\" on New Dashboard, salespeople by first name in a row above): each pull registers it as that month's opening, the sheet winning over the CRM's own capture.",
+   "tab": "New Dashboard",
+   "pattern": "Opening Confirmed Bucket as of 1st (\\w+) (\\d{4})"
+  }
  }
 }

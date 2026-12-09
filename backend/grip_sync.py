@@ -168,6 +168,47 @@ def sheet_rows(book, cfg, fy_start):
     return out
 
 
+def sheet_opening(book, cfg):
+    """The sheet's own opening row ("Opening Confirmed Bucket as of 1st Dec 2026"): ('2026-12', {tab: value}), salespeople
+    named by first name in the nearest row above that names sheet tabs; None when the sheet has no such row."""
+    o = cfg.get('opening')
+    cells = book.get(o['tab']) if o else None
+    if not cells:
+        return None
+    pat = re.compile(o['pattern'], re.I)
+    for ref, v in cells.items():
+        m = pat.search(v) if isinstance(v, str) else None
+        if not m or m.group(1)[:3].capitalize() not in [x[:3] for x in MONTHS]:
+            continue
+        col, r = re.match(r'([A-Z]+)(\d+)', ref).groups()
+        r, c0 = int(r), col_n(col)
+        month = '%s-%02d' % (m.group(2), [x[:3] for x in MONTHS].index(m.group(1)[:3].capitalize()) + 1)
+        for up in range(r - 1, max(0, r - 8), -1):
+            names = {c: clean(cells.get('%s%d' % (n_col(c), up))) for c in range(c0 + 1, c0 + 60)}
+            names = {c: n for c, n in names.items() if n in book}
+            if len(names) >= 2:
+                return month, {n: float(cells.get('%s%d' % (n_col(c), r)) or 0) for c, n in names.items()
+                               if isinstance(cells.get('%s%d' % (n_col(c), r)) or 0, (int, float))}
+    return None
+
+
+def save_opening(db, found, cfg, owners):
+    """The sheet's opening as that month's opening for each salesperson (the sheet wins over the CRM's own capture)."""
+    if not found:
+        return 0
+    month, values = found
+    n = 0
+    for tab, value in values.items():
+        owner = owner_of_tab(tab, cfg, owners)
+        if not owner:
+            continue
+        db.execute(text("""insert into sales_openings (sm_id, month, value, leads, deals, late) values (:s, :m, :v, 0, '[]'::jsonb, false)
+                           on conflict (sm_id, month) do update set value = excluded.value, captured_at = now()
+                           where sales_openings.value is distinct from excluded.value"""), {'s': owner, 'm': month, 'v': value})
+        n += 1
+    return n
+
+
 # --------------------------------------------------------------------------------------------------------------- matching
 
 def key(name):
@@ -252,7 +293,9 @@ def pull(engine, cfg, fy_start, weeks, zoho_fields, first, fy_week, data=None):
         with engine.begin() as db:
             if db.execute(text('select pg_try_advisory_xact_lock(7342019)')).scalar() is False:
                 return {'busy': True}
-            match(rows, deal_index(db), cfg)
+            index = deal_index(db)
+            match(rows, index, cfg)
+            openings = save_opening(db, sheet_opening(book, cfg), cfg, index[3])
             want = plan(rows, cfg, weeks)
             changed = 0
             marks = {r.deal_id: r for r in db.execute(text('select deal_id, pipeline_disposition, value, closure_week from sales_marks where deal_id = any(:ids)'),
@@ -289,7 +332,7 @@ def pull(engine, cfg, fy_start, weeks, zoho_fields, first, fy_week, data=None):
                            {k: r[k] for k in ('tab', 'row', 'name', 'probability', 'value', 'week', 'deal', 'matched')})
             report = {'rows': len(rows), 'matched': sum(1 for r in rows if r['deal']),
                       'byNumber': sum(1 for r in rows if r['matched'] == 'number'), 'byName': sum(1 for r in rows if r['matched'] in ('name', 'only-one')),
-                      'leads': len(want), 'changed': changed, 'at': datetime.now(timezone.utc).isoformat()}
+                      'leads': len(want), 'changed': changed, 'openings': openings, 'at': datetime.now(timezone.utc).isoformat()}
             db.execute(text("""insert into grip_sheet_sync (id, pulled_at, report) values (1, now(), cast(:r as jsonb))
                                on conflict (id) do update set pulled_at = now(), report = excluded.report"""), {'r': json.dumps(report)})
         return report

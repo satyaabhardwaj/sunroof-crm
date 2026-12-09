@@ -145,3 +145,11 @@ def test_a_pull_lets_the_sheet_win_and_the_push_sends_back_only_crm_changes(engi
 
 def S_pull(engine, data):
     return G.pull(engine, CFG, S.CFG['fyStartMonth'], WEEKS, S.CFG['zoho']['fields'], S.first, S.fy_week, data=data)
+
+
+def test_the_sheets_opening_row_is_read_by_salesperson():
+    book = G.read_book(xlsx({'New Dashboard': {'C25': 'Faize', 'D25': 'Ankul', 'E25': 'Totals', 'B28': 'Opening Confirmed Bucket as of 1st Dec 2026',
+                                               'C28': 1950000.0, 'D28': 3700000.0, 'E28': 5650000.0},
+                             'Faize': {}, 'Ankul': {}}))
+    assert G.sheet_opening(book, CFG) == ('2026-12', {'Faize': 1950000.0, 'Ankul': 3700000.0})  # Totals is not a salesperson
+    assert G.sheet_opening(G.read_book(xlsx({'New Dashboard': {'B2': 'Target'}})), CFG) is None

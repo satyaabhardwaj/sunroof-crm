@@ -369,7 +369,8 @@ def register(app, engine, who, settings=None):
         config.update(stageTones=public(CFG['stageTones']), dispositionTones=public(CFG['dispositionTones']), sources=[Z['sourceIfPsm'], Z['sourceElse']],
                       zohoColours=stage_form.colours(),  # Zoho's own colour per region, lead source, disposition
                       stageTools=public(CFG['stageTools']), dispositionStages=public(CFG['dispositionStages']),
-                      zohoSheetLabels=public(CFG['zohoSheetLabels']), sheetColours=sheet_colours(), colourOverrides=public(CFG.get('colourOverrides') or {}), weeks=closure_weeks())
+                      zohoSheetLabels=public(CFG['zohoSheetLabels']), sheetColours=sheet_colours(), colourOverrides=public(CFG.get('colourOverrides') or {}), weeks=closure_weeks(),
+                      openingRow=public(CFG['openings']['sheetRow']))
         out = {'config': config,
                'smIds': sms, 'rows': rows, 'targets': targets, 'openings': opening, 'achieved': achieved, 'me': me, 'edits': edits, 'canEdit': can, 'fyStart': since,
                'zohoChoices': sheet_choices(), 'stageChoices': CFG['stageChoices'],
