@@ -25,10 +25,11 @@
   --auth-ink: #fff; --auth-muted: rgba(255,255,255,.74); --auth-line: rgba(255,255,255,.22); --auth-edge: rgba(255,255,255,.3);
   --auth-link: #f2c66d; --auth-hover: rgba(255,255,255,.1); --auth-focus: #f2c66d;
   width: min(100%, 440px) !important; border-radius: 28px !important; padding: 36px 36px 28px !important;
-  background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)) !important; color: #fff !important;
-  border: 1px solid rgba(255,255,255,.24) !important; border-top-color: rgba(255,255,255,.5) !important;
-  backdrop-filter: blur(32px) saturate(180%); -webkit-backdrop-filter: blur(32px) saturate(180%);
-  box-shadow: 0 40px 100px rgba(5,10,30,.5), inset 0 1px 0 rgba(255,255,255,.3) !important;
+  /* Translucent, not frosted (owner, 10 Dec 2026): the photo shows through, a light dark tint keeps the text readable. */
+  background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(10,16,40,.26)) !important; color: #fff !important;
+  border: 1px solid rgba(255,255,255,.18) !important; border-top-color: rgba(255,255,255,.34) !important;
+  backdrop-filter: blur(8px) saturate(130%); -webkit-backdrop-filter: blur(8px) saturate(130%);
+  box-shadow: 0 30px 80px rgba(5,10,30,.35), inset 0 1px 0 rgba(255,255,255,.18) !important;
 }
 .auth-card h1 { color: #fff !important; font-size: 30px !important; line-height: 36px !important; letter-spacing: -0.02em; margin-top: 4px !important; }
 .auth-card h2, .auth-card strong, .auth-card label, .auth-card legend { color: #fff !important; }
@@ -40,7 +41,7 @@
 .auth-card a, .auth-card .auth-link-button { color: #f2c66d !important; }
 
 .auth-card input, .auth-card select {
-  background: rgba(255,255,255,.1) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.28) !important;
+  background: rgba(10,16,40,.28) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.28) !important;
   border-radius: 14px !important; height: 48px; }
 .auth-card input:focus { border-color: #f2c66d !important; box-shadow: 0 0 0 3px rgba(242,198,109,.25) !important; outline: none; }
 .auth-card input::placeholder { color: rgba(255,255,255,.5); }
@@ -50,7 +51,7 @@
 .auth-card .auth-password button { height: auto; border-radius: 10px !important; background: rgba(255,255,255,.16) !important; color: #fff !important; }
 
 .auth-view-choices { gap: 12px !important; }
-.auth-view-choices button { background: rgba(255,255,255,.08) !important; border: 1px solid rgba(255,255,255,.22) !important;
+.auth-view-choices button { background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.22) !important;
   border-radius: 20px !important; color: #fff !important; padding: 20px !important; text-align: left;
   transition: background .2s ease, border-color .2s ease, transform .2s ease; }
 .auth-view-choices button:hover, .auth-view-choices button:focus-visible { background: rgba(255,255,255,.16) !important; border-color: #f2c66d !important; transform: translateY(-2px); }

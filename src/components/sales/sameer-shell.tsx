@@ -65,7 +65,10 @@ export function SameerShell({
     staleTime: 300_000,
   });
   const sm = me.data?.sm ?? null;
-  const tabs = sm ? SM_TABS : TABS;
+  // Nothing about who this is shows until the server has said (owner, 10 Dec 2026: on refresh a sales manager saw
+  // Sameer's tabs for a moment).
+  const known = !!me.data;
+  const tabs = !known ? [] : sm ? SM_TABS : TABS;
   const home = sm ? "/my-sheet" : "/sales-head";
   useEffect(() => {
     if (sm && path.startsWith("/sales-head")) router.replace("/my-sheet");
@@ -86,12 +89,12 @@ export function SameerShell({
     return () => ro.disconnect();
   }, []);
   return (
-    <div className="sales-ui min-h-dvh bg-background">
+    <div className="sales-ui relative min-h-dvh bg-background">
+      {/* A Sunrooof photo behind the whole page (owner, 10 Dec 2026: "the backdrop on the main screen, not the top bar"). */}
+      <div aria-hidden className="page-photo" />
       <header ref={header} className="sticky top-0 z-30 print:hidden">
         {/* A translucent material the page scrolls under (Apple's floating chrome); solid when less transparency is asked for. */}
         <div className="glass-bar relative overflow-hidden text-white">
-          {/* A Sunrooof photo behind the bar (owner, 10 Dec 2026: "a little bigger, with the Sunrooof backdrop"). */}
-          <div aria-hidden className="topbar-photo" />
           <div className="relative mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:h-[76px] sm:flex-nowrap sm:py-0 lg:px-6">
             <Link
               href={home}
@@ -103,8 +106,8 @@ export function SameerShell({
                 alt="Sunrooof"
                 className="h-[22px] w-auto drop-shadow-[0_1px_8px_rgba(0,0,0,0.4)]"
               />
-              <span className="hidden border-l border-white/20 pl-3 text-footnote text-white/70 md:inline">
-                {sm ? "Sales manager" : "Sales Head"}
+              <span className="hidden border-l border-white/20 pl-3 text-footnote text-white/70 empty:hidden md:inline">
+                {!known ? "" : sm ? "Sales manager" : "Sales Head"}
               </span>
             </Link>
             {/* A page's own header (a sales manager's name and month) sits here, in the bar (top-slot.tsx). */}
@@ -183,7 +186,7 @@ export function SameerShell({
         </div>
       </header>
       <main className={fullBleed ? undefined : "mx-auto max-w-[1800px] px-3 pb-12 pt-4 lg:px-6"}>
-        {children}
+        {known && !(sm && path.startsWith("/sales-head")) ? children : null}
       </main>
       <NewOrderDialog open={newOrder} onClose={() => setNewOrder(false)} />
       <RecentChanges open={changesOpen} onClose={() => setChangesOpen(false)} />

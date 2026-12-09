@@ -245,15 +245,16 @@
   backdrop-filter: blur(20px) saturate(170%);
   box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.08), 0 8px 24px -16px rgb(0 0 0 / 0.5);
 }
-/* The sales top bar's Sunrooof photo, under a navy veil so the white text stays readable. */
-.topbar-photo {
-  position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgb(15 23 51 / 0.86) 0%, rgb(15 23 51 / 0.62) 45%, rgb(15 23 51 / 0.8) 100%),
-    url("/brand/topbar.webp") center 42% / cover no-repeat;
+/* The sales pages' Sunrooof photo, fixed behind everything under a light veil so the cards and tables stay easy to read. */
+.page-photo {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgb(238 240 248 / 0.78) 0%, rgb(238 240 248 / 0.86) 100%),
+    url("/brand/topbar.webp") center / cover no-repeat;
 }
+.sales-ui > :not(.page-photo):not(header) { position: relative; z-index: 1; }
 @media (prefers-reduced-transparency: reduce) {
   .glass-bar { background: rgb(15 23 51); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .topbar-photo { display: none; }
+  .page-photo { display: none; }
 }
 @media (prefers-contrast: more) {
   .glass-bar { background: rgb(15 23 51); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.6); }
