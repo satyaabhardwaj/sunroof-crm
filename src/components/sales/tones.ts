@@ -26,11 +26,6 @@ const NONE: Tone = { row: "", pill: "bg-surface-2 text-muted-foreground", dot: "
 /** The classes for a colour name from config (unknown or missing → neutral). */
 export const tone = (name?: string | null): Tone => (name && PALETTE[name]) || NONE;
 
-/** A light colour per period of the year (the prototype's periodTones): YTD sky, Q1 amber, Q2 blue, Q3 green, Q4 violet. */
-export const PERIOD_ROW: Record<string, string> = {
-  YTD: PALETTE.sky.row, Q1: PALETTE.amber.row, Q2: PALETTE.blue.row, Q3: PALETTE.green.row, Q4: PALETTE.violet.row,
-};
-
 /**
  * A chip in the colour Zoho shows that choice in (its picklist colour, e.g. Region "Delhi NCR" #f5c72f): a soft tint of it
  * with text mixed toward the page's own ink, so it reads in light and dark. No colour from Zoho: the plain chip.

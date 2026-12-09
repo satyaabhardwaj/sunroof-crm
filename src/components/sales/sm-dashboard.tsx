@@ -14,11 +14,9 @@ import { FLAT, LeadsTable, useLeadChange } from "./lead-table";
 import { applyColumnFilters, useColumnFilters } from "./column-filter";
 import { CalendarCard, Reminders, SalesCalendar } from "./sales-calendar";
 import { IncentiveCard } from "./incentive-card";
+import { SmSheetView } from "./sm-sheet-view";
 import { LeadSheet } from "./lead-sheet";
-import { fyMonths, fyQuarters, lakh, monthLabel, rupees, thisMonth, useSalesSheet, type Row, type SalesSheet } from "./sales-data";
-import { PERIOD_ROW } from "./tones";
-import { birdsEye } from "./birds-eye";
-import { OverviewCards } from "./birds-eye-panel";
+import { fyMonths, monthLabel, thisMonth, useSalesSheet, type Row } from "./sales-data";
 import { TopSlot } from "./top-slot";
 
 /*
@@ -28,7 +26,6 @@ import { TopSlot } from "./top-slot";
  * lead: its whole Zoho journey and its payments.
  */
 
-type Period = { id: string; label: string; months: string[] };
 
 export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React.ReactNode }) {
   const q = useSalesSheet();
@@ -53,15 +50,6 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
   const searched = applySearch(all, query);
   const list = applyColumnFilters(searched, colf.filters);
   const calendar = <CalendarCard sm={name} leads={all} onOpenLead={setOpen} />;
-  const periods: Period[] = [
-    { id: "YTD", label: "YTD", months: fyMonths(d.fyStart, month) },
-    ...fyQuarters(d.fyStart).map((x) => ({
-      id: x.id,
-      label: x.id,
-      months: x.months,
-    })),
-    { id: "month", label: monthLabel(month).split(" ")[0], months: [month] },
-  ];
 
   return (
     <div className="grid gap-6">
@@ -113,8 +101,8 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       )}
       {picker}
 
-      <Overview d={d} sm={name} month={month} periods={periods} side={calendar} />
-      {head && <Conversion d={d} sm={name} leads={all} periods={periods} />}
+      <SmSheetView d={d} sm={name} month={month} />
+      <IncentiveCard sm={name} month={month} side={calendar} />
 
       <section aria-labelledby="sm-leads" className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -138,135 +126,6 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
       <LeadSheet lead={open} onClose={() => setOpen(null)} onSaved={() => q.reload()} />
       {edit.dialog}
     </div>
-  );
-}
-
-/** The Sales Head's Conversion ratio: Target and achieved per period, then Total (PSM + SM), PSM QL and SM QL. */
-function Conversion({ d, sm, leads, periods }: { d: SalesSheet; sm: string; leads: Row[]; periods: Period[] }) {
-  const { target, got } = money(d, sm);
-  const [psm, own] = d.config.sources;
-  const conv = (ms: string[], src?: string) => {
-    const ql = leads.filter((r) => ms.includes((r.Date_Given ?? "").slice(0, 7)) && (!src || r.Lead_Source === src));
-    const closed = ql.filter((r) => r.Pipeline_Disposition === "Closed");
-    return {
-      ql: ql.length,
-      closed: closed.length,
-      value: closed.reduce((n, r) => n + (Number(r.Value) || 0), 0),
-    };
-  };
-  const pc = (a: number, b: number, ok: number, mid: number) => (
-    <td className={cn("tabular px-3 py-2 text-right font-semibold", !b ? "text-muted-foreground" : a / b >= ok ? "text-green-700" : a / b >= mid ? "text-amber-700" : "text-red-700")}>
-      {b ? Math.round((100 * a) / b) + "%" : "–"}
-    </td>
-  );
-  const groups = [
-    {
-      label: `Total (${psm.split(" ")[0]} + ${own.split(" ")[0]})`,
-      src: undefined,
-      edge: "border-t-sky-400",
-    },
-    { label: psm, src: psm, edge: "border-t-amber-500" },
-    { label: own, src: own, edge: "border-t-violet-500" },
-  ];
-  return (
-    <section aria-labelledby="sm-conv" className="grid gap-3">
-      <h2 id="sm-conv" className="flex flex-wrap items-baseline gap-2 text-title-lg font-semibold">
-        Conversion ratio <span className="text-footnote font-normal text-muted-foreground">leads by month of qualification · closed = now marked Closed</span>
-      </h2>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-      <Card title="Target and achieved">
-        <Table head={["Period", "Target", "Achieved", "%"]}>
-          {periods.map((p) => {
-            const t = target(p.months),
-              a = got(p.months);
-            return (
-              <tr key={p.id} className={cn("border-t border-border/50", PERIOD_ROW[p.id])}>
-                <th scope="row" className="px-3 py-2 text-left font-semibold">
-                  {p.label}
-                </th>
-                <td className="tabular px-3 py-2 text-right" title={t ? rupees(t) : undefined}>
-                  {t ? lakh(t) : "–"}
-                </td>
-                <td className="tabular px-3 py-2 text-right" title={rupees(a)}>
-                  {lakh(a)}
-                </td>
-                {pc(a, t, 1, 0.5)}
-              </tr>
-            );
-          })}
-        </Table>
-      </Card>
-        {groups.map((g) => (
-          <Card key={g.label} title={g.label} className={cn("border-t-4", g.edge)}>
-            <Table head={["Period", "QL", "Closed", "Closed %", "Value", "Average"]}>
-              {periods.map((p) => {
-                const c = conv(p.months, g.src);
-                return (
-                  <tr key={p.id} className={cn("border-t border-border/50", PERIOD_ROW[p.id])}>
-                    <th scope="row" className="px-3 py-2 text-left font-semibold">
-                      {p.label}
-                    </th>
-                    <td className="tabular px-3 py-2 text-right">{c.ql}</td>
-                    <td className="tabular px-3 py-2 text-right">{c.closed}</td>
-                    {pc(c.closed, c.ql, 0.2, 0.1)}
-                    <td className="tabular px-3 py-2 text-right">{c.value ? lakh(c.value) : "–"}</td>
-                    <td className="tabular px-3 py-2 text-right">{c.closed ? lakh(c.value / c.closed) : "–"}</td>
-                  </tr>
-                );
-              })}
-            </Table>
-          </Card>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** The Overview: four cards that say more (conversion, PSM / SM, what is left, the pipeline by stage), each opening the
- *  month's whole bird's-eye view (birds-eye-panel.tsx); then the incentive beside the calendar. */
-function Overview({ d, sm, month, periods, side }: { d: SalesSheet; sm: string; month: string; periods: Period[]; side: React.ReactNode }) {
-  const name = monthLabel(month).split(" ")[0];
-  const b = useMemo(() => birdsEye(d, sm, month, periods), [d, sm, month, periods]);
-  return (
-    <section aria-labelledby="sm-over" className="grid gap-3">
-      <h2 id="sm-over" className="flex items-baseline gap-2 text-title-lg font-semibold">
-        Overview <span className="text-callout font-normal text-muted-foreground">{name} · open a card for the whole bird&apos;s-eye view</span>
-      </h2>
-      <OverviewCards b={b} monthName={name} stageTones={d.config.stageTones} />
-      <IncentiveCard sm={sm} month={month} side={side} />
-    </section>
-  );
-}
-
-/** Target and achieved summed over months, for one sales manager. */
-const money = (d: SalesSheet, sm: string) => ({
-  target: (ms: string[]) => ms.reduce((n, m) => n + (d.targets[sm]?.[m] ?? 0), 0),
-  got: (ms: string[]) => ms.reduce((n, m) => n + (d.achieved?.[sm]?.[m] ?? 0), 0),
-});
-
-function Card({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
-  return (
-    <div className={cn("overflow-hidden rounded-3xl border border-border bg-surface/95 p-5 shadow-1 backdrop-blur", className)}>
-      <h3 className="mb-2 text-headline font-semibold">{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
-  return (
-    <table className="w-full text-callout">
-      <thead className="text-footnote text-muted-foreground">
-        <tr>
-          {head.map((h, i) => (
-            <th key={h} scope="col" className={cn("px-3 py-1.5 font-medium", i ? "text-right" : "text-left")}>
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
   );
 }
 
