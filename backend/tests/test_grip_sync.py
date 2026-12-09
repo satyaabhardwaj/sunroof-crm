@@ -56,6 +56,15 @@ def test_rows_are_read_and_matched_by_number_then_name():
     assert [(r['deal'], r['matched']) for r in rows] == [('d1', 'number'), ('d2', 'name'), (None, None)]
 
 
+def test_a_loose_match_looks_only_in_that_sales_managers_own_deals():
+    words = {'o1': [('d1', [{'onkar', 'chaudhari'}, set(), set()]), ('d2', [{'phi', 'design', 'binoy', 'shah'}, {'binoy', 'shah'}, set()]),
+                    ('d3', [{'green', 'solution'}, {'ankit', 'soni'}, set()]), ('d4', [{'raj', 'kumar'}, set(), set()]), ('d5', [{'raj', 'malhotra'}, set(), set()])],
+             'o2': [('d9', [{'ankit', 'jain'}, set(), set()])]}
+    rows = [{'tab': 'Faize', 'name': n, 'number': None} for n in ('Onkar', 'Binoy Shah(Phi Design)', 'Ankit Soni (Guwahati)', 'Raj', 'Ankit Jain', 'Ar. Meena / Onkar')]
+    G.match(rows, ({}, {}, {}, {'o1': 'Agha Faize', 'o2': 'Ankul Sama'}, words), CFG)
+    assert [(r['deal'], r['matched']) for r in rows] == [('d1', 'loose'), ('d2', 'loose'), ('d3', 'loose'), (None, None), (None, None), ('d1', 'loose')]
+
+
 def test_several_rows_for_one_deal_the_most_advanced_decides_and_values_add():
     rows = [{'tab': 'Faize', 'row': 15, 'deal': 'd1', 'probability': 'Received', 'value': 100.0, 'week': 'FY26/27 Q1 Week 2 (April)'},
             {'tab': 'Faize', 'row': 16, 'deal': 'd1', 'probability': 'Received', 'value': 50.0, 'week': 'FY26/27 Q3 Week 11 (December)'},
@@ -133,6 +142,58 @@ def test_a_pull_lets_the_sheet_win_and_the_push_sends_back_only_crm_changes(engi
             db.execute(text('delete from sales_changes where deal_id = any(:i)'), {'i': [d1, d2]})
             db.execute(text('delete from sales_marks where deal_id = any(:i)'), {'i': [d1, d2]})
             db.execute(text("delete from zoho_records where module = 'Deals' and id = any(:i)"), {'i': [d1, d2]})
+            db.execute(text('delete from grip_sheet_rows'))
+            for r in saved:
+                db.execute(text("""insert into grip_sheet_rows (tab, row, name, probability, value, week, deal_id, matched)
+                                   values (:tab, :row, :name, :probability, :value, :week, :deal_id, :matched)"""), r)
+            db.execute(text('delete from grip_sheet_sync'))
+            if sync:
+                db.execute(text('insert into grip_sheet_sync (id, pulled_at, pushed_at, report) values (1, :a, :b, cast(:c as jsonb))'),
+                           {'a': sync.pulled_at, 'b': sync.pushed_at, 'c': json.dumps(sync.report)})
+
+
+def test_rows_zoho_does_not_have_become_crm_only_leads_until_zoho_has_them(engine):
+    """Owner, 9 Dec 2026: leave Zoho out first, bring every row in; a later match replaces the sheet lead."""
+    owner, tab = 'gs' + uuid.uuid4().hex[:6], 'Zq' + uuid.uuid4().hex[:4]
+    name, real = 'Zz Onlysheet ' + uuid.uuid4().hex[:6], 'gsdeal' + uuid.uuid4().hex[:6]
+    lead = G.sheet_lead_id(tab, name)
+    with engine.connect() as db:
+        saved = [dict(r._mapping) for r in db.execute(text('select * from grip_sheet_rows'))]
+        sync = db.execute(text('select pulled_at, pushed_at, report from grip_sheet_sync where id = 1')).first()
+        others = db.execute(text("select count(*) from zoho_records where module = 'Deals' and data->>'Source_CRM' = 'Grip sheet'")).scalar()
+    try:
+        with engine.begin() as db:  # the tab's sales manager is in Zoho, the client is not
+            db.execute(text("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                               values ('Deals', :i, now(), now(), 'T', 'T', cast(:d as jsonb), now())"""),
+                       {'i': 'gsown' + owner, 'd': json.dumps({'id': 'gsown' + owner, 'Deal_Name': 'Someone else', 'Owner': {'id': owner, 'name': tab + ' Testsm'}})})
+        sheet = xlsx({tab: {**row(15, name, 400000.0, 'Received', 11.0), **row(16, name + ' scope increase', 50000.0, 'Received', 11.0),
+                            **row(17, 'Zz Nostatus ' + owner, 1000.0, '', 11.0)}})
+        report = S_pull(engine, sheet)
+        assert report['matched'] == 0 and report['sheetLeads'] == 2  # the scope increase is the same client
+        with engine.connect() as db:
+            d = db.execute(text("select data from zoho_records where module = 'Deals' and id = :i"), {'i': lead}).scalar()
+            assert d['Owner']['id'] == owner and d['Stage'] == 'Qualified Lead' and d['Amount'] == 450000.0 and d['Grip_Tab'] == tab
+            m = db.execute(text('select * from sales_marks where deal_id = :i'), {'i': lead}).first()
+            assert m.pipeline_disposition == 'Closed' and m.value is None and m.closure_week == 'FY26/27 Q3 Week 11 (December)'
+            assert not db.execute(text('select 1 from zoho_outbox where zoho_id = :i or crm_ref = :i'), {'i': lead}).first()  # never for Zoho
+        assert S_pull(engine, sheet)['sheetLeadsSaved'] == 0  # the same sheet again writes nothing
+        with engine.begin() as db:  # now Zoho has the client: the next pull matches it and the sheet lead goes
+            db.execute(text("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                               values ('Deals', :i, now(), now(), 'T', 'T', cast(:d as jsonb), now())"""),
+                       {'i': real, 'd': json.dumps({'id': real, 'Deal_Name': name, 'Owner': {'id': owner, 'name': tab + ' Testsm'}})})
+        report = S_pull(engine, sheet)
+        assert report['sheetLeadsRemoved'] == 1
+        with engine.connect() as db:
+            assert not db.execute(text("select 1 from zoho_records where module = 'Deals' and id = :i"), {'i': lead}).first()
+            assert db.execute(text('select pipeline_disposition from sales_marks where deal_id = :i'), {'i': real}).scalar() == 'Closed'
+            assert db.execute(text("select count(*) from zoho_records where module = 'Deals' and data->>'Source_CRM' = 'Grip sheet'")).scalar() == others + 1
+    finally:
+        with engine.begin() as db:
+            ids = [r[0] for r in db.execute(text("select id from zoho_records where module = 'Deals' and (data->>'Grip_Tab' = :t or data->'Owner'->>'id' = :o)"),
+                                            {'t': tab, 'o': owner})]
+            db.execute(text('delete from sales_changes where deal_id = any(:i)'), {'i': ids})
+            db.execute(text('delete from sales_marks where deal_id = any(:i)'), {'i': ids})
+            db.execute(text("delete from zoho_records where module = 'Deals' and id = any(:i)"), {'i': ids})
             db.execute(text('delete from grip_sheet_rows'))
             for r in saved:
                 db.execute(text("""insert into grip_sheet_rows (tab, row, name, probability, value, week, deal_id, matched)

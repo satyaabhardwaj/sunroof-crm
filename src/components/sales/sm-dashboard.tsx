@@ -12,6 +12,7 @@ import { LeadsBoard } from "./lead-board";
 import { applySearch, useView, ViewSwitch } from "./lead-filters";
 import { FLAT, LeadsTable, useLeadChange } from "./lead-table";
 import { applyColumnFilters, useColumnFilters } from "./column-filter";
+import { aheadFilters, SheetAhead } from "./sheet-ahead";
 import { CalendarCard, Reminders, SalesCalendar } from "./sales-calendar";
 import { IncentiveCard } from "./incentive-card";
 import { SmSheetView } from "./sm-sheet-view";
@@ -116,6 +117,7 @@ export function SmDashboard({ sm, picker }: { sm?: string | null; picker?: React
           )}
           <ViewSwitch view={view} onChange={setView} />
         </div>
+        <SheetAhead rows={all} oneSm onShow={() => { colf.replace(aheadFilters(all, null)); setView("sheet"); }} />
         {view === "sheet" && <LeadsTable viewKey="sm-page" sheet={d} rows={list} head={head} saving={edit.saving} onOpen={setOpen} onChange={edit.change} filterRows={searched} filters={colf.filters} onFilter={colf.set} />}
         {view === "board" && <LeadsBoard sheet={d} rows={list} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
         {view === "calendar" && <SalesCalendar sm={name} leads={all} onOpenLead={setOpen} />}

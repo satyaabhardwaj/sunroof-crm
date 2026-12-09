@@ -12,7 +12,9 @@ disposition, value and week of closure become the sheet's (Received = Closed, 10
 Lost). Several rows for one deal (a second order, a scope increase): the most advanced Probability decides, its rows'
 values are added, the latest week is kept. A row with no Probability changes nothing. Every change is kept in Recent
 changes as "Google Sheet". Nothing goes to Zoho from a pull (Closed still asks for the closure form before any writeback).
-Rows that match no lead are listed (GET /api/sales/grip-sync) for someone to fix the name on the sheet.
+A row that matches no Zoho deal becomes a CRM-only lead (owner, 9 Dec 2026: "leave zoho out first, migrate all of the latest
+grip sheet data into our CRM"; gripSync.sheetLeads): `crm-g<hash of tab and client>`, on its sales manager's tab, never
+queued for Zoho, and removed by the pull that first matches its row to a Zoho deal (unless the CRM has work on it).
 
 Push (POST /api/sales/grip-sync/push, `python -m backend.grip_sync push`): what people changed in the CRM since the last
 pull, on leads that have a row, is written back to that row (Probability, value, week, 12 Week Year, month). Leads marked
@@ -21,6 +23,7 @@ GRIP_PUSH=live and GRIP_SHEET_CREDENTIALS (a Google service account's JSON key f
 set; nothing is ever written to Google otherwise.
 """
 import base64
+import hashlib
 import io
 import json
 import os
@@ -218,11 +221,13 @@ def key(name):
 
 
 def deal_index(db):
-    """Every Deal in the mirror: by Opportunity Number, by owner and client name, and by client name alone."""
-    by_number, by_owner, by_name, owners = {}, {}, {}, {}
+    """Every Deal in the mirror (but the sheet's own leads): by Opportunity Number, by owner and client name, by client name
+    alone, the owners' names, and per owner each deal's words (its name, contact and account) for the loose match."""
+    by_number, by_owner, by_name, owners, words = {}, {}, {}, {}, {}
     for r in db.execute(text("""select id, data->>'Deal_Name' as name, data->>'Opportunity_Number' as num,
-                                       data->'Owner'->>'id' as owner, data->'Owner'->>'name' as owner_name
-                                from zoho_records where module = 'Deals'
+                                       data->'Owner'->>'id' as owner, data->'Owner'->>'name' as owner_name,
+                                       data->'Contact_Name'->>'name' as contact, data->'Account_Name'->>'name' as account
+                                from zoho_records where module = 'Deals' and not (data ? 'Grip_Tab')
                                   and id not in (select ref from crm_bin where kind = 'lead' and restored_at is null)""")):
         if r.num:
             by_number[r.num.strip().upper()] = r.id
@@ -232,7 +237,25 @@ def deal_index(db):
             by_name.setdefault(k, set()).add(r.id)
         if r.owner and r.owner_name:
             owners[r.owner] = r.owner_name
-    return by_number, by_owner, by_name, owners
+        words.setdefault(r.owner, []).append((r.id, [set(key(n).split()) for n in (r.name, r.contact, r.account)]))
+    return by_number, by_owner, by_name, owners, words
+
+
+def loose(name, deals):
+    """The one deal of a sales manager's whose name, contact or account holds every word of the row's client, tried on the
+    whole name, then without its brackets, then the bracketed part, then each name of "A / B" (owner, 9 Dec 2026: "match
+    everything with Zoho"). "Onkar" finds "Onkar Chaudhari", "Binoy Shah(Phi Design)" "Phi Design - Binoy Shah". Two or
+    more such deals: no match. Only that sales manager's own deals (another's gave wrong answers)."""
+    base = re.sub(r'\(.*?\)', ' ', name)
+    for v in [name, base] + re.findall(r'\((.*?)\)', name) + re.split(r'[/,&+]|\band\b', base):
+        w = set(key(v).split())
+        if not w:
+            continue
+        for field in range(3):
+            hits = {i for i, names in deals if w <= names[field]}
+            if len(hits) == 1:
+                return next(iter(hits))
+    return None
 
 
 def owner_of_tab(tab, cfg, owners):
@@ -243,8 +266,10 @@ def owner_of_tab(tab, cfg, owners):
 
 
 def match(rows, index, cfg):
-    """Each row's deal and how it was found: number, name (that sales manager's deals) or only-one (any deal)."""
-    by_number, by_owner, by_name, owners = index
+    """Each row's deal and how it was found: number, name (that sales manager's deals), only-one (any deal) or loose (that
+    sales manager's deals, every word of the client found in one deal's name, contact or account)."""
+    by_number, by_owner, by_name, owners = index[:4]
+    words = index[4] if len(index) > 4 else {}
     tabs = {}
     for row in rows:
         if row['tab'] not in tabs:
@@ -257,8 +282,70 @@ def match(rows, index, cfg):
             deal, how = next(iter(by_owner[(owner, k)])), 'name'
         elif k and len(by_name.get(k, ())) == 1:
             deal, how = next(iter(by_name[k])), 'only-one'
+        elif owner and (hit := loose(row['name'], words.get(owner, ()))):
+            deal, how = hit, 'loose'
         row.update(deal=deal, matched=how)
     return rows
+
+
+def sheet_lead_id(tab, name):
+    """A CRM-only lead's id: the same client on the same tab is the same lead on every pull."""
+    k = key(name) or ' '.join(name.lower().split())
+    return 'crm-g' + hashlib.sha1(('%s|%s' % (tab, k)).encode()).hexdigest()[:11]
+
+
+def give_sheet_leads(db, rows, cfg):
+    """Rows no Zoho deal matched get their CRM-only lead (one per client per tab); a lead in the bin stays there."""
+    binned = {r[0] for r in db.execute(text("select ref from crm_bin where kind = 'lead' and restored_at is null"))}
+    for row in rows:
+        if not row['deal']:
+            lead = sheet_lead_id(row['tab'], row['name'])
+            if lead not in binned:
+                row.update(deal=lead, matched='sheet')
+    return rows
+
+
+# Work the CRM may hold on a lead: a sheet lead with any of it is kept even when its row no longer needs it.
+KEEP_IF = ('sales_closures', 'sales_deal_forms', 'sales_deal_files', 'sales_events')
+
+
+def save_sheet_leads(db, rows, want, cfg, owners, tabs):
+    """Write the CRM-only leads into the mirror (as Deals with a crm- id, which no Zoho pull touches); drop the ones no row
+    needs any more. Their stage starts at New (Zoho has nothing yet) and is never changed by a pull: the sales manager moves
+    it in the CRM (the closure form for Closed), which is what goes to Zoho. Returns (made or changed, removed)."""
+    sl = cfg['sheetLeads']
+    leads = {}
+    for row in rows:
+        if row['matched'] == 'sheet':
+            leads.setdefault(row['deal'], row)
+    made = 0
+    for lead, row in leads.items():
+        owner = owner_of_tab(row['tab'], cfg, owners)
+        w = want.get(lead) or {}
+        data = {'id': lead, 'Deal_Name': row['name'], 'Owner': {'id': owner or 'sheet-' + row['tab'], 'name': owners.get(owner) or row['tab']},
+                'Stage': sl['stage'], 'Amount': w.get('value'),
+                'Source_CRM': sl['source'], 'Grip_Tab': row['tab'], 'Grip_Rows': ['%s!%d' % r for r in w.get('rows') or [(row['tab'], row['row'])]]}
+        made += db.execute(text("""insert into zoho_records (module, id, modified_time, created_time, owner_name, title, data, pulled_at)
+                                   values ('Deals', :i, now(), now(), :o, :t, cast(:d as jsonb), now())
+                                   on conflict (module, id) do update set data = zoho_records.data || (excluded.data - 'Stage'),
+                                   title = excluded.title, owner_name = excluded.owner_name, modified_time = now()
+                                   where zoho_records.data->>'Source_CRM' = :s and (zoho_records.data->>'Deal_Name', zoho_records.data->'Owner',
+                                         zoho_records.data->'Amount', zoho_records.data->'Grip_Rows')
+                                         is distinct from (excluded.data->>'Deal_Name', excluded.data->'Owner',
+                                         excluded.data->'Amount', excluded.data->'Grip_Rows')"""),
+                           {'i': lead, 'o': data['Owner']['name'], 't': row['name'], 'd': json.dumps(data), 's': sl['source']}).rowcount
+    # Only on the tabs this sheet has: a tab that is gone (or a different sheet) leaves its leads alone.
+    stale = [r[0] for r in db.execute(text("""select id from zoho_records where module = 'Deals' and data->>'Source_CRM' = :s
+                                              and data->>'Grip_Tab' = any(:tabs) and not (id = any(:ids))"""),
+                                      {'s': sl['source'], 'tabs': tabs, 'ids': list(leads)})]
+    for t in KEEP_IF:
+        if stale:
+            busy = {r[0] for r in db.execute(text('select deal_id from %s where deal_id = any(:ids)' % t), {'ids': stale})}
+            stale = [x for x in stale if x not in busy]
+    if stale:
+        db.execute(text('delete from sales_marks where deal_id = any(:ids)'), {'ids': stale})
+        db.execute(text("delete from zoho_records where module = 'Deals' and id = any(:ids)"), {'ids': stale})
+    return made, len(stale)
 
 
 def plan(rows, cfg, weeks):
@@ -295,8 +382,10 @@ def pull(engine, cfg, fy_start, weeks, zoho_fields, first, fy_week, data=None):
                 return {'busy': True}
             index = deal_index(db)
             match(rows, index, cfg)
+            give_sheet_leads(db, rows, cfg)
             openings = save_opening(db, sheet_opening(book, cfg), cfg, index[3])
             want = plan(rows, cfg, weeks)
+            made, removed = save_sheet_leads(db, rows, want, cfg, index[3], [t for t in book if t not in cfg['skipTabs']])
             changed = 0
             marks = {r.deal_id: r for r in db.execute(text('select deal_id, pipeline_disposition, value, closure_week from sales_marks where deal_id = any(:ids)'),
                                                         {'ids': list(want)})}
@@ -330,7 +419,9 @@ def pull(engine, cfg, fy_start, weeks, zoho_fields, first, fy_week, data=None):
                 db.execute(text("""insert into grip_sheet_rows (tab, row, name, probability, value, week, deal_id, matched)
                                    values (:tab, :row, :name, :probability, :value, :week, :deal, :matched)"""),
                            {k: r[k] for k in ('tab', 'row', 'name', 'probability', 'value', 'week', 'deal', 'matched')})
-            report = {'rows': len(rows), 'matched': sum(1 for r in rows if r['deal']),
+            report = {'rows': len(rows), 'matched': sum(1 for r in rows if r['matched'] in ('number', 'name', 'only-one', 'loose')),
+                      'loose': sum(1 for r in rows if r['matched'] == 'loose'),
+                      'sheetLeads': len({r['deal'] for r in rows if r['matched'] == 'sheet'}), 'sheetLeadsSaved': made, 'sheetLeadsRemoved': removed,
                       'byNumber': sum(1 for r in rows if r['matched'] == 'number'), 'byName': sum(1 for r in rows if r['matched'] in ('name', 'only-one')),
                       'leads': len(want), 'changed': changed, 'openings': openings, 'at': datetime.now(timezone.utc).isoformat()}
             db.execute(text("""insert into grip_sheet_sync (id, pulled_at, report) values (1, now(), cast(:r as jsonb))

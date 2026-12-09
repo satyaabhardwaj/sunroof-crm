@@ -39,7 +39,7 @@ export function useColumnFilters(page: string) {
     else delete next[key];
     save(next);
   };
-  return { filters, set, clear: () => save({}), active: Object.keys(filters).length > 0 };
+  return { filters, set, replace: save, clear: () => save({}), active: Object.keys(filters).length > 0 };
 }
 
 export const applyColumnFilters = <T extends FilterLead>(rows: T[], filters: ColumnFilters) => (Object.keys(filters).length ? rows.filter((r) => passes(r, filters)) : rows);

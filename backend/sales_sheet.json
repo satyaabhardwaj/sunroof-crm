@@ -386,6 +386,11 @@
    "Uncertain",
    "Lost"
   ],
+  "sheetLeads": {
+   "_about": "Owner, 9 Dec 2026: \"leave zoho out first, migrate all of the latest grip sheet data into our CRM\". A row no Zoho deal matches becomes a CRM-only lead on its sales manager's tab (one per client name per tab), never sent to Zoho; it goes away by itself once a later pull matches that row to a Zoho deal. No date given (the sheet has none), so it counts in no month's qualified leads; its Pipeline disposition, value and week count as any lead's. Zoho stage: New (Qualified Lead) when made, since Zoho has nothing for it (owner, 9 Dec 2026: the sheet's Closed against Zoho's shows who has not updated Zoho); a stage the sales manager then sets in the CRM is kept by later pulls.",
+   "source": "Grip sheet",
+   "stage": "Qualified Lead"
+  },
   "opening": {
    "_about": "The pipeline sheet's own opening row (\"Opening Confirmed Bucket as of 1st Dec 2026\" on New Dashboard, salespeople by first name in a row above): each pull registers it as that month's opening, the sheet winning over the CRM's own capture.",
    "tab": "New Dashboard",

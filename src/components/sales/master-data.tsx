@@ -11,6 +11,7 @@ import { applySearch, useView, ViewSwitch } from "./lead-filters";
 import { LeadsTable, useLeadChange } from "./lead-table";
 import { applyColumnFilters, useColumnFilters } from "./column-filter";
 import { LeadSheet } from "./lead-sheet";
+import { aheadFilters, SheetAhead } from "./sheet-ahead";
 import { SalesCalendar } from "./sales-calendar";
 import { allRows, lakh, useSalesSheet, type Row } from "./sales-data";
 
@@ -57,6 +58,7 @@ export function MasterData() {
           <ViewSwitch view={view} onChange={setView} />
         </div>
       </header>
+      {head && <SheetAhead rows={rows} onShow={(sm) => { colf.replace(aheadFilters(rows, sm)); setView("sheet"); }} />}
       {view === "sheet" && <LeadsTable viewKey="master-data" sheet={d} rows={list} head={head} showSm saving={edit.saving} onOpen={setOpen} onChange={edit.change} filterRows={searched} filters={colf.filters} onFilter={colf.set} />}
       {view === "board" && <LeadsBoard sheet={d} rows={list} saving={edit.saving} onOpen={setOpen} onChange={edit.change} />}
       {view === "calendar" &&

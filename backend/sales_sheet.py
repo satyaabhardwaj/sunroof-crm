@@ -327,9 +327,10 @@ def register(app, engine, who, settings=None):
             rows = {t: [] for t in (sm_tabs() if not me else [me])}
             for r in db.execute(text("""select id, """ + SLIM + """ as data from zoho_records where module = 'Deals' and data->'Owner'->>'id' = any(:ids)
                                         and id not in """ + crm_bin.HIDDEN_LEADS + """
-                                        and coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)) >= :since
+                                        and (coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)) >= :since
+                                             or data->>'Source_CRM' = :sheet)
                                         order by coalesce(data->>'Lead_Qualified_Date', left(data->>'Created_Time', 10)), id"""),
-                                   {'ids': list(owners), 'since': since, 'keys': deal_keys()}):
+                                   {'ids': list(owners), 'since': since, 'keys': deal_keys(), 'sheet': CFG['gripSync']['sheetLeads']['source']}):
                 d = r.data
                 tab = owners[d['Owner']['id']]
                 m = marks.get(r.id)
@@ -342,7 +343,8 @@ def register(app, engine, who, settings=None):
                     'Zoho_Disposition': Z['stages'].get(d.get('Stage'), d.get('Stage')),
                     'Zoho_Stage': d.get('Stage'),
                     **sheet_row(d, m),
-                    'Lead_Source': Z['sourceElse'] if creator in owners else Z['sourceIfPsm'],
+                    # A lead only the pipeline sheet has (grip_sync): who qualified it is not known.
+                    'Lead_Source': None if r.id.startswith('crm-g') else Z['sourceElse'] if creator in owners else Z['sourceIfPsm'],
                     'Mobile': first(d, Z['fields']['Mobile']), 'Area': first(d, Z['fields']['Area']),
                     # The sales pages' finer stage (the lead qualification form on its own), Zoho's own lead source, region and next follow-up.
                     'Stage': page_stage(d.get('Stage')),
