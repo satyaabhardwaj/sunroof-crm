@@ -63,7 +63,7 @@ The owner approved the designs (Sameer's pages, each sales manager's page, the a
 |---|---|---|---|---|
 | S0 | Back up the database | `scripts/backup_postgres.py` ([OPERATIONS](OPERATIONS.md)) | Operator | ☐ |
 | S1 | Fill each person's email in `.local/sales-logins.csv` (Sameer + 13 sales managers; Ayush, Kaushika, Rishab, Vrinda, Mrinal, Bhanu, Prince have Grip tabs but no Master Sheet tab: add them only if they still sell) | the file, on this Mac | Owner | ☐ |
-| S2 | Create and link their logins; temporary passwords land in `.local/sales-logins-passwords.txt` (share each privately) | `python -m backend.sales_logins apply` | Operator | ☐ |
+| S2 | Create and link their logins | `python -m backend.sales_logins apply` | Operator | ☑ 10 Dec, locally: 14 logins on **test emails** (`<name>@sales.test`) with the owner's pattern `<first name>@sunrooof#sales`, list in `.local/sales-logins-passwords.txt`. **Before go-live:** swap in the official emails (owner to send) and give everyone their own password (the pattern is guessable) |
 | S3 | Choose where it runs: (A) this Mac with a private https link for the team, or (B) Vercel + Supabase (gates in [DEPLOYMENT](DEPLOYMENT.md)) | — | Owner | ☐ |
 | S4 | Turn sign-in on: remove `CRM_LOCAL_NO_LOGIN=1` from `.env.local`, restart the backend; each person signs in once on laptop and phone | `.env.local` | Operator | ☐ |
 | S5 | ~~Grip sheet both ways~~: dropped 10 Dec (owner: the team works only in the CRM) | — | — | — |
