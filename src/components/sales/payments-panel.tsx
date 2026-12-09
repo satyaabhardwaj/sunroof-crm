@@ -15,6 +15,7 @@ import { ApiError, createApiClient, apiError } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
 import { PayProgress } from "./pay-progress";
 import { DealMoney } from "./deal-money";
+import { ZohoSyncCard } from "./zoho-sync-card";
 import { cn } from "@/lib/utils";
 
 /** Amounts are paise, as in backend/sales_payments.py. */
@@ -74,6 +75,7 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
   const [pi, setPi] = useState<Pi | null>(null);
   const done = (m: Money, text: string) => {
     qc.setQueryData(key, (old: Money | undefined) => ({ ...m, canEdit: old?.canEdit ?? m.canEdit, canAdd: old?.canAdd ?? m.canAdd }));
+    qc.invalidateQueries({ queryKey: ["zoho-sync", dealId] });
     toast.success(text);
   };
   const decide = useMutation({
@@ -116,6 +118,7 @@ export function SalesPayments({ dealId, onClosure }: { dealId: string; onClosure
         )}
       </div>
       {m.canEdit && m.splitLocked && <p className="-mt-2 mb-3 text-footnote text-muted-foreground">{m.splitLocked}</p>}
+      <ZohoSyncCard dealId={dealId} />
       {/* The order's money at a glance: what the client pays, in the bank (with GST) and in cash / PDC, and what stays after GST and fees. */}
       <div className="grid gap-3 sm:grid-cols-4">
         {[

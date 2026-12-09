@@ -8,8 +8,15 @@ What is queued:
   * a payment Accounts confirmed: its Payment Milestone's amount received and status (queue_payment), bank money only;
   * a lead's stage move with the answers Zoho's blueprint asks for (sales_sheet, stage_form), its note as a Note (queue_note);
   * a file added on a lead (payment receipt, where the sunroof goes) as an attachment on its Zoho deal (queue_file).
-When it goes: in batches at the hours in zoho_push_map.json (every 3 hours, IST), so Zoho API use stays low. Several
-changes to one record in a batch are merged into one update (the newest value wins).
+When it goes: in batches at the hours in zoho_push_map.json (every 3 hours, IST; ZOHO_PUSH_EVERY_HOURS=n overrides), so
+Zoho API use stays low. Several changes to one record in a batch are merged into one update (the newest value wins).
+Straight away (9 Dec 2026, owner): a deal's queued changes go as soon as all three hold together: the order is closed
+(closure form saved), its amount approved (the Sales Head marked it Closed in Pipeline disposition) and its amount
+finalised (the order's bank / management split is set). See ready() and kick(); ZOHO_PUSH_IMMEDIATE=0 turns it off.
+Safe twice over (migration 0020): a run claims its rows and commits the claim before it calls Zoho, so the immediate
+send and the scheduled batch never send one row twice; a failed update is retried with back-off, minus any field a newer
+change already carries; a create whose answer was lost ('unknown') is first looked for in the mirror and never re-sent
+blindly; a run that died mid-send leaves rows 'sending', which the next run takes back after STALE.
 Safety: unless the environment says ZOHO_PUSH=live, a batch is only marked "dry_run" with the exact request it would
 have sent; nothing reaches Zoho. Abhishek's brief: nothing writes to Zoho without explicit approval.
 
@@ -21,6 +28,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -35,6 +43,19 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 def live():
     return os.environ.get('ZOHO_PUSH', '').strip().lower() == 'live'
+
+
+MAX_ATTEMPTS = 5
+RETRY_AFTER = timedelta(minutes=15)  # then 30, 60, 120 minutes
+STALE = timedelta(minutes=15)  # a row 'sending' this long belongs to a run that died
+
+
+def batch_hours():
+    """The batch hours (IST): ZOHO_PUSH_EVERY_HOURS=n gives every n hours from midnight; else zoho_push_map.json."""
+    every = os.environ.get('ZOHO_PUSH_EVERY_HOURS', '').strip()
+    if every.isdigit() and 1 <= int(every) <= 24:
+        return list(range(0, 24, int(every)))
+    return MAP['batch']['hours']
 
 
 def enqueue(db, module, zoho_id, crm_ref, action, payload, reason):
@@ -130,13 +151,20 @@ def queue_payment(db, order, receipt, by=''):
 def due_slot(last_batch, now=None):
     """The newest batch hour that has passed since the last batch (None when nothing is due)."""
     now = (now or datetime.now(timezone.utc)).astimezone(IST)
-    slots = [now.replace(hour=h, minute=0, second=0, microsecond=0) for h in MAP['batch']['hours']]
+    slots = [now.replace(hour=h, minute=0, second=0, microsecond=0) for h in batch_hours()]
     slots += [s - timedelta(days=1) for s in slots]
     passed = sorted(s for s in slots if s <= now)
     if not passed:
         return None
     slot = passed[-1]
     return slot if (last_batch is None or last_batch.astimezone(IST) < slot) else None
+
+
+def next_slot(now=None):
+    """When the next scheduled batch goes."""
+    now = (now or datetime.now(timezone.utc)).astimezone(IST)
+    days = [now.replace(hour=h, minute=0, second=0, microsecond=0) + timedelta(days=d) for d in (0, 1) for h in batch_hours()]
+    return min(s for s in days if s > now)
 
 
 def merged(rows):
@@ -170,15 +198,33 @@ def queue_file(db, deal_id, file_id, name, kind, by):
 
 
 def _call(req):
-    """Zoho's JSON answer, or what went wrong. Any failure marks the request failed: Zoho may have it already, never resend."""
+    """Zoho's JSON answer, or what went wrong. lost=True when no answer came back (timeout, network, unreadable): Zoho may
+    have done it, so a create is never sent again before the mirror is checked (outcome())."""
     import urllib.request
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as e:
-        return {'error': e.code, 'body': e.read()[:2000].decode('utf-8', 'replace')}
+        return {'error': e.code, 'body': e.read()[:2000].decode('utf-8', 'replace'), 'lost': e.code >= 500}
     except Exception as e:  # noqa: BLE001 — timeout, network, bad JSON
-        return {'error': type(e).__name__, 'body': str(e)[:500]}
+        return {'error': type(e).__name__, 'body': str(e)[:500], 'lost': True}
+
+
+RETRYABLE = {'INTERNAL_ERROR', 'RATE_LIMIT_EXCEEDED', 'TOO_MANY_REQUESTS', 'LIMIT_EXCEEDED', 'INVALID_TOKEN'}
+
+
+def outcome(action, row):
+    """What Zoho's answer for one record means: 'sent'; 'retry' (Zoho said no for a passing reason, or an update's answer
+    was lost: sending the same values again is harmless); 'unknown' (a create's answer was lost); 'failed' (Zoho refused
+    the data: a person must look)."""
+    if isinstance(row, dict) and row.get('status') == 'success':
+        return 'sent'
+    row = row if isinstance(row, dict) else {}
+    if row.get('lost'):
+        return 'retry' if action == 'update' else 'unknown'
+    if row.get('error') in (429, 401) or str(row.get('code') or '') in RETRYABLE:
+        return 'retry'
+    return 'failed'
 
 
 def _attach(z, q):
@@ -202,15 +248,14 @@ def _attach(z, q):
 
 def send(requests):
     """Live only: PUT updates / POST creates to Zoho, 100 records a call; files one by one to the record's Attachments.
-    Returns {outbox id: (status, response)}."""
+    Returns {outbox id: (outcome, response)} (outcome(): sent, retry, unknown, failed)."""
     from .zoho_mirror import Zoho
     import urllib.request
     z, results = Zoho(), {}
     for q in (q for q in requests if q['action'] == ATTACH):
         row = _attach(z, q)
-        ok = isinstance(row, dict) and row.get('status') == 'success'
         for oid in q['ids']:
-            results[oid] = ('sent' if ok else 'failed', row)
+            results[oid] = (outcome('create', row), row)  # an upload is a create: a lost answer is never re-sent blindly
     for (module, action) in sorted({(q['module'], q['action']) for q in requests if q['action'] != ATTACH}):
         group = [q for q in requests if q['module'] == module and q['action'] == action]
         for i in range(0, len(group), 100):
@@ -222,9 +267,8 @@ def send(requests):
             rows = answer.get('data') or []
             rows = rows + [answer] * (len(part) - len(rows))  # a short answer leaves no row queued for a second send
             for q, row in zip(part, rows):
-                ok = isinstance(row, dict) and row.get('status') == 'success'
                 for oid in q['ids']:
-                    results[oid] = ('sent' if ok else 'failed', row)
+                    results[oid] = (outcome(action, row), row)
     return results
 
 
@@ -238,6 +282,10 @@ def created_id(response):
 def link_order(db, crm_ref, zoho_id):
     """A closure's Orders V2 record now exists in Zoho: keep its id on the outbox rows, the closure and the CRM's own order
     (crm-deal-<deal id>), so later stage changes on that order are queued for the right Zoho record."""
+    # What still waits for this order now goes to the record Zoho made: a create queued meanwhile (a corrected closure form)
+    # becomes an update of it, never a second order.
+    db.execute(text("""update zoho_outbox set zoho_id = :z, action = case when status in ('queued', 'failed') then 'update' else action end
+                       where module = 'Orders_V2' and crm_ref = :r and zoho_id is null and status in ('queued', 'failed')"""), {'z': zoho_id, 'r': crm_ref})
     db.execute(text("update zoho_outbox set zoho_id = :z where module = 'Orders_V2' and crm_ref = :r and zoho_id is null"), {'z': zoho_id, 'r': crm_ref})
     db.execute(text("update sales_closures set zoho_order_id = :z, linked_at = now() where deal_id = :r"), {'z': zoho_id, 'r': crm_ref})
     from .models import state
@@ -286,7 +334,7 @@ def link_deal(db, crm_id, zoho_id):
     db.execute(text("update zoho_outbox set crm_ref = :z where crm_ref = :c"), p)
     for key in DEAL_LOOKUPS:  # what still waits names the deal by Zoho's id now
         db.execute(text("update zoho_outbox set payload = jsonb_set(payload, cast(:path as text[]), to_jsonb(cast(:z as text))) "
-                        "where status = 'queued' and payload->:k->>'id' = :c"), dict(p, k=key, path='{%s,id}' % key))
+                        "where status in ('queued', 'sending', 'failed') and payload->:k->>'id' = :c"), dict(p, k=key, path='{%s,id}' % key))
     from .models import state
     from sqlalchemy import select
     row = db.execute(select(state.c.rev, state.c.payload).where(state.c.id == 1).with_for_update()).first()
@@ -303,58 +351,230 @@ def link_deal(db, crm_id, zoho_id):
         db.execute(state.update().where(state.c.id == 1).values(rev=rev + 1, payload=payload))
 
 
-def _send_and_link(db, requests):
-    """Send live, keep each answer on its outbox rows, then link what Zoho created (CRM-made deals, closure orders)."""
-    results = send(requests)
-    for oid, (status, response) in results.items():
-        db.execute(text("update zoho_outbox set status = :s, response = cast(:r as jsonb), batch_at = now() where id = :i"),
-                   {'s': status, 'r': json.dumps(response), 'i': oid})
-    linked = 0
-    for q in requests:
-        new_id = created_id(results.get(q['ids'][0], (None, None))[1]) if q['action'] == 'create' else None
-        if not (new_id and q.get('crm_ref')):
-            continue
-        if q['module'] == 'Deals' and str(q['crm_ref']).startswith(CRM_DEAL):
-            link_deal(db, q['crm_ref'], new_id)
-            linked += 1
-        elif q['module'] == 'Orders_V2':
-            linked += link_order(db, q['crm_ref'], new_id)
+CLOSED = 'Closed'  # the Sales Head's Pipeline disposition that approves a closure and its amount
+
+
+def deal_refs(db, deal_id):
+    """Every crm_ref a deal's queued changes carry: the deal, its CRM order (crm-deal-<deal>) and any order made for it."""
+    from .models import state
+    from sqlalchemy import select
+    refs = {str(deal_id), 'crm-deal-' + str(deal_id)}
+    payload = db.execute(select(state.c.payload).where(state.c.id == 1)).scalar() or {}
+    refs |= {o['id'] for o in (payload.get('sunroof') or {}).get('orders') or [] if o.get('dealId') == deal_id}
+    return sorted(refs)
+
+
+def deal_order(db, deal_id):
+    from .models import state
+    from sqlalchemy import select
+    payload = db.execute(select(state.c.payload).where(state.c.id == 1)).scalar() or {}
+    orders = (payload.get('sunroof') or {}).get('orders') or []
+    return next((o for o in orders if o.get('id') == 'crm-deal-' + str(deal_id)), None) or next(
+        (o for o in orders if o.get('dealId') == deal_id and not o.get('parentId')), None)
+
+
+def qualifies(closed, disposition, order):
+    """The three conditions for an immediate writeback, all at once: the order is closed (its closure form saved), the
+    amount approved (the Sales Head marked it Closed in Pipeline disposition) and the amount finalised (the order's
+    bank / management split is set, so the bank amount Zoho gets is known)."""
+    return bool(closed) and disposition == CLOSED and bool(order and R.split(order))
+
+
+def ready(db, deal_id):
+    closed = db.execute(text('select 1 from sales_closures where deal_id = :d'), {'d': deal_id}).first()
+    disposition = db.execute(text('select pipeline_disposition from sales_marks where deal_id = :d'), {'d': deal_id}).scalar()
+    return qualifies(closed, disposition, deal_order(db, deal_id))
+
+
+def take_back_stale(db):
+    """Rows a run claimed and never answered for (the server stopped mid-send): an update is tried again (same values,
+    harmless), a create becomes 'unknown' (Zoho may have made it)."""
+    db.execute(text("""update zoho_outbox set status = case when action = 'update' then 'queued' else 'unknown' end, claim_id = null
+                       where status = 'sending' and claimed_at < now() - make_interval(secs => :s)"""), {'s': STALE.total_seconds()})
+
+
+def reconcile_unknown(db):
+    """A closure order whose create answer was lost: when the mirror shows the Orders V2 record Zoho made for that deal,
+    it counts as sent and is linked. Anything else 'unknown' waits for a person: never created twice."""
+    rows = db.execute(text("select id, crm_ref from zoho_outbox where status = 'unknown' and module = 'Orders_V2' and action = 'create'")).all()
+    for r in rows:
+        zid = db.execute(text("""select id from zoho_records where module = 'Orders_V2'
+                                 and (data->'Opportunity'->>'id' = :d or data->'Deal_Name'->>'id' = :d)
+                                 order by modified_time desc nulls last limit 1"""), {'d': r.crm_ref}).scalar()
+        if zid:
+            db.execute(text("update zoho_outbox set status = 'sent', response = cast(:r as jsonb), batch_at = now() where id = :i"),
+                       {'r': json.dumps({'matched_in_mirror': zid}), 'i': r.id})
+            link_order(db, r.crm_ref, zid)
+
+
+def claim(engine, refs=None):
+    """Take what is due (queued, or failed and due again), optionally only these crm_refs, and commit the claim before
+    anything is sent: a second run (the immediate send, another server's clock) skips claimed rows. A retried update
+    drops the fields a newer change to the same record carries, so an old value never lands after a new one."""
+    cid = uuid.uuid4().hex
+    with engine.begin() as db:
+        take_back_stale(db)
+        reconcile_unknown(db)
+        where, params = "(status = 'queued' or (status = 'failed' and next_try_at <= now()))", {}
+        if refs is not None:
+            where, params = where + ' and crm_ref = any(:refs)', {'refs': list(refs)}
+        # A create waits while another create for the same thing is in flight, unanswered or done (a corrected closure form
+        # sent before Zoho's id is known would make a second order); link_order turns it into an update of that record.
+        where += """ and not (action = 'create' and exists (select 1 from zoho_outbox o where o.module = zoho_outbox.module
+                     and o.crm_ref = zoho_outbox.crm_ref and o.action = 'create' and o.id <> zoho_outbox.id
+                     and o.status in ('sending', 'unknown', 'sent')))"""
+        rows = [dict(r._mapping) for r in db.execute(text(
+            'select id, module, zoho_id, crm_ref, action, payload, reason, attempts from zoho_outbox where ' + where
+            + ' order by id for update skip locked'), params)]
+        keep = []
+        for r in rows:
+            if r['attempts'] and r['action'] == 'update':
+                newer = db.execute(text("""select payload from zoho_outbox where module = :m and zoho_id = :z and id > :i
+                                           and status in ('queued', 'sending', 'sent')"""), {'m': r['module'], 'z': r['zoho_id'], 'i': r['id']}).scalars().all()
+                covered = set().union(*map(set, newer)) if newer else set()
+                left = {k: v for k, v in r['payload'].items() if k not in covered}
+                if not left:
+                    db.execute(text("update zoho_outbox set status = 'superseded', next_try_at = null where id = :i"), {'i': r['id']})
+                    continue
+                if left != r['payload']:
+                    db.execute(text('update zoho_outbox set payload = cast(:p as jsonb) where id = :i'), {'p': json.dumps(left), 'i': r['id']})
+                    r['payload'] = left
+            keep.append(r)
+        if keep:
+            db.execute(text("""update zoho_outbox set status = 'sending', claim_id = :c, claimed_at = now(), attempts = attempts + 1
+                               where id = any(:ids)"""), {'c': cid, 'ids': [r['id'] for r in keep]})
+            for r in keep:
+                r['attempts'] += 1
+    return cid, keep
+
+
+def _record(engine, cid, requests, results, attempts):
+    """Keep Zoho's answer on each claimed row (only rows this run still holds) and link what Zoho created."""
+    linked = []
+    with engine.begin() as db:
+        for oid, (what, response) in results.items():
+            n = attempts.get(oid, 1)
+            status, retry_at = {'sent': ('sent', None), 'unknown': ('unknown', None), 'failed': ('failed', None)}.get(what, ('failed', 'later'))
+            if retry_at and n >= MAX_ATTEMPTS:
+                retry_at = None  # tried enough: a person looks
+            db.execute(text("""update zoho_outbox set status = :s, response = cast(:r as jsonb), batch_at = now(), claim_id = null,
+                               next_try_at = case when :later then now() + make_interval(secs => :wait) else null end
+                               where id = :i and claim_id = :c"""),
+                       {'s': status, 'r': json.dumps(response), 'i': oid, 'c': cid, 'later': bool(retry_at),
+                        'wait': RETRY_AFTER.total_seconds() * 2 ** (n - 1)})
+        for q in requests:
+            new_id = created_id(results.get(q['ids'][0], (None, None))[1]) if q['action'] == 'create' else None
+            if not (new_id and q.get('crm_ref')):
+                continue
+            if q['module'] == 'Deals' and str(q['crm_ref']).startswith(CRM_DEAL):
+                link_deal(db, q['crm_ref'], new_id)
+                linked.append(new_id)
+            elif q['module'] == 'Orders_V2' and link_order(db, q['crm_ref'], new_id):
+                linked.append(q['crm_ref'])
     return linked
 
 
-def _queued(db):
-    return [dict(r._mapping) for r in db.execute(text(
-        "select id, module, zoho_id, crm_ref, action, payload, reason from zoho_outbox where status = 'queued' order by id for update skip locked"))]
+def _release(engine, cid, ids):
+    """Claimed rows that must wait (they name a deal Zoho has not made yet): back to the queue, the try not counted."""
+    if ids:
+        with engine.begin() as db:
+            db.execute(text("""update zoho_outbox set status = 'queued', claim_id = null, attempts = greatest(attempts - 1, 0)
+                               where id = any(:ids) and claim_id = :c"""), {'ids': list(ids), 'c': cid})
 
 
-def run_batch(engine, force=False):
-    """Send (or dry-run) everything queued. Without force, only when a batch hour has passed since the last batch.
-    Live: new Deals go first, so what names a CRM-made deal is sent with Zoho's id in the same batch; whatever still
-    names a deal Zoho has not made (its create failed) stays queued."""
-    with engine.begin() as db:
-        last = db.execute(text("select max(batch_at) from zoho_outbox where status <> 'queued'")).scalar()
-        slot = due_slot(last)
-        if not (force or slot):
-            return None
-        rows = _queued(db)
-        if not rows:
-            # Still mark the slot as done, so an empty slot is not retried every minute.
-            db.execute(text("insert into zoho_outbox (module, crm_ref, action, payload, reason, batch_at, status) values ('-', '-', 'update', '{}'::jsonb, 'empty batch', now(), 'dry_run')"))
-            return {'sent': 0, 'dry_run': True}
-        if live():
-            first = [q for q in merged(rows) if q['module'] == 'Deals' and q['action'] == 'create']
-            linked = _send_and_link(db, first) if first else 0
-            rest = [q for q in merged(_queued(db)) if not waits_for_deal(q)]
-            linked += _send_and_link(db, rest) if rest else 0
-            return {'sent': len(first) + len(rest), 'dry_run': False, 'linked': linked}
+def process(engine, cid, rows, _send=None):
+    """Send (or dry-run) the claimed rows. Live: new Deals first, so what names a CRM-made deal goes with Zoho's id;
+    whatever still names a deal Zoho has not made goes back to the queue."""
+    if not rows:
+        return {'sent': 0, 'dry_run': not live()}
+    if not live() and _send is None:
         requests = merged(rows)
-        for q in requests:
-            would = {'method': 'PUT' if q['action'] == 'update' else 'POST', 'module': q['module'],
-                     'body': dict(q['payload'], **({'id': q['zoho_id']} if q['action'] == 'update' else {})), 'merged_rows': q['ids']}
-            for oid in q['ids']:
-                db.execute(text("update zoho_outbox set status = 'dry_run', response = cast(:r as jsonb), batch_at = now() where id = :i"),
-                           {'r': json.dumps({'would_send': would}), 'i': oid})
+        with engine.begin() as db:
+            for q in requests:
+                would = {'method': 'PUT' if q['action'] == 'update' else 'POST', 'module': q['module'],
+                         'body': dict(q['payload'], **({'id': q['zoho_id']} if q['action'] == 'update' else {})), 'merged_rows': q['ids']}
+                db.execute(text("""update zoho_outbox set status = 'dry_run', response = cast(:r as jsonb), batch_at = now(), claim_id = null
+                                   where id = any(:ids) and claim_id = :c"""), {'r': json.dumps({'would_send': would}), 'ids': q['ids'], 'c': cid})
         return {'sent': len(requests), 'dry_run': True}
+    send_ = _send or send
+    attempts = {r['id']: r['attempts'] for r in rows}
+    first = [q for q in merged(rows) if q['module'] == 'Deals' and q['action'] == 'create']
+    linked = _record(engine, cid, first, send_(first), attempts) if first else []
+    done = {i for q in first for i in q['ids']}
+    with engine.connect() as db:  # linking may have rewritten what the rest names (Zoho's deal id)
+        rest_rows = [dict(r._mapping) for r in db.execute(text(
+            "select id, module, zoho_id, crm_ref, action, payload, reason from zoho_outbox where claim_id = :c and status = 'sending' order by id"), {'c': cid})
+            if r.id not in done]
+    rest = merged(rest_rows)
+    _release(engine, cid, [i for q in rest if waits_for_deal(q) for i in q['ids']])
+    go = [q for q in rest if not waits_for_deal(q)]
+    linked += _record(engine, cid, go, send_(go), attempts) if go else []
+    return {'sent': len(first) + len(go), 'dry_run': False, 'linked': len(linked)}
+
+
+def run_batch(engine, force=False, refs=None, _send=None):
+    """The scheduled batch: everything due, once per slot. Without force, only when a batch hour has passed; the slot is
+    taken by inserting it into zoho_push_runs, so two clocks never run the same slot."""
+    slot = None
+    if not force:
+        with engine.connect() as db:
+            slot = due_slot(db.execute(text('select max(slot) from zoho_push_runs')).scalar())
+        if not slot:
+            return None
+        with engine.begin() as db:
+            if not db.execute(text('insert into zoho_push_runs (slot) values (:s) on conflict do nothing returning slot'), {'s': slot}).first():
+                return None
+    cid, rows = claim(engine, refs)
+    result = process(engine, cid, rows, _send)
+    if slot:
+        with engine.begin() as db:
+            db.execute(text('update zoho_push_runs set result = cast(:r as jsonb) where slot = :s'), {'r': json.dumps(result), 's': slot})
+    return result
+
+
+def send_now(engine, deal_id, _send=None):
+    """The immediate writeback: when the deal qualifies (ready()), its own queued changes go now; otherwise nothing.
+    Returns the run's result, or None when the deal does not qualify or the immediate send is off."""
+    if os.environ.get('ZOHO_PUSH_IMMEDIATE', '1') == '0' or not deal_id:
+        return None
+    with engine.connect() as db:
+        if not ready(db, deal_id):
+            return None
+        refs = deal_refs(db, deal_id)
+    cid, rows = claim(engine, refs)
+    result = process(engine, cid, rows, _send)
+    if result.get('linked'):  # Zoho made the order: what was queued for it while linking (its bank amount) goes too
+        cid, rows = claim(engine, refs)
+        process(engine, cid, rows, _send)
+    return result
+
+
+def kick(engine, deal_id):
+    """Called after a save commits, by every path that can make a deal qualify (closure form, the Sales Head's mark,
+    the money split, a history recover, a link from Zoho). Runs beside the request so the user never waits on Zoho."""
+    def go():
+        try:
+            send_now(engine, deal_id)
+        except Exception as e:  # noqa: BLE001 — the scheduled batch picks up whatever this could not send
+            print('zoho_push immediate:', type(e).__name__, e, file=sys.stderr)
+    if os.environ.get('ZOHO_PUSH_IMMEDIATE_SYNC') == '1':
+        go()
+    else:
+        threading.Thread(target=go, name='zoho-push-now', daemon=True).start()
+
+
+def deal_status(engine, deal_id):
+    """What became of a deal's changes, for the screen: confirmed by Zoho only when Zoho answered success."""
+    with engine.connect() as db:
+        refs = deal_refs(db, deal_id)
+        rows = db.execute(text("""select id, module, action, status, reason, queued_at, batch_at, next_try_at, attempts,
+                                         response->>'code' as code, response->>'message' as message
+                                  from zoho_outbox where crm_ref = any(:r) order by id desc limit 50"""), {'r': refs}).mappings().all()
+        is_ready = ready(db, deal_id)
+        nxt = next_slot()
+    return {'mode': 'live' if live() else 'dry_run', 'ready': is_ready, 'nextBatch': nxt.isoformat() if nxt else None,
+            'rows': [dict(r, queued_at=r['queued_at'].isoformat(), batch_at=r['batch_at'] and r['batch_at'].isoformat(),
+                          next_try_at=r['next_try_at'] and r['next_try_at'].isoformat()) for r in rows]}
 
 
 def start_clock(engine):
@@ -377,7 +597,7 @@ def status(engine):
         for r in db.execute(text("""select status, count(*), min(queued_at), max(batch_at) from zoho_outbox
                                     where crm_ref <> '-' group by status order by status""")):
             print('%-8s %5d  first queued %s  last batch %s' % tuple(r))
-        print('mode:', 'LIVE (writes to Zoho)' if live() else 'dry run (nothing is sent to Zoho)')
+        print('mode:', 'LIVE (writes to Zoho)' if live() else 'dry run (nothing is sent to Zoho)', '· batches at', batch_hours(), 'IST')
 
 
 def main(argv=None):

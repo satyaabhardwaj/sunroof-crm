@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import HTTPException, Request
 from sqlalchemy import text
 
+from . import zoho_push
 from .crm_bin import put_back, rows_of
 
 log = logging.getLogger(__name__)
@@ -106,4 +107,7 @@ def register(app, engine, access):
             for table in OWN_TABLES:
                 db.execute(text('delete from %s' % table))
                 put_back(db, table, row.own.get(table, []))
+            closed = [r['deal_id'] for r in row.own.get('sales_marks', []) if r.get('pipeline_disposition') == zoho_push.CLOSED]
+        for deal_id in closed:  # a recovered Closed is an approval too: deals that now qualify are written back at once
+            zoho_push.kick(engine, deal_id)
         return {'ok': True, 'day': day}

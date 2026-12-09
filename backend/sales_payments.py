@@ -216,6 +216,13 @@ def register(app, engine, who, access):
     def history(o, user, text):
         o.setdefault('history', []).append({'at': now(), 'by': user['id'], 'text': text})
 
+    @app.get('/api/sales/zoho-sync/{deal_id}')
+    def zoho_sync(deal_id: str, request: Request):
+        """What became of this deal's changes for Zoho: queued, sent (Zoho confirmed), failed and retrying, or waiting
+        for a check. A sales manager sees only their own deals."""
+        access(request, deal=deal_id)
+        return zoho_push.deal_status(engine, deal_id)
+
     @app.get('/api/sales/orders/{deal_id}/money')
     def money(deal_id: str, request: Request):
         user, can = access(request, deal=deal_id)
@@ -233,12 +240,20 @@ def register(app, engine, who, access):
             new = {k: v for k, v in body.model_dump().items() if v is not None and v != o.get(k)}
             if not new:
                 raise HTTPException(422, 'Nothing changed.')
+            bank[:] = [(R.split(o) or {}).get('bank')]
             o.update(new)
             s = R.split(o)
             if s:
                 o['value'] = s['total']
             history(o, user, 'Money set by Sales: ' + ', '.join(new))
-        return write(deal_id, user, op, after=lambda db, o: zoho_push.queue_order_amount(db, o, user['id']))
+        bank = [None]
+
+        def after(db, o):  # Zoho gets the bank part only, and only when it changed (a free-accessories change leaves it)
+            if (R.split(o) or {}).get('bank') != bank[0]:
+                zoho_push.queue_order_amount(db, o, user['id'])
+        out = write(deal_id, user, op, after=after)
+        zoho_push.kick(engine, deal_id)  # the split may be what makes this deal's writeback go now
+        return out
 
     @app.post('/api/sales/orders/{deal_id}/payments')
     def add_payment(deal_id: str, body: Payment, request: Request):

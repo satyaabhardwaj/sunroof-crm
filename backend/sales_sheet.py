@@ -343,6 +343,8 @@ def register(app, engine, who, settings=None):
             db.execute(text(f"""insert into sales_marks (deal_id, {col}, updated_by) values (:i, :v, :u)
                                 on conflict (deal_id) do update set {col} = excluded.{col}, updated_by = excluded.updated_by, updated_at = now()"""),
                        {'i': body.dealId, 'v': v, 'u': user['id']})
+        if body.column == 'Pipeline_Disposition':
+            zoho_push.kick(engine, body.dealId)  # the Sales Head's Closed approves the amount: the writeback may go now
         return {'ok': True}
 
     class Target(BaseModel):
@@ -709,6 +711,7 @@ def register_closure(app, engine, who, access):
             else:
                 zoho_push.queue_closure(db, body.dealId, order)
             ref = open_order(db, body.dealId, deal.data, fields, user['id'], receipts)
+        zoho_push.kick(engine, body.dealId)  # closed now: if the amount is approved and finalised too, Zoho gets it at once
         return {'ok': True, 'pushMode': 'live' if zoho_push.live() else 'dry_run', 'order': ref, 'zohoOrderId': in_zoho}
 
 

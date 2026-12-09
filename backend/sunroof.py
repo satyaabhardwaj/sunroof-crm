@@ -685,7 +685,11 @@ def register(app, engine, who, settings=None):
                 order['value'] = parts['total']
             record(order, user, 'Payment plan updated: ' + ', '.join(new))
             if parts and parts['bank'] != bank_before: zoho_push.queue_order_amount(db, order, user['id'])  # Zoho gets the bank part only, when it changes
-        return change(request, body.revision, ['accounts'], op, order_id)
+            deal.append(order.get('dealId'))
+        deal = []
+        out = change(request, body.revision, ['accounts'], op, order_id)
+        if deal and deal[0]: zoho_push.kick(engine, deal[0])  # the split may be what makes this deal's writeback go now
+        return out
 
     @app.post('/api/sunroof/orders/{order_id}/areas')
     def add_area(order_id: str, body: Area, request: Request):

@@ -82,7 +82,9 @@ def test_send_marks_failed_on_a_network_error(monkeypatch):
         raise urllib.error.URLError('timed out')
     monkeypatch.setattr('urllib.request.urlopen', boom)
     out = P.send(requests(3))
-    assert {k: v[0] for k, v in out.items()} == {0: 'failed', 1: 'failed', 2: 'failed'}
+    # No answer on a create: 'unknown' (Zoho may have made it), never sent again before the mirror is checked.
+    assert {k: v[0] for k, v in out.items()} == {0: 'unknown', 1: 'unknown', 2: 'unknown'}
+    assert P.outcome('update', out[0][1]) == 'retry'  # the same values again are harmless for an update
 
 
 def test_send_answers_every_row_even_when_zoho_answers_short(monkeypatch):
